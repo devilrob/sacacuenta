@@ -1,0 +1,197 @@
+/* Author: Roberto Martin — www.getconnection.us */
+
+/*
+ * Product forms (ARC-UX-1, WCAG 2.1 AA). Mobile-first, plain CSS, only the tokens from
+ * src/app/globals.css (light and automatic dark themes, tested contrast pairs). Controls meet the 44 px touch-target
+ * token; an invalid field is announced by its error text and aria-invalid, the thicker danger border only reinforces
+ * it; the global :focus-visible ring applies to every control. Loaded by the create, edit, correction and delete
+ * routes together with the products stylesheet.
+ */
+
+.product-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.form-section,
+.form-group,
+.form-extra {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius);
+  background-color: var(--color-surface);
+}
+
+.form-section__legend,
+.form-group__legend {
+  padding: 0 var(--space-1);
+  color: var(--color-text);
+  font-weight: var(--font-weight-bold);
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.form-field__label,
+.form-choice__label {
+  color: var(--color-text);
+  font-weight: var(--font-weight-bold);
+}
+
+.form-field__mark {
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-normal);
+}
+
+.form-field__hint,
+.form-choice__detail {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.form-field__input {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--touch-target-min);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.form-field__textarea {
+  min-height: 6rem;
+  resize: vertical;
+}
+
+.form-field__input[aria-invalid='true'],
+.form-group--invalid {
+  border-color: var(--color-danger);
+  border-width: 2px;
+}
+
+.form-field__error {
+  margin: 0;
+  color: var(--color-danger);
+  font-weight: var(--font-weight-bold);
+}
+
+.form-choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.form-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch-target-min);
+}
+
+.form-choice__input {
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.form-choice__label {
+  flex: 1 1 12rem;
+  min-width: 0;
+  font-weight: var(--font-weight-normal);
+}
+
+.form-note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-left: 0.375rem solid var(--color-info-text);
+  border-radius: var(--radius);
+  background-color: var(--color-info-bg);
+  color: var(--color-info-text);
+}
+
+.form-note__line,
+.form-question {
+  margin: 0;
+}
+
+.form-question {
+  color: var(--color-text);
+  font-weight: var(--font-weight-bold);
+}
+
+.form-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.form-alert {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 2px solid var(--color-danger);
+  border-radius: var(--radius);
+  background-color: var(--color-surface);
+  color: var(--color-danger);
+}
+
+.form-alert__message {
+  margin: 0;
+  font-weight: var(--font-weight-bold);
+}
+
+.form-status {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.form-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  max-width: 100%;
+  min-height: var(--touch-target-min);
+  padding: var(--space-2) var(--space-4);
+  border: var(--border-width) solid var(--color-accent);
+  border-radius: var(--radius);
+  background-color: var(--color-accent);
+  color: var(--color-on-accent);
+  font: inherit;
+  font-weight: var(--font-weight-bold);
+  cursor: pointer;
+}
+
+.form-button--secondary {
+  background-color: var(--color-surface);
+  color: var(--color-accent);
+}
+
+.form-button--danger {
+  border-color: var(--color-danger);
+  background-color: var(--color-danger);
+  color: var(--color-on-accent);
+}
+
+.form-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}

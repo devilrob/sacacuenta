@@ -1,0 +1,214 @@
+# SacaCuenta Software License
+
+Version 1.0
+
+Copyright © 2026 Roberto Martin.
+
+All rights reserved except as expressly granted under this License.
+
+Licensing contact: info@getconnection.us
+
+## 1. Scope and Definitions
+
+This SacaCuenta Software License (“License”) governs the proprietary software known as SacaCuenta, including its source code, object code, documentation, original graphical assets, and distribution packages, to the extent that Roberto Martin (“Licensor”) owns or is authorized to license those materials.
+
+“Software” refers to the portions of SacaCuenta governed by this License.
+
+“You” means the individual or legal entity exercising the permissions granted under this License.
+
+Third-party components, libraries, services, and materials remain subject to their respective licenses and terms.
+
+SacaCuenta is proprietary, source-available software. Public availability of its source code does not place the Software in the public domain or grant rights beyond those expressly provided herein or under applicable law.
+
+## 2. Grant of License
+
+Subject to compliance with this License and applicable law, Licensor grants You a non-exclusive, royalty-free, worldwide license to:
+
+a. Download, install, execute, and use the Software for personal purposes.
+
+b. Use the Software for the internal operations of Your own business or organization, including activities conducted for profit.
+
+c. Deploy the Software on computers, servers, virtual machines, containers, and cloud infrastructure for these permitted purposes.
+
+d. Inspect, study, and privately modify the source code for personal or internal business purposes.
+
+e. Create and retain copies reasonably necessary for installation, backup, testing, recovery, maintenance, and other permitted uses.
+
+f. Allow Your employees and authorized contractors to operate and maintain the Software solely on Your behalf and for Your permitted purposes.
+
+No license fee, royalty, or subscription payment is required for these permitted uses.
+
+## 3. Internal Business Use
+
+Use of SacaCuenta within Your own business is expressly permitted, including its use for calculations, pricing, cost management, profitability analysis, and other internal commercial activities.
+
+You may use and communicate calculation results produced in the ordinary course of Your business, subject to any applicable third-party data rights.
+
+You may engage third-party infrastructure or technical service providers to host or maintain an installation exclusively on Your behalf.
+
+This permission does not authorize offering SacaCuenta itself as a product, platform, or software service to external customers or unrelated third parties.
+
+## 4. Restrictions
+
+Except as expressly permitted by this License, applicable third-party licenses, mandatory law, or separate written authorization from Licensor, You may not:
+
+a. Sell, rent, sublicense, or commercially distribute the Software.
+
+b. Redistribute the Software or modified versions of the Software to third parties outside the permissions granted herein.
+
+c. Offer the Software or its functionality as a hosted application, software-as-a-service platform, managed software product, or other service for unrelated third parties, whether free or paid.
+
+d. Incorporate or redistribute the proprietary portions of the Software as part of another product intended for distribution to third parties.
+
+e. Remove or falsify applicable copyright, licensing, or ownership notices.
+
+f. Falsely represent Yourself as the original author, owner, or official representative of SacaCuenta.
+
+g. Use the Software in violation of applicable law.
+
+For commercial distribution, third-party hosting, integration into distributed products, or other uses outside the scope of this License, contact info@getconnection.us to request separate written permission.
+
+## 5. Public Repository and Platform Rights
+
+Nothing in this License restricts rights granted to GitHub or its users under the applicable GitHub Terms of Service in connection with a public repository, including viewing and forking the repository through GitHub's authorized functionality.
+
+Such platform-specific permissions do not independently grant additional rights to commercially distribute the Software, operate it as a service for third parties, or otherwise exploit it beyond the permissions provided by this License, applicable platform terms, or applicable law.
+
+## 6. Ownership and Branding
+
+Licensor retains all intellectual property rights in the proprietary portions of SacaCuenta, subject to the rights of third parties and applicable law.
+
+This License grants permission to use the Software and does not transfer ownership of the original Software.
+
+You retain any rights You lawfully hold in Your independently created modifications or materials. Those rights do not remove or override Licensor's rights in the original Software incorporated into such modifications.
+
+No rights are granted to use Licensor's names, logos, trademarks, or branding in a manner suggesting endorsement, sponsorship, or official affiliation.
+
+Truthful references identifying the Software and its origin are permitted.
+
+All rights not expressly granted are reserved.
+
+## 7. Third-Party Software and Open-Source Components
+
+SacaCuenta includes or interoperates with components distributed under separate licenses, including permissive and copyleft open-source licenses.
+
+Those components remain governed by their respective licenses.
+
+Nothing in this License limits, supersedes, or imposes additional restrictions on rights granted under an applicable third-party license.
+
+In particular, nothing in this License prohibits:
+
+- Modifying independently licensed components where their licenses permit modification.
+- Redistributing those components in accordance with their respective licenses.
+- Replacing or relinking libraries with compatible modified versions where applicable.
+- Reverse engineering necessary to exercise rights granted by applicable licenses, including debugging modifications to components governed by the GNU Lesser General Public License.
+
+Where a provision of this License conflicts with the rights granted by an applicable third-party license, that third-party license controls with respect to the relevant component and the exercise of those rights.
+
+Applicable third-party notices, license texts, and corresponding-source information are provided separately with the distribution as required.
+
+## 8. External Data and Services
+
+The Software may integrate with independent third-party data providers and services, including exchange-rate information supplied by elTOQUE.
+
+This License does not grant any rights to third-party data, API credentials, accounts, trademarks, or external services.
+
+You must obtain and maintain any permissions or credentials required for Your use of those services and comply with their applicable terms.
+
+Licensor does not guarantee the availability, continuity, accuracy, completeness, or timeliness of information obtained from external providers.
+
+References to an external provider do not imply sponsorship, partnership, or endorsement unless expressly stated and authorized.
+
+## 9. Financial Information and Calculations
+
+The Software is intended as a general-purpose calculation and informational tool.
+
+It does not constitute professional financial, investment, tax, accounting, or legal advice.
+
+Exchange rates, prices, estimates, and calculation results may be inaccurate, delayed, incomplete, or affected by user-supplied information.
+
+You are responsible for independently verifying material information before relying on it for financial, commercial, or other consequential decisions.
+
+## 10. User Data and Security
+
+You retain the rights You lawfully hold in the data You enter into or generate through the Software.
+
+You are responsible for the lawful processing, security, configuration, access controls, backups, and maintenance of Your installations.
+
+This License does not authorize Licensor to access Your self-hosted data.
+
+Where Licensor separately operates a hosted service or processes personal information, the applicable privacy obligations and any relevant service or privacy terms shall apply independently of this License.
+
+## 11. Disclaimer of Warranties
+
+TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, THE SOFTWARE IS PROVIDED “AS IS” AND “AS AVAILABLE,” WITHOUT WARRANTIES OF ANY KIND, WHETHER EXPRESS, IMPLIED, OR STATUTORY, INCLUDING WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT.
+
+LICENSOR DOES NOT WARRANT THAT THE SOFTWARE WILL BE ERROR-FREE, SECURE, UNINTERRUPTED, COMPATIBLE WITH EVERY ENVIRONMENT, OR SUITABLE FOR ANY PARTICULAR BUSINESS OR PERSONAL REQUIREMENT.
+
+LICENSOR IS NOT OBLIGATED TO PROVIDE MAINTENANCE, TECHNICAL SUPPORT, UPDATES, SECURITY PATCHES, OR CONTINUED AVAILABILITY OF THE SOFTWARE, EXCEPT WHERE REQUIRED BY APPLICABLE LAW OR SEPARATELY AGREED IN WRITING.
+
+NOTHING IN THIS LICENSE EXCLUDES ANY WARRANTY OR STATUTORY RIGHT THAT CANNOT LAWFULLY BE EXCLUDED.
+
+## 12. Limitation of Liability
+
+TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, LICENSOR SHALL NOT BE LIABLE FOR INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES ARISING FROM THE USE OF, INABILITY TO USE, OR RELIANCE ON THE SOFTWARE.
+
+THIS INCLUDES CLAIMS FOR LOST PROFITS, LOST REVENUE, BUSINESS INTERRUPTION, LOSS OF DATA, OR ECONOMIC LOSSES RESULTING FROM INCORRECT CALCULATIONS OR THIRD-PARTY DATA, TO THE EXTENT SUCH LIABILITY MAY LAWFULLY BE LIMITED OR EXCLUDED.
+
+NOTHING IN THIS LICENSE EXCLUDES OR LIMITS LIABILITY FOR FRAUD, WILLFUL MISCONDUCT, GROSS NEGLIGENCE, OR ANY OTHER LIABILITY THAT CANNOT LAWFULLY BE EXCLUDED OR LIMITED.
+
+MANDATORY CONSUMER PROTECTIONS AND OTHER NON-WAIVABLE STATUTORY RIGHTS REMAIN UNAFFECTED.
+
+## 13. Compliance with Applicable Law
+
+The permissions granted under this License are subject to applicable laws and regulations, including applicable export controls, economic sanctions, intellectual property laws, and data protection requirements.
+
+Nothing in this License constitutes governmental authorization for an activity that otherwise requires a license, exemption, or other regulatory approval.
+
+Each party remains responsible for its own applicable legal obligations.
+
+## 14. Termination
+
+Licensor may terminate the permissions granted under this License if You materially violate its terms and fail to remedy a remediable violation within thirty days after receiving written notice.
+
+For a material violation that cannot reasonably be remedied, Licensor may terminate the License upon written notice, subject to applicable law.
+
+Following lawful termination, You must discontinue use of the proprietary Software and cease activities requiring permission under this License.
+
+Termination does not affect rights independently granted under third-party licenses, applicable law, or Your ownership of Your own data.
+
+Provisions concerning ownership, disclaimers, limitations of liability, and governing law survive termination to the extent permitted by law.
+
+## 15. Future Versions and Commercial Licensing
+
+Licensor reserves the right to release future versions of SacaCuenta under different licensing terms and to offer separate commercial licenses.
+
+Changes to licensing terms for future releases do not retroactively alter the permissions granted under this License for copies already lawfully obtained, provided You continue to comply with its terms.
+
+No additional permissions arise merely from the availability of future versions, updates, or modifications.
+
+## 16. Governing Law
+
+To the extent permitted by applicable law, this License is governed by the laws of the State of Florida, United States of America, and applicable federal laws of the United States.
+
+This choice of law does not deprive You of mandatory legal protections that apply in Your jurisdiction.
+
+Disputes shall be resolved by a court of competent jurisdiction in accordance with applicable law.
+
+## 17. Severability
+
+If any provision of this License is determined to be invalid or unenforceable, that provision shall apply only to the extent permitted by law.
+
+The remaining provisions shall continue in effect to the extent legally permissible.
+
+## 18. Licensing Contact
+
+For licensing inquiries, commercial permissions, and other matters concerning the proprietary portions of SacaCuenta, contact:
+
+Roberto Martin
+
+Email: info@getconnection.us
+
+Copyright © 2026 Roberto Martin.
+
+End of License.

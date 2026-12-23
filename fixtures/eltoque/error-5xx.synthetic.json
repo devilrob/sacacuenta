@@ -1,0 +1,9 @@
+{
+  "classification": "synthetic",
+  "kind": "http-response-descriptor",
+  "status": 503,
+  "headers": {},
+  "body": null,
+  "bodySpecifiedByProvider": false,
+  "basis": "Transport/status case for retry and failure handling. 503 stands for the whole 5xx class; this is not a provider format guarantee."
+}

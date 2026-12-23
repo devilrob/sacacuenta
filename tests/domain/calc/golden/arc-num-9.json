@@ -1,0 +1,68 @@
+{
+  "_meta": {
+    "description": "ARC-NUM-9 normative seed vectors, ARC-NUM-9. Outputs are canonical strings compared exactly (ARC-NUM-11). Rates are DEVELOPMENT TEST DATA, not market data."
+  },
+  "vectors": [
+    { "id": "add-0.1-0.2", "op": "add", "args": { "a": "0.1", "b": "0.2" }, "expected": "0.3" },
+    { "id": "div-1-3-10-half-even", "op": "div", "args": { "a": "1", "b": "3", "scale": "10", "mode": "HALF_EVEN" }, "expected": "0.3333333333" },
+    { "id": "div-2-3-10-half-even", "op": "div", "args": { "a": "2", "b": "3", "scale": "10", "mode": "HALF_EVEN" }, "expected": "0.6666666667" },
+    { "id": "convert-100-usd", "op": "toCup", "args": { "amount": "100", "currency": "USD", "rates": [{ "code": "USD", "cupPerUnit": "710.00" }] }, "expected": "71000" },
+    { "id": "convert-10-mlc", "op": "toCup", "args": { "amount": "10", "currency": "MLC", "rates": [{ "code": "MLC", "cupPerUnit": "448.09" }] }, "expected": "4480.9" },
+    { "id": "convert-20-zelle", "op": "toCup", "args": { "amount": "20", "currency": "ZELLE", "rates": [{ "code": "ZELLE", "cupPerUnit": "696.83" }] }, "expected": "13936.6" },
+    {
+      "id": "cross-100-usd-to-eur",
+      "op": "convert",
+      "args": { "amount": "100", "currency": "USD", "to": "EUR", "rates": [{ "code": "USD", "cupPerUnit": "710.00" }, { "code": "EUR", "cupPerUnit": "810.00" }] },
+      "expected": "87.654320987654"
+    },
+    {
+      "id": "cost-lot-of-3-for-100-usd",
+      "op": "replacementCost",
+      "args": { "purchase": { "amount": "100", "currency": "USD", "basis": "PER_LOT" }, "quantity": "3", "rates": [{ "code": "USD", "cupPerUnit": "710.00" }] },
+      "expected": { "totalCostCup": "71000", "unitCostCup": "23666.666666666667" }
+    },
+    {
+      "id": "cost-per-lot-1000-usd-q10",
+      "op": "replacementCost",
+      "args": { "purchase": { "amount": "1000", "currency": "USD", "basis": "PER_LOT" }, "quantity": "10", "rates": [{ "code": "USD", "cupPerUnit": "710.00" }] },
+      "expected": { "totalCostCup": "710000" }
+    },
+    {
+      "id": "cost-per-unit-100-usd-q10",
+      "op": "replacementCost",
+      "args": { "purchase": { "amount": "100", "currency": "USD", "basis": "PER_UNIT" }, "quantity": "10", "rates": [{ "code": "USD", "cupPerUnit": "710.00" }] },
+      "expected": { "totalCostCup": "710000" }
+    },
+    {
+      "id": "pricing-markup-71000-30",
+      "op": "suggestedPrice",
+      "args": { "unitCostCup": "71000", "margin": { "mode": "MARKUP_ON_COST", "percent": "30" }, "rounding": { "mode": "HALF_UP", "step": "1" } },
+      "expected": { "rawPrice": "92300" }
+    },
+    {
+      "id": "pricing-margin-71000-30-half-up-1",
+      "op": "suggestedPrice",
+      "args": { "unitCostCup": "71000", "margin": { "mode": "MARGIN_ON_PRICE", "percent": "30" }, "rounding": { "mode": "HALF_UP", "step": "1" } },
+      "expected": { "rawPrice": "101428.571428571429", "price": "101429", "effectiveMarginPercent": "30.0003" }
+    },
+    {
+      "id": "pricing-margin-71000-30-up-50",
+      "op": "suggestedPrice",
+      "args": { "unitCostCup": "71000", "margin": { "mode": "MARGIN_ON_PRICE", "percent": "30" }, "rounding": { "mode": "UP", "step": "50" } },
+      "expected": { "rawPrice": "101428.571428571429", "price": "101450" }
+    },
+    { "id": "variation-710-730", "op": "rateVariation", "args": { "old": "710", "new": "730" }, "expected": { "abs": "20", "percent": "2.8169" } },
+    { "id": "variation-730-710", "op": "rateVariation", "args": { "old": "730", "new": "710" }, "expected": { "abs": "-20", "percent": "-2.7397" } },
+    {
+      "id": "basis-71000-vs-73000",
+      "op": "compareBasis",
+      "args": {
+        "historicalBasisCup": "71000",
+        "purchase": { "amount": "100", "currency": "USD", "basis": "PER_LOT" },
+        "quantity": "1",
+        "rates": [{ "code": "USD", "cupPerUnit": "730.00" }]
+      },
+      "expected": { "status": "OK", "deltaCup": "2000", "deltaPercent": "2.8169" }
+    }
+  ]
+}

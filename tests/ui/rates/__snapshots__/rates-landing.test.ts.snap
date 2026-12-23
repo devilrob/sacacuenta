@@ -1,0 +1,101 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`landing structure (ARC-UX-1/2/3) > snapshot (reviewed): every status, manual and mock sources, fallback marker and the banner 1`] = `
+"<section class="rates">
+<h1 class="rates__title">Tasas de cambio</h1>
+<p class="rates__intro">Cuántos pesos cubanos (CUP) cuesta una unidad de cada moneda o referencia.</p>
+<div class="rates-banner" role="note" aria-label="Aviso de datos de prueba">
+<p class="rates-banner__message">Estás viendo datos de prueba: estas tasas son ficticias y no reflejan el mercado real.</p>
+</div>
+<ul class="rates__list" aria-label="Tasas por moneda">
+<li class="rate-card rate-card--fresh">
+<div class="rate-card__head">
+<h2 class="rate-card__code">USD</h2>
+<span class="rate-badge rate-badge--fresh">Reciente</span>
+</div>
+<p class="rate-card__value">
+<data class="rate-card__amount" value="710.00">710.00</data> <span class="rate-card__unit">CUP</span>
+</p>
+<p class="rate-card__help">Dato reciente.</p>
+<p class="rate-card__meta">Última actualización: hace 2 min</p>
+<p class="rate-card__meta">Fuente: proveedor de tasas</p>
+</li>
+<li class="rate-card rate-card--stale">
+<div class="rate-card__head">
+<h2 class="rate-card__code">EUR</h2>
+<span class="rate-badge rate-badge--stale">Desactualizada</span>
+</div>
+<p class="rate-card__value">
+<data class="rate-card__amount" value="810.00">810.00</data> <span class="rate-card__unit">CUP</span>
+</p>
+<p class="rate-card__help">Este valor no es reciente. Úsalo con precaución.</p>
+<p class="rate-card__meta">Última actualización: hace 7 h</p>
+<p class="rate-card__meta">Fuente: proveedor de tasas</p>
+<p class="rate-card__meta rate-card__meta--fallback">Valor de respaldo: es el último dato conocido, no una cotización actual.</p>
+</li>
+<li class="rate-card rate-card--expired">
+<div class="rate-card__head">
+<h2 class="rate-card__code">MLC</h2>
+<span class="rate-badge rate-badge--expired">Vencida</span>
+</div>
+<p class="rate-card__value">
+<data class="rate-card__amount" value="448.09">448.09</data> <span class="rate-card__unit">CUP</span>
+</p>
+<p class="rate-card__help">Este valor es demasiado antiguo y puede no reflejar el mercado actual.</p>
+<p class="rate-card__meta">Última actualización: hace 3 d</p>
+<p class="rate-card__meta">Fuente: tasa manual</p>
+<p class="rate-card__meta rate-card__meta--fallback">Valor de respaldo: es el último dato conocido, no una cotización actual.</p>
+</li>
+<li class="rate-card rate-card--unavailable">
+<div class="rate-card__head">
+<h2 class="rate-card__code">CAD</h2>
+<span class="rate-badge rate-badge--unavailable">No disponible</span>
+</div>
+<p class="rate-card__value rate-card__value--none">Sin valor disponible</p>
+<p class="rate-card__help">No hay ningún valor disponible para esta moneda en este momento.</p>
+</li>
+<li class="rate-card rate-card--fresh">
+<div class="rate-card__head">
+<h2 class="rate-card__code">MXN</h2>
+<span class="rate-badge rate-badge--fresh">Reciente</span>
+</div>
+<p class="rate-card__value">
+<data class="rate-card__amount" value="49.94">49.94</data> <span class="rate-card__unit">CUP</span>
+</p>
+<p class="rate-card__help">Dato reciente.</p>
+<p class="rate-card__meta">Última actualización: hace menos de 1 min</p>
+<p class="rate-card__meta">Fuente: tasa manual</p>
+</li>
+<li class="rate-card rate-card--fresh">
+<div class="rate-card__head">
+<h2 class="rate-card__code">ZELLE</h2>
+<span class="rate-badge rate-badge--fresh">Reciente</span>
+</div>
+<p class="rate-card__value">
+<data class="rate-card__amount" value="696.83">696.83</data> <span class="rate-card__unit">CUP</span>
+</p>
+<p class="rate-card__help">Dato reciente.</p>
+<p class="rate-card__meta">Última actualización: hace menos de 1 min</p>
+<p class="rate-card__meta">Fuente: datos de prueba</p>
+</li>
+</ul>
+</section>"
+`;
+
+exports[`landing structure (ARC-UX-1/2/3) > snapshot (reviewed): service unavailable, no banner 1`] = `
+"<section class="rates">
+<h1 class="rates__title">Tasas de cambio</h1>
+<p class="rates__intro">Cuántos pesos cubanos (CUP) cuesta una unidad de cada moneda o referencia.</p>
+<p class="rates__alert" role="status">No pudimos obtener las tasas en este momento. Inténtalo de nuevo más tarde.</p>
+<ul class="rates__list" aria-label="Tasas por moneda">
+<li class="rate-card rate-card--unavailable">
+<div class="rate-card__head">
+<h2 class="rate-card__code">CAD</h2>
+<span class="rate-badge rate-badge--unavailable">No disponible</span>
+</div>
+<p class="rate-card__value rate-card__value--none">Sin valor disponible</p>
+<p class="rate-card__help">No hay ningún valor disponible para esta moneda en este momento.</p>
+</li>
+</ul>
+</section>"
+`;

@@ -1,0 +1,159 @@
+/* Author: Roberto Martin — www.getconnection.us */
+
+/*
+ * Rate screen styles (ARC-UX-1/2, ARC-RATE-4). Mobile-first, plain CSS, only the tokens from
+ * src/app/globals.css (so light and automatic dark themes and the tested contrast pairs carry over). Each status has
+ * its own visible label; color only reinforces it, and STALE / EXPIRED never reuse the FRESH styling.
+ */
+
+.rates {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.rates__title {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  line-height: var(--line-height-tight);
+}
+
+.rates__intro {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.rates-banner {
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius);
+  background-color: var(--color-info-bg);
+  color: var(--color-info-text);
+}
+
+.rates-banner__message {
+  margin: 0;
+  font-weight: var(--font-weight-bold);
+}
+
+.rates__alert {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius);
+  background-color: var(--color-surface);
+  color: var(--color-danger);
+  font-weight: var(--font-weight-bold);
+}
+
+.rates__list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rate-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-left-width: 0.375rem;
+  border-radius: var(--radius);
+  background-color: var(--color-surface);
+}
+
+.rate-card--fresh {
+  border-left-color: var(--color-accent);
+}
+
+.rate-card--stale {
+  border-left-color: var(--color-info-text);
+}
+
+.rate-card--expired,
+.rate-card--unavailable {
+  border-left-color: var(--color-danger);
+}
+
+.rate-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.rate-card__code {
+  margin: 0;
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-tight);
+}
+
+.rate-card__value {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+}
+
+.rate-card--stale .rate-card__value,
+.rate-card--expired .rate-card__value {
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-normal);
+}
+
+.rate-card__value--none {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-normal);
+}
+
+.rate-card__unit {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-normal);
+}
+
+.rate-card__help,
+.rate-card__meta {
+  margin: 0;
+  font-size: var(--font-size-sm);
+}
+
+.rate-card__meta {
+  color: var(--color-text-muted);
+}
+
+.rate-card__meta--fallback {
+  color: var(--color-text);
+  font-weight: var(--font-weight-bold);
+}
+
+.rate-badge {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border: var(--border-width) solid currentColor;
+  border-radius: var(--radius);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+}
+
+.rate-badge--fresh {
+  color: var(--color-accent);
+}
+
+.rate-badge--stale {
+  background-color: var(--color-info-bg);
+  color: var(--color-info-text);
+}
+
+.rate-badge--expired {
+  color: var(--color-danger);
+}
+
+.rate-badge--unavailable {
+  color: var(--color-text-muted);
+}

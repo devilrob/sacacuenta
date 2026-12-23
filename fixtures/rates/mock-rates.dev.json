@@ -1,0 +1,16 @@
+{
+  "_meta": {
+    "mock": true,
+    "notLiveMarketData": true,
+    "description": "Fake mock exchange-rate data for development and tests only; not live market data."
+  },
+  "rates": {
+    "USD": "710.00",
+    "EUR": "810.00",
+    "MLC": "448.09",
+    "CAD": "467.11",
+    "MXN": "49.94",
+    "ZELLE": "696.83",
+    "CLA": "621.90"
+  }
+}

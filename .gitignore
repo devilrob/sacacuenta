@@ -1,0 +1,27 @@
+# Secrets and environment (real values must never be committed)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# Runtime state and databases
+/data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.db
+
+# Build/dependency output
+node_modules/
+.next/
+out/
+coverage/
+playwright-report/
+test-results/
+
+# Editor/OS
+.DS_Store
+.idea/
+.vscode/

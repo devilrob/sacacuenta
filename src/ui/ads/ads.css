@@ -1,0 +1,47 @@
+/* Author: Roberto Martin — www.getconnection.us */
+
+/*
+ * Ad slot styles (ARC-ADS-2, ARC-UX-1). Only the tokens from src/app/globals.css, so light and dark
+ * themes and the tested contrast pairs carry over. The visible label comes first and is never styled as content; the
+ * slot sits below the rate summary and stays visually secondary.
+ */
+
+.ad-slot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  min-width: 0;
+}
+
+.ad-slot__label {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.ad-slot__link {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: var(--touch-target-min);
+  color: var(--color-accent);
+}
+
+.ad-slot__headline {
+  font-weight: var(--font-weight-bold);
+}
+
+.ad-slot__body {
+  color: var(--color-text);
+}
+
+.ad-slot__image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}

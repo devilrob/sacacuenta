@@ -1,0 +1,35 @@
+/* Author: Roberto Martin — www.getconnection.us */
+/* /admin/metrics: mobile-first single column (ARC-UX-1: 320 px without horizontal scroll). */
+.admin-metrics {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+.admin-metrics__title {
+  font-size: 1.5rem;
+  margin: 0 0 1rem;
+}
+
+.admin-metrics__subtitle {
+  font-size: 1.125rem;
+  margin: 1.5rem 0 0.5rem;
+}
+
+.admin-metrics__list {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.25rem 1rem;
+}
+
+.admin-metrics__list dd {
+  margin: 0;
+  text-align: right;
+}
+
+.admin-metrics__table {
+  width: 100%;
+  border-collapse: collapse;
+  overflow-x: auto;
+  display: block;
+}

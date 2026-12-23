@@ -1,0 +1,9 @@
+{
+  "classification": "synthetic",
+  "kind": "http-response-descriptor",
+  "status": 403,
+  "headers": {},
+  "body": null,
+  "bodySpecifiedByProvider": false,
+  "basis": "Robustness coverage. 403 is not a documented provider guarantee. No body is invented."
+}

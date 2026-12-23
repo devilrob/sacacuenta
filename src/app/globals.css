@@ -1,0 +1,252 @@
+/* Author: Roberto Martin — www.getconnection.us */
+
+/*
+ * Design tokens and foundation styles (ARC-UX-1). Mobile-first, plain CSS, no framework.
+ * Color tokens are 6-digit hex so tests/ui/contrast.test.ts can verify every text pair (>= 4.5:1) in both themes.
+ * Light is the default theme; dark comes only from prefers-color-scheme (no toggle, no stored preference).
+ */
+
+:root {
+  color-scheme: light dark;
+
+  /* Color — light theme (default) */
+  --color-bg: #f6f7f9;
+  --color-surface: #ffffff;
+  --color-text: #1a1d23;
+  --color-text-muted: #4a5160;
+  --color-border: #8a93a3;
+  --color-accent: #0b5cad;
+  --color-on-accent: #ffffff;
+  --color-focus: #0b5cad;
+  --color-danger: #a4161a;
+  --color-info-bg: #e7f0fa;
+  --color-info-text: #0d3a66;
+
+  /* Spacing */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+
+  /* Typography */
+  --font-family-base: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-size-sm: 0.875rem;
+  --font-size-base: 1rem;
+  --font-size-lg: 1.25rem;
+  --font-weight-normal: 400;
+  --font-weight-bold: 700;
+  --line-height-base: 1.5;
+  --line-height-tight: 1.25;
+
+  /* Sizing */
+  --touch-target-min: 44px;
+  --content-max-width: 40rem;
+  --radius: 0.5rem;
+  --border-width: 1px;
+  --focus-ring-width: 3px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* Color — dark theme */
+    --color-bg: #111318;
+    --color-surface: #1b1e25;
+    --color-text: #eef0f4;
+    --color-text-muted: #b4bac6;
+    --color-border: #6b7383;
+    --color-accent: #7ab8ff;
+    --color-on-accent: #0b1320;
+    --color-focus: #7ab8ff;
+    --color-danger: #ff8a8a;
+    --color-info-bg: #16273b;
+    --color-info-text: #d6e7fa;
+  }
+}
+
+/* Base */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /* Audit fix UX-D1: keep keyboard-focused controls clear of the sticky bottom navigation when the browser scrolls them into view. */
+  scroll-padding-bottom: calc(var(--touch-target-min) + var(--space-4) + env(safe-area-inset-bottom, 0px));
+}
+
+body {
+  margin: 0;
+  min-width: 0;
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-family-base);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-normal);
+  line-height: var(--line-height-base);
+  overflow-wrap: anywhere;
+}
+
+img,
+svg,
+video,
+canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+a {
+  color: var(--color-accent);
+}
+
+:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* Shell */
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.skip-link {
+  position: absolute;
+  left: var(--space-2);
+  top: var(--space-2);
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target-min);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius);
+  background-color: var(--color-accent);
+  color: var(--color-on-accent);
+  transform: translateY(-200%);
+}
+
+.skip-link:focus-visible {
+  transform: none;
+}
+
+.app-header {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: var(--space-2) var(--space-4);
+  background-color: var(--color-surface);
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+
+.app-header__brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target-min);
+  max-width: 100%;
+  color: var(--color-text);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-tight);
+  text-decoration: none;
+}
+
+.app-main {
+  flex: 1 0 auto;
+  width: 100%;
+  max-width: var(--content-max-width);
+  min-width: 0;
+  margin: 0 auto;
+  padding: var(--space-4);
+}
+
+.app-footer {
+  width: 100%;
+  max-width: var(--content-max-width);
+  min-width: 0;
+  margin: 0 auto;
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+/* Bottom navigation: sticky at the bottom of the shell, so it never covers content and needs no padding hack. */
+
+.bottom-nav {
+  position: sticky;
+  bottom: 0;
+  background-color: var(--color-surface);
+  border-top: var(--border-width) solid var(--color-border);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.bottom-nav__list {
+  display: flex;
+  margin: 0 auto;
+  padding: 0;
+  max-width: var(--content-max-width);
+  list-style: none;
+}
+
+.bottom-nav__item {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.bottom-nav__link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--touch-target-min);
+  min-height: var(--touch-target-min);
+  padding: var(--space-2);
+  color: var(--color-accent);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+  text-align: center;
+  text-decoration: none;
+}
+
+.bottom-nav__link:hover {
+  text-decoration: underline;
+}
+
+/* Notice */
+
+.notice {
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius);
+  background-color: var(--color-info-bg);
+  color: var(--color-info-text);
+}
+
+.notice__message {
+  margin: 0;
+  font-size: var(--font-size-sm);
+}
+
+/* Loading / Empty / Error states */
+
+.ui-state {
+  padding: var(--space-5) var(--space-4);
+  border-radius: var(--radius);
+  background-color: var(--color-surface);
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+.ui-state__message {
+  margin: 0;
+}
+
+.ui-state--error {
+  color: var(--color-danger);
+  font-weight: var(--font-weight-bold);
+}

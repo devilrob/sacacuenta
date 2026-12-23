@@ -1,0 +1,383 @@
+/** Author: Roberto Martin — www.getconnection.us */
+import type { ChangeEvent, ReactNode } from 'react';
+import type { Dictionary } from '../../../i18n';
+import { ErrorState, Loading } from '../../../ui';
+import { ChoiceGroup, FormField, FormPending, FormProblem, FormSection, type Described } from '../../../ui/products/forms';
+import {
+  AMOUNT_BASES,
+  EXTRA_FIELDS,
+  FIELD,
+  MARGIN_MODES,
+  ROUNDING_MODES,
+  extraKey,
+  fieldId,
+  fill,
+  issueMessage,
+  type ExtraField,
+  type FieldKey,
+  type FormAction,
+  type FormProblem as FormProblemKind,
+  type FormState,
+  type SavedExtra,
+} from './forms';
+import type { DetailResult } from '../model';
+
+/**
+ * Form sections shared by the create, edit and correction routes. Each control is a labelled native control
+ * whose change is dispatched to the route's form reducer (no state here). An API error on a field is shown under it,
+ * referenced by `aria-describedby` and flagged with `aria-invalid`. Copy comes from the dictionary only.
+ */
+
+export type FieldsContext = {
+  /** Unique id prefix of the form (React `useId`). */
+  readonly prefix: string;
+  readonly state: FormState;
+  readonly dispatch: (action: FormAction) => void;
+  readonly dictionary: Dictionary;
+  /** Id of the form's decimal-separator hint, referenced by the decimal inputs. */
+  readonly decimalHintId: string;
+};
+
+const describedBy = (...items: (Described | null | string)[]): string | undefined => {
+  const ids = items.map((item) => (item === null ? null : typeof item === 'string' ? item : item.id)).filter((id): id is string => id !== null);
+  return ids.length === 0 ? undefined : ids.join(' ');
+};
+
+function errorFor(ctx: FieldsContext, key: string, id: string): Described | null {
+  const issue = ctx.state.errors[key];
+  return issue === undefined ? null : { id: `${id}-error`, text: issueMessage(issue, key, ctx.dictionary) };
+}
+
+const valueOf = (ctx: FieldsContext, key: FieldKey): string => ctx.state.values.fields[key] ?? '';
+
+const setter = (ctx: FieldsContext, key: FieldKey) => (event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+  ctx.dispatch({ type: 'set', key, value: event.target.value });
+
+type InputKind = 'text' | 'decimal' | 'integer' | 'date';
+
+/** One text-like input with its label, optional hint and API error. */
+function InputField({ ctx, name, label, required, kind, hint }: { ctx: FieldsContext; name: FieldKey; label: string; required: boolean; kind: InputKind; hint?: string }) {
+  const f = ctx.dictionary.productForm;
+  const id = fieldId(ctx.prefix, name);
+  const error = errorFor(ctx, name, id);
+  const hinted: Described | null = hint === undefined ? null : { id: `${id}-hint`, text: hint };
+  return (
+    <FormField id={id} label={label} mark={required ? f.required : f.optional} hint={hinted} error={error}>
+      <input
+        id={id}
+        className="form-field__input"
+        type={kind === 'date' ? 'date' : 'text'}
+        inputMode={kind === 'decimal' ? 'decimal' : kind === 'integer' ? 'numeric' : undefined}
+        autoComplete="off"
+        value={valueOf(ctx, name)}
+        onChange={setter(ctx, name)}
+        aria-required={required ? true : undefined}
+        aria-invalid={error === null ? undefined : true}
+        aria-describedby={describedBy(hinted, kind === 'decimal' ? ctx.decimalHintId : null, error)}
+      />
+    </FormField>
+  );
+}
+
+/** A select with its label and API error; `placeholder` adds an empty first option so nothing is chosen silently. */
+function SelectField({
+  ctx,
+  name,
+  label,
+  options,
+  placeholder,
+}: {
+  ctx: FieldsContext;
+  name: FieldKey;
+  label: string;
+  options: readonly { value: string; label: string }[];
+  placeholder: boolean;
+}) {
+  const f = ctx.dictionary.productForm;
+  const id = fieldId(ctx.prefix, name);
+  const error = errorFor(ctx, name, id);
+  return (
+    <FormField id={id} label={label} mark={f.required} hint={null} error={error}>
+      <select
+        id={id}
+        className="form-field__input"
+        value={valueOf(ctx, name)}
+        onChange={setter(ctx, name)}
+        aria-required
+        aria-invalid={error === null ? undefined : true}
+        aria-describedby={describedBy(error)}
+      >
+        {placeholder ? <option value="">{f.chooseOption}</option> : null}
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </FormField>
+  );
+}
+
+const currencyOptions = (currencies: readonly string[]) => currencies.map((code) => ({ value: code, label: code }));
+
+/** Name, notes and the quantity on hand (create and edit). */
+export function ProductFields({ ctx }: { ctx: FieldsContext }) {
+  const f = ctx.dictionary.productForm;
+  const id = fieldId(ctx.prefix, FIELD.notes);
+  const error = errorFor(ctx, FIELD.notes, id);
+  return (
+    <FormSection legend={f.productLegend} help={null}>
+      <InputField ctx={ctx} name={FIELD.name} label={f.nameLabel} required kind="text" />
+      <FormField id={id} label={f.notesLabel} mark={f.optional} hint={null} error={error}>
+        <textarea
+          id={id}
+          className="form-field__input form-field__textarea"
+          value={valueOf(ctx, FIELD.notes)}
+          onChange={setter(ctx, FIELD.notes)}
+          aria-invalid={error === null ? undefined : true}
+          aria-describedby={describedBy(error)}
+        />
+      </FormField>
+      <InputField ctx={ctx} name={FIELD.quantityOnHand} label={f.quantityOnHandLabel} required kind="integer" />
+    </FormSection>
+  );
+}
+
+/** Margin mode and percent, rounding mode and step (create and edit; the non-basis pricing fields, ARC-ENT-8). */
+export function PricingFields({ ctx }: { ctx: FieldsContext }) {
+  const d = ctx.dictionary;
+  const f = d.productForm;
+  return (
+    <FormSection legend={f.pricingLegend} help={null}>
+      <SelectField ctx={ctx} name={FIELD.marginMode} label={f.marginModeLabel} placeholder={false} options={MARGIN_MODES.map((mode) => ({ value: mode, label: d.calculatorMarginMode[mode] }))} />
+      <InputField ctx={ctx} name={FIELD.marginPercent} label={f.marginPercentLabel} required kind="decimal" />
+      <SelectField ctx={ctx} name={FIELD.roundingMode} label={f.roundingModeLabel} placeholder={false} options={ROUNDING_MODES.map((mode) => ({ value: mode, label: d.calculatorRoundingMode[mode] }))} />
+      <InputField ctx={ctx} name={FIELD.roundingStep} label={f.roundingStepLabel} required kind="decimal" />
+    </FormSection>
+  );
+}
+
+/**
+ * The acquisition basis (create and correction): amount, currency, the explicit amount basis (a radio group with
+ * NO option checked unless the form's values say so, ARC-COST-7; quantity purchased, date and optional rate.
+ */
+export function AcquisitionFields({ ctx, currencies }: { ctx: FieldsContext; currencies: readonly string[] }) {
+  const d = ctx.dictionary;
+  const f = d.productForm;
+  const groupId = fieldId(ctx.prefix, FIELD.amountBasis);
+  const hint: Described = { id: `${groupId}-hint`, text: f.amountBasisHelp };
+  const error = errorFor(ctx, FIELD.amountBasis, groupId);
+  const basis = valueOf(ctx, FIELD.amountBasis);
+  const labels = { PER_UNIT: f.basisPerUnit, PER_LOT: f.basisPerLot };
+  return (
+    <FormSection legend={f.acquisitionLegend} help={null}>
+      <InputField ctx={ctx} name={FIELD.purchaseAmount} label={f.purchaseAmountLabel} required kind="decimal" />
+      <SelectField ctx={ctx} name={FIELD.purchaseCurrency} label={f.purchaseCurrencyLabel} placeholder options={currencyOptions(currencies)} />
+      <ChoiceGroup legend={f.amountBasisLegend} mark={f.required} hint={hint} error={error} describedBy={describedBy(hint, error)}>
+        {AMOUNT_BASES.map((option) => {
+          const optionId = `${groupId}-${option}`;
+          return (
+            <div key={option} className="form-choice">
+              <input
+                id={optionId}
+                className="form-choice__input"
+                type="radio"
+                name={groupId}
+                value={option}
+                checked={basis === option}
+                onChange={setter(ctx, FIELD.amountBasis)}
+              />
+              <label className="form-choice__label" htmlFor={optionId}>
+                {labels[option]}
+              </label>
+            </div>
+          );
+        })}
+      </ChoiceGroup>
+      <InputField ctx={ctx} name={FIELD.quantityPurchased} label={f.quantityPurchasedLabel} required kind="integer" />
+      <InputField ctx={ctx} name={FIELD.purchasedAt} label={f.purchasedAtLabel} required kind="date" />
+      <InputField ctx={ctx} name={FIELD.snapshot} label={f.snapshotLabel} required={false} kind="decimal" hint={f.snapshotHelp} />
+    </FormSection>
+  );
+}
+
+/** New additional costs typed in this form (create: `additionalCosts`; edit: `addAdditionalCosts`). */
+export function NewExtrasFields({ ctx, currencies, showHelp }: { ctx: FieldsContext; currencies: readonly string[]; showHelp: boolean }) {
+  const d = ctx.dictionary;
+  const f = d.productForm;
+  const labels: Record<ExtraField, string> = { label: f.extraLabelLabel, amount: f.extraAmountLabel, currency: f.extraCurrencyLabel, basis: f.extraBasisLabel };
+  return (
+    <FormSection legend={f.extrasLegend} help={showHelp ? f.extrasHelp : null}>
+      {ctx.state.values.extras.map((extra, index) => (
+        <fieldset key={index} className="form-extra">
+          <legend className="form-group__legend">{f.newExtraLegend}</legend>
+          {EXTRA_FIELDS.map((name) => {
+            const key = extraKey(index, name);
+            const id = fieldId(ctx.prefix, key);
+            const error = errorFor(ctx, key, id);
+            const common = {
+              id,
+              className: 'form-field__input',
+              value: extra[name],
+              onChange: (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => ctx.dispatch({ type: 'setExtra', index, name, value: event.target.value }),
+              'aria-required': true,
+              'aria-invalid': error === null ? undefined : true,
+              'aria-describedby': describedBy(name === 'amount' ? ctx.decimalHintId : null, error),
+            } as const;
+            return (
+              <FormField key={name} id={id} label={labels[name]} mark={f.required} hint={null} error={error}>
+                {name === 'currency' ? (
+                  <select {...common}>
+                    <option value="">{f.chooseOption}</option>
+                    {currencies.map((code) => (
+                      <option key={code} value={code}>
+                        {code}
+                      </option>
+                    ))}
+                  </select>
+                ) : name === 'basis' ? (
+                  <select {...common}>
+                    <option value="">{f.chooseOption}</option>
+                    {AMOUNT_BASES.map((option) => (
+                      <option key={option} value={option}>
+                        {d.productBasis[option]}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input {...common} type="text" inputMode={name === 'amount' ? 'decimal' : undefined} autoComplete="off" />
+                )}
+              </FormField>
+            );
+          })}
+          <button type="button" className="form-button form-button--secondary" onClick={() => ctx.dispatch({ type: 'removeExtra', index })}>
+            {f.removeExtra}
+          </button>
+        </fieldset>
+      ))}
+      <button type="button" className="form-button form-button--secondary" onClick={() => ctx.dispatch({ type: 'addExtra' })}>
+        {f.addExtra}
+      </button>
+    </FormSection>
+  );
+}
+
+/** Saved additional costs (edit only): each can be marked for removal by id; its values are shown, never edited. */
+export function SavedExtrasFields({ ctx, saved }: { ctx: FieldsContext; saved: readonly SavedExtra[] }) {
+  const d = ctx.dictionary;
+  const f = d.productForm;
+  if (saved.length === 0) return null;
+  return (
+    <FormSection legend={f.savedExtrasLegend} help={f.savedExtrasHelp}>
+      {saved.map((extra) => {
+        const id = fieldId(ctx.prefix, `remove-${extra.id}`);
+        return (
+          <div key={extra.id} className="form-choice">
+            <input
+              id={id}
+              className="form-choice__input"
+              type="checkbox"
+              checked={ctx.state.values.removeIds.includes(extra.id)}
+              onChange={() => ctx.dispatch({ type: 'toggleRemove', id: extra.id })}
+              aria-describedby={`${id}-amount`}
+            />
+            <label className="form-choice__label" htmlFor={id}>
+              {fill(f.removeSavedExtra, extra.label)}
+            </label>
+            <span id={`${id}-amount`} className="form-choice__detail">
+              {`${extra.amount} ${extra.currency} · ${d.productBasis[extra.basis]}`}
+            </span>
+          </div>
+        );
+      })}
+    </FormSection>
+  );
+}
+
+/** The copy of a whole-form problem; `error` may be replaced by a flow-specific message (delete). */
+export function problemMessage(problem: FormProblemKind, d: Dictionary, errorMessage?: string): string {
+  const f = d.productForm;
+  const messages: Record<FormProblemKind, string> = {
+    invalid: f.invalid,
+    invalidOther: f.invalidOther,
+    error: errorMessage ?? f.error,
+    notFound: f.notFound,
+    conflict: f.conflict,
+    basisImmutable: f.basisImmutable,
+  };
+  return messages[problem];
+}
+
+/**
+ * The end of a form: the whole-form problem (if the last attempt failed), the announced pending state and the submit
+ * button, disabled from the moment a request is sent until the API answers with an error (after a 2xx the page moves
+ * on and the button stays disabled, so a second request is impossible).
+ */
+export function SubmitArea({
+  state,
+  dictionary: d,
+  label,
+  pendingLabel,
+  danger,
+  errorMessage,
+  problemLink,
+}: {
+  state: FormState;
+  dictionary: Dictionary;
+  label: string;
+  pendingLabel: string;
+  danger?: boolean;
+  errorMessage?: string;
+  /** A way forward shown with a conflict / basis-immutable problem (a link rendered by the route). */
+  problemLink?: ReactNode;
+}) {
+  const busy = state.status !== 'idle';
+  return (
+    <div className="form-actions">
+      {state.problem === null ? null : (
+        <FormProblem message={problemMessage(state.problem, d, errorMessage)}>
+          {state.problem === 'conflict' || state.problem === 'basisImmutable' ? problemLink : null}
+        </FormProblem>
+      )}
+      {busy ? <FormPending message={pendingLabel} /> : null}
+      <button type="submit" className={`form-button${danger === true ? ' form-button--danger' : ''}`} disabled={busy} aria-disabled={busy}>
+        {label}
+      </button>
+    </div>
+  );
+}
+
+/** The truthful loading / not-found / error (with retry) state while the edit, correction or delete route loads its product. */
+export function LoadState({ result, dictionary: d, onRetry }: { result: Exclude<DetailResult, { kind: 'ok' }> | null; dictionary: Dictionary; onRetry: () => void }) {
+  if (result === null) return <Loading message={d.products.loadingOne} />;
+  if (result.kind === 'notFound') return <ErrorState message={d.products.notFound} />;
+  return (
+    <>
+      <ErrorState message={d.products.errorOne} />
+      <button type="button" className="form-button form-button--secondary" onClick={onRetry}>
+        {d.products.retry}
+      </button>
+    </>
+  );
+}
+
+/** The correction reason (required; the API trims it and accepts 1–500 characters, ARC-COST-8). */
+export function ReasonField({ ctx }: { ctx: FieldsContext }) {
+  const f = ctx.dictionary.productForm;
+  const id = fieldId(ctx.prefix, FIELD.reason);
+  const error = errorFor(ctx, FIELD.reason, id);
+  const hint: Described = { id: `${id}-hint`, text: f.reasonHelp };
+  return (
+    <FormField id={id} label={f.reasonLabel} mark={f.required} hint={hint} error={error}>
+      <textarea
+        id={id}
+        className="form-field__input form-field__textarea"
+        value={valueOf(ctx, FIELD.reason)}
+        onChange={setter(ctx, FIELD.reason)}
+        aria-required
+        aria-invalid={error === null ? undefined : true}
+        aria-describedby={describedBy(hint, error)}
+      />
+    </FormField>
+  );
+}

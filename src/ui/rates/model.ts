@@ -1,0 +1,89 @@
+/** Author: Roberto Martin — www.getconnection.us */
+
+/**
+ * Presentation model of the rate screen (ARC-UX-2, ARC-RATE-4/5/9). The rate fields mirror the ARC-RATE-10 API
+ * representation served by the accepted rates layer; nothing here resolves, recalculates or re-classifies a rate: the
+ * status is the one the rate service returned. All visible text comes from the dictionary sections passed in.
+ */
+
+export type RateStatus = 'FRESH' | 'STALE' | 'EXPIRED' | 'UNAVAILABLE';
+
+/** One resolved rate as the API returns it (ARC-RATE-9); `cupPerUnit`, `ageSeconds` and `source` are null when UNAVAILABLE. */
+export type RateView = {
+  readonly code: string;
+  readonly cupPerUnit: string | null;
+  readonly status: RateStatus;
+  readonly ageSeconds: number | null;
+  readonly source: string | null;
+  readonly isMock: boolean;
+  readonly isFallback: boolean;
+};
+
+/** The dictionary sections the rate screen reads (src/i18n). */
+export type RatesDictionary = {
+  readonly rates: {
+    readonly title: string;
+    readonly intro: string;
+    readonly listLabel: string;
+    readonly unit: string;
+    readonly noValue: string;
+    readonly mockBannerLabel: string;
+    readonly mockBanner: string;
+    readonly serviceUnavailable: string;
+    readonly ageJustNow: string;
+    readonly ageMinutes: string;
+    readonly ageHours: string;
+    readonly ageDays: string;
+    readonly fallback: string;
+  };
+  readonly rateStatus: Readonly<Record<RateStatus, string>>;
+  readonly rateStatusHelp: Readonly<Record<RateStatus, string>>;
+  readonly rateSource: { readonly mock: string; readonly manual: string; readonly provider: string };
+  /** Attribution tables keyed by the recorded source id: the line with `{0}` for the name, the name, the link target. */
+  readonly rateAttribution: Readonly<Record<string, string>>;
+  readonly rateAttributionName: Readonly<Record<string, string>>;
+  readonly rateAttributionUrl: Readonly<Record<string, string>>;
+};
+
+/** The three attribution tables of the dictionary (a whole dictionary satisfies it). */
+export type RateAttributionCopy = Pick<RatesDictionary, 'rateAttribution' | 'rateAttributionName' | 'rateAttributionUrl'>;
+
+/** The canonical attribution split around its single link: `before`, the linked `name` (to `url`), `after`. */
+export type RateAttribution = { readonly before: string; readonly name: string; readonly url: string; readonly after: string };
+
+const PLACEHOLDER = '{0}';
+
+/** "Updated N ago" copy from the service's `ageSeconds` (display only: whole minutes, hours or days, truncated). */
+export function formatAge(ageSeconds: number, copy: RatesDictionary['rates']): string {
+  const minutes = Math.floor(ageSeconds / 60);
+  if (minutes < 1) return copy.ageJustNow;
+  if (minutes < 60) return copy.ageMinutes.replace(PLACEHOLDER, String(minutes));
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return copy.ageHours.replace(PLACEHOLDER, String(hours));
+  return copy.ageDays.replace(PLACEHOLDER, String(Math.floor(hours / 24)));
+}
+
+/**
+ * The attribution a rate carries, decided ONLY by its recorded source id: none without a source, none for mock
+ * data, none for an id the dictionary has no attribution for (`manual`, `user`, any other). The rate value, the status,
+ * the age and the text shown never take part. The wording and link come from the dictionary (src/i18n).
+ */
+export function rateAttribution(source: string | null, isMock: boolean, copy: RateAttributionCopy): RateAttribution | null {
+  if (source === null || isMock) return null;
+  const { rateAttribution: line, rateAttributionName: name, rateAttributionUrl: url } = copy;
+  if (!Object.hasOwn(line, source) || !Object.hasOwn(name, source) || !Object.hasOwn(url, source)) return null;
+  const parts = (line[source] as string).split(PLACEHOLDER);
+  if (parts.length !== 2) return null;
+  return { before: parts[0] as string, name: name[source] as string, url: url[source] as string, after: parts[1] as string };
+}
+
+/**
+ * Source line: mock data is always labelled as such (ARC-RATE-5); a source identifier with its own dictionary entry
+ * (the manual rate) uses it; any other provider gets the generic provider wording. No source when UNAVAILABLE.
+ */
+export function sourceText(rate: RateView, copy: RatesDictionary['rateSource']): string | null {
+  if (rate.source === null) return null;
+  if (rate.isMock) return copy.mock;
+  const bySource: Readonly<Record<string, string>> = copy;
+  return Object.hasOwn(bySource, rate.source) ? (bySource[rate.source] as string) : copy.provider;
+}

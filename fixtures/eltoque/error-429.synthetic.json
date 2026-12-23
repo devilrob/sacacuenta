@@ -1,0 +1,18 @@
+{
+  "classification": "synthetic",
+  "kind": "http-response-descriptor",
+  "status": 429,
+  "headers": {
+    "Retry-After": "30",
+    "X-RateLimit-Limit": "5",
+    "X-RateLimit-Remaining": "0",
+    "X-RateLimit-Reset": "30"
+  },
+  "body": {
+    "error": "SYNTHETIC EXAMPLE MESSAGE",
+    "limit": "SYNTHETIC EXAMPLE LIMIT"
+  },
+  "headerValuesAreExamples": true,
+  "bodySpecifiedByProvider": "shape only (an object with `error` and `limit`); values here are synthetic examples",
+  "basis": "Documented shape: 429 carries a JSON body with `error` and `limit`, a `Retry-After` header (seconds) and the X-RateLimit-* headers. Every value in this file is a fictional example, not a real quota."
+}

@@ -1,0 +1,3513 @@
+{
+  "_meta": {
+    "description": "golden vectors for valuate(). DEVELOPMENT TEST DATA, not market data. Expected outputs computed by the independent oracle oracle.py (exact rational arithmetic from the contract formulas).",
+    "devFixtureRates": [
+      {
+        "code": "USD",
+        "cupPerUnit": "710.00"
+      },
+      {
+        "code": "EUR",
+        "cupPerUnit": "810.00"
+      },
+      {
+        "code": "MLC",
+        "cupPerUnit": "448.09"
+      },
+      {
+        "code": "CAD",
+        "cupPerUnit": "467.11"
+      },
+      {
+        "code": "MXN",
+        "cupPerUnit": "49.94"
+      },
+      {
+        "code": "ZELLE",
+        "cupPerUnit": "696.83"
+      },
+      {
+        "code": "CLA",
+        "cupPerUnit": "621.90"
+      }
+    ],
+    "digest": "a6a390882d3784fba270ff2a84096d9f21a2010186f21a63f8e101ed26230374"
+  },
+  "cases": [
+    {
+      "id": "arc-num-9-lot-of-3",
+      "tags": [
+        "ARC-NUM-9",
+        "USD",
+        "PER_LOT",
+        "MARKUP_ON_COST",
+        "HALF_UP"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "100",
+          "currency": "USD",
+          "basis": "PER_LOT"
+        },
+        "quantity": "3",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "710.00",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "30"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "1"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "71000"
+        },
+        "current": {
+          "unitCostCup": "23666.666666666667",
+          "totalCostCup": "71000",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "100",
+                "currency": "USD"
+              },
+              "nativeTotal": {
+                "amount": "100",
+                "currency": "USD"
+              },
+              "totalCup": "71000"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "0",
+          "deltaPercent": "0"
+        },
+        "price": {
+          "rawPrice": "30766.6666666666671",
+          "price": "30767",
+          "marginCup": "7100.333333333333",
+          "effectiveMarginPercent": "30.0014"
+        }
+      }
+    },
+    {
+      "id": "arc-num-9-per-unit-q10",
+      "tags": [
+        "ARC-NUM-9",
+        "USD",
+        "PER_UNIT",
+        "MARKUP_ON_COST",
+        "HALF_UP"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "100",
+          "currency": "USD",
+          "basis": "PER_UNIT"
+        },
+        "quantity": "10",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "710.00",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "30"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "1"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "710000"
+        },
+        "current": {
+          "unitCostCup": "71000",
+          "totalCostCup": "710000",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_UNIT",
+              "amount": {
+                "amount": "100",
+                "currency": "USD"
+              },
+              "nativeTotal": {
+                "amount": "1000",
+                "currency": "USD"
+              },
+              "totalCup": "710000"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "0",
+          "deltaPercent": "0"
+        },
+        "price": {
+          "rawPrice": "92300",
+          "price": "92300",
+          "marginCup": "21300",
+          "effectiveMarginPercent": "30"
+        }
+      }
+    },
+    {
+      "id": "arc-num-9-per-lot-q10",
+      "tags": [
+        "ARC-NUM-9",
+        "USD",
+        "PER_LOT",
+        "MARKUP_ON_COST",
+        "HALF_UP"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "1000",
+          "currency": "USD",
+          "basis": "PER_LOT"
+        },
+        "quantity": "10",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "710.00",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "30"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "1"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "710000"
+        },
+        "current": {
+          "unitCostCup": "71000",
+          "totalCostCup": "710000",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "1000",
+                "currency": "USD"
+              },
+              "nativeTotal": {
+                "amount": "1000",
+                "currency": "USD"
+              },
+              "totalCup": "710000"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "0",
+          "deltaPercent": "0"
+        },
+        "price": {
+          "rawPrice": "92300",
+          "price": "92300",
+          "marginCup": "21300",
+          "effectiveMarginPercent": "30"
+        }
+      }
+    },
+    {
+      "id": "arc-num-9-markup-71000",
+      "tags": [
+        "ARC-NUM-9",
+        "USD",
+        "MARKUP_ON_COST",
+        "HALF_UP"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "100",
+          "currency": "USD",
+          "basis": "PER_LOT"
+        },
+        "quantity": "1",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "710.00",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "30"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "1"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "71000"
+        },
+        "current": {
+          "unitCostCup": "71000",
+          "totalCostCup": "71000",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "100",
+                "currency": "USD"
+              },
+              "nativeTotal": {
+                "amount": "100",
+                "currency": "USD"
+              },
+              "totalCup": "71000"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "0",
+          "deltaPercent": "0"
+        },
+        "price": {
+          "rawPrice": "92300",
+          "price": "92300",
+          "marginCup": "21300",
+          "effectiveMarginPercent": "30"
+        }
+      }
+    },
+    {
+      "id": "arc-num-9-margin-half-up-1",
+      "tags": [
+        "ARC-NUM-9",
+        "USD",
+        "MARGIN_ON_PRICE",
+        "HALF_UP"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "100",
+          "currency": "USD",
+          "basis": "PER_LOT"
+        },
+        "quantity": "1",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "710.00",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARGIN_ON_PRICE",
+          "percent": "30"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "1"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "71000"
+        },
+        "current": {
+          "unitCostCup": "71000",
+          "totalCostCup": "71000",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "100",
+                "currency": "USD"
+              },
+              "nativeTotal": {
+                "amount": "100",
+                "currency": "USD"
+              },
+              "totalCup": "71000"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "0",
+          "deltaPercent": "0"
+        },
+        "price": {
+          "rawPrice": "101428.571428571429",
+          "price": "101429",
+          "marginCup": "30429",
+          "effectiveMarginPercent": "30.0003"
+        }
+      }
+    },
+    {
+      "id": "arc-num-9-margin-up-50",
+      "tags": [
+        "ARC-NUM-9",
+        "USD",
+        "MARGIN_ON_PRICE",
+        "UP"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "100",
+          "currency": "USD",
+          "basis": "PER_LOT"
+        },
+        "quantity": "1",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "710.00",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARGIN_ON_PRICE",
+          "percent": "30"
+        },
+        "rounding": {
+          "mode": "UP",
+          "step": "50"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "71000"
+        },
+        "current": {
+          "unitCostCup": "71000",
+          "totalCostCup": "71000",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "100",
+                "currency": "USD"
+              },
+              "nativeTotal": {
+                "amount": "100",
+                "currency": "USD"
+              },
+              "totalCup": "71000"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "0",
+          "deltaPercent": "0"
+        },
+        "price": {
+          "rawPrice": "101428.571428571429",
+          "price": "101450",
+          "marginCup": "30450",
+          "effectiveMarginPercent": "30.0148"
+        }
+      }
+    },
+    {
+      "id": "p04-t04-margin-down-50",
+      "tags": [
+        "USD",
+        "MARGIN_ON_PRICE",
+        "DOWN"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "100",
+          "currency": "USD",
+          "basis": "PER_LOT"
+        },
+        "quantity": "1",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "710.00",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARGIN_ON_PRICE",
+          "percent": "30"
+        },
+        "rounding": {
+          "mode": "DOWN",
+          "step": "50"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "71000"
+        },
+        "current": {
+          "unitCostCup": "71000",
+          "totalCostCup": "71000",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "100",
+                "currency": "USD"
+              },
+              "nativeTotal": {
+                "amount": "100",
+                "currency": "USD"
+              },
+              "totalCup": "71000"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "0",
+          "deltaPercent": "0"
+        },
+        "price": {
+          "rawPrice": "101428.571428571429",
+          "price": "101400",
+          "marginCup": "30400",
+          "effectiveMarginPercent": "29.9803"
+        }
+      }
+    },
+    {
+      "id": "p04-t04-markup-71001-up-50",
+      "tags": [
+        "USD",
+        "CUP",
+        "MARKUP_ON_COST",
+        "UP"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "100",
+          "currency": "USD",
+          "basis": "PER_LOT"
+        },
+        "quantity": "1",
+        "additionalCosts": [
+          {
+            "label": "bag",
+            "amount": "1",
+            "currency": "CUP",
+            "basis": "PER_LOT"
+          }
+        ],
+        "acquisitionRateSnapshot": "710.00",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "30"
+        },
+        "rounding": {
+          "mode": "UP",
+          "step": "50"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "71000"
+        },
+        "current": {
+          "unitCostCup": "71001",
+          "totalCostCup": "71001",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "100",
+                "currency": "USD"
+              },
+              "nativeTotal": {
+                "amount": "100",
+                "currency": "USD"
+              },
+              "totalCup": "71000"
+            },
+            {
+              "kind": "ADDITIONAL",
+              "label": "bag",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "1",
+                "currency": "CUP"
+              },
+              "nativeTotal": {
+                "amount": "1",
+                "currency": "CUP"
+              },
+              "totalCup": "1"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "0",
+          "deltaPercent": "0"
+        },
+        "price": {
+          "rawPrice": "92301.3",
+          "price": "92350",
+          "marginCup": "21349",
+          "effectiveMarginPercent": "30.0686"
+        }
+      }
+    },
+    {
+      "id": "arc-num-9-basis-71000-vs-73000",
+      "tags": [
+        "ARC-NUM-9",
+        "USD",
+        "rate-up",
+        "MARKUP_ON_COST"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "100",
+          "currency": "USD",
+          "basis": "PER_LOT"
+        },
+        "quantity": "1",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "710.00",
+        "rates": [
+          {
+            "code": "USD",
+            "cupPerUnit": "730.00"
+          },
+          {
+            "code": "EUR",
+            "cupPerUnit": "810.00"
+          },
+          {
+            "code": "MLC",
+            "cupPerUnit": "448.09"
+          }
+        ],
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "30"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "1"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "71000"
+        },
+        "current": {
+          "unitCostCup": "73000",
+          "totalCostCup": "73000",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "100",
+                "currency": "USD"
+              },
+              "nativeTotal": {
+                "amount": "100",
+                "currency": "USD"
+              },
+              "totalCup": "73000"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "2000",
+          "deltaPercent": "2.8169"
+        },
+        "price": {
+          "rawPrice": "94900",
+          "price": "94900",
+          "marginCup": "21900",
+          "effectiveMarginPercent": "30"
+        }
+      }
+    },
+    {
+      "id": "rate-down-negative-delta",
+      "tags": [
+        "USD",
+        "rate-down",
+        "MARKUP_ON_COST"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "100",
+          "currency": "USD",
+          "basis": "PER_LOT"
+        },
+        "quantity": "1",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "730.00",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "30"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "1"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "73000"
+        },
+        "current": {
+          "unitCostCup": "71000",
+          "totalCostCup": "71000",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "100",
+                "currency": "USD"
+              },
+              "nativeTotal": {
+                "amount": "100",
+                "currency": "USD"
+              },
+              "totalCup": "71000"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "-2000",
+          "deltaPercent": "-2.7397"
+        },
+        "price": {
+          "rawPrice": "92300",
+          "price": "92300",
+          "marginCup": "21300",
+          "effectiveMarginPercent": "30"
+        }
+      }
+    },
+    {
+      "id": "equal-basis-zero-delta",
+      "tags": [
+        "USD",
+        "equal",
+        "MARKUP_ON_COST"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "250.50",
+          "currency": "USD",
+          "basis": "PER_UNIT"
+        },
+        "quantity": "4",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "710.00",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "25"
+        },
+        "rounding": {
+          "mode": "HALF_EVEN",
+          "step": "5"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "711420"
+        },
+        "current": {
+          "unitCostCup": "177855",
+          "totalCostCup": "711420",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_UNIT",
+              "amount": {
+                "amount": "250.5",
+                "currency": "USD"
+              },
+              "nativeTotal": {
+                "amount": "1002",
+                "currency": "USD"
+              },
+              "totalCup": "711420"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "0",
+          "deltaPercent": "0"
+        },
+        "price": {
+          "rawPrice": "222318.75",
+          "price": "222320",
+          "marginCup": "44465",
+          "effectiveMarginPercent": "25.0007"
+        }
+      }
+    },
+    {
+      "id": "eur-per-unit-margin-half-even",
+      "tags": [
+        "EUR",
+        "PER_UNIT",
+        "MARGIN_ON_PRICE",
+        "HALF_EVEN"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "50",
+          "currency": "EUR",
+          "basis": "PER_UNIT"
+        },
+        "quantity": "2",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "800.00",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARGIN_ON_PRICE",
+          "percent": "20"
+        },
+        "rounding": {
+          "mode": "HALF_EVEN",
+          "step": "1"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "80000"
+        },
+        "current": {
+          "unitCostCup": "40500",
+          "totalCostCup": "81000",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_UNIT",
+              "amount": {
+                "amount": "50",
+                "currency": "EUR"
+              },
+              "nativeTotal": {
+                "amount": "100",
+                "currency": "EUR"
+              },
+              "totalCup": "81000"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "1000",
+          "deltaPercent": "1.25"
+        },
+        "price": {
+          "rawPrice": "50625",
+          "price": "50625",
+          "marginCup": "10125",
+          "effectiveMarginPercent": "20"
+        }
+      }
+    },
+    {
+      "id": "mlc-per-lot-markup-down",
+      "tags": [
+        "MLC",
+        "PER_LOT",
+        "MARKUP_ON_COST",
+        "DOWN"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "10",
+          "currency": "MLC",
+          "basis": "PER_LOT"
+        },
+        "quantity": "1",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "440.00",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "15.5"
+        },
+        "rounding": {
+          "mode": "DOWN",
+          "step": "5"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "4400"
+        },
+        "current": {
+          "unitCostCup": "4480.9",
+          "totalCostCup": "4480.9",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "10",
+                "currency": "MLC"
+              },
+              "nativeTotal": {
+                "amount": "10",
+                "currency": "MLC"
+              },
+              "totalCup": "4480.9"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "80.9",
+          "deltaPercent": "1.8386"
+        },
+        "price": {
+          "rawPrice": "5175.4395",
+          "price": "5175",
+          "marginCup": "694.1",
+          "effectiveMarginPercent": "15.4902"
+        }
+      }
+    },
+    {
+      "id": "cad-per-unit-markup-up",
+      "tags": [
+        "CAD",
+        "PER_UNIT",
+        "MARKUP_ON_COST",
+        "UP"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "1",
+          "currency": "CAD",
+          "basis": "PER_UNIT"
+        },
+        "quantity": "7",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "460.00",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "40"
+        },
+        "rounding": {
+          "mode": "UP",
+          "step": "10"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "3220"
+        },
+        "current": {
+          "unitCostCup": "467.11",
+          "totalCostCup": "3269.77",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_UNIT",
+              "amount": {
+                "amount": "1",
+                "currency": "CAD"
+              },
+              "nativeTotal": {
+                "amount": "7",
+                "currency": "CAD"
+              },
+              "totalCup": "3269.77"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "49.77",
+          "deltaPercent": "1.5457"
+        },
+        "price": {
+          "rawPrice": "653.954",
+          "price": "660",
+          "marginCup": "192.89",
+          "effectiveMarginPercent": "41.2943"
+        }
+      }
+    },
+    {
+      "id": "mxn-per-lot-margin-up",
+      "tags": [
+        "MXN",
+        "PER_LOT",
+        "MARGIN_ON_PRICE",
+        "UP"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "1000",
+          "currency": "MXN",
+          "basis": "PER_LOT"
+        },
+        "quantity": "25",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "50.10",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARGIN_ON_PRICE",
+          "percent": "35"
+        },
+        "rounding": {
+          "mode": "UP",
+          "step": "5"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "50100"
+        },
+        "current": {
+          "unitCostCup": "1997.6",
+          "totalCostCup": "49940",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "1000",
+                "currency": "MXN"
+              },
+              "nativeTotal": {
+                "amount": "1000",
+                "currency": "MXN"
+              },
+              "totalCup": "49940"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "-160",
+          "deltaPercent": "-0.3194"
+        },
+        "price": {
+          "rawPrice": "3073.230769230769",
+          "price": "3075",
+          "marginCup": "1077.4",
+          "effectiveMarginPercent": "35.0374"
+        }
+      }
+    },
+    {
+      "id": "zelle-per-unit-margin-down",
+      "tags": [
+        "ZELLE",
+        "PER_UNIT",
+        "MARGIN_ON_PRICE",
+        "DOWN"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "20",
+          "currency": "ZELLE",
+          "basis": "PER_UNIT"
+        },
+        "quantity": "3",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "696.83",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARGIN_ON_PRICE",
+          "percent": "12.25"
+        },
+        "rounding": {
+          "mode": "DOWN",
+          "step": "1"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "41809.8"
+        },
+        "current": {
+          "unitCostCup": "13936.6",
+          "totalCostCup": "41809.8",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_UNIT",
+              "amount": {
+                "amount": "20",
+                "currency": "ZELLE"
+              },
+              "nativeTotal": {
+                "amount": "60",
+                "currency": "ZELLE"
+              },
+              "totalCup": "41809.8"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "0",
+          "deltaPercent": "0"
+        },
+        "price": {
+          "rawPrice": "15882.165242165242",
+          "price": "15882",
+          "marginCup": "1945.4",
+          "effectiveMarginPercent": "12.2491"
+        }
+      }
+    },
+    {
+      "id": "cla-per-lot-markup-half-up",
+      "tags": [
+        "CLA",
+        "PER_LOT",
+        "MARKUP_ON_COST",
+        "HALF_UP"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "100",
+          "currency": "CLA",
+          "basis": "PER_LOT"
+        },
+        "quantity": "6",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "600.00",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "50"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "50"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "60000"
+        },
+        "current": {
+          "unitCostCup": "10365",
+          "totalCostCup": "62190",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "100",
+                "currency": "CLA"
+              },
+              "nativeTotal": {
+                "amount": "100",
+                "currency": "CLA"
+              },
+              "totalCup": "62190"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "2190",
+          "deltaPercent": "3.65"
+        },
+        "price": {
+          "rawPrice": "15547.5",
+          "price": "15550",
+          "marginCup": "5185",
+          "effectiveMarginPercent": "50.0241"
+        }
+      }
+    },
+    {
+      "id": "usd-per-unit-margin-half-even-10",
+      "tags": [
+        "USD",
+        "PER_UNIT",
+        "MARGIN_ON_PRICE",
+        "HALF_EVEN"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "12.99",
+          "currency": "USD",
+          "basis": "PER_UNIT"
+        },
+        "quantity": "12",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "705.50",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARGIN_ON_PRICE",
+          "percent": "18"
+        },
+        "rounding": {
+          "mode": "HALF_EVEN",
+          "step": "10"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "109973.34"
+        },
+        "current": {
+          "unitCostCup": "9222.9",
+          "totalCostCup": "110674.8",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_UNIT",
+              "amount": {
+                "amount": "12.99",
+                "currency": "USD"
+              },
+              "nativeTotal": {
+                "amount": "155.88",
+                "currency": "USD"
+              },
+              "totalCup": "110674.8"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "701.46",
+          "deltaPercent": "0.6378"
+        },
+        "price": {
+          "rawPrice": "11247.439024390244",
+          "price": "11250",
+          "marginCup": "2027.1",
+          "effectiveMarginPercent": "18.0187"
+        }
+      }
+    },
+    {
+      "id": "cup-purchase-basis-is-total",
+      "tags": [
+        "CUP",
+        "PER_LOT",
+        "MARKUP_ON_COST",
+        "HALF_UP"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "1500.50",
+          "currency": "CUP",
+          "basis": "PER_LOT"
+        },
+        "quantity": "2",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": null,
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "30"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "1"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "1500.5"
+        },
+        "current": {
+          "unitCostCup": "750.25",
+          "totalCostCup": "1500.5",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "1500.5",
+                "currency": "CUP"
+              },
+              "nativeTotal": {
+                "amount": "1500.5",
+                "currency": "CUP"
+              },
+              "totalCup": "1500.5"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "0",
+          "deltaPercent": "0"
+        },
+        "price": {
+          "rawPrice": "975.325",
+          "price": "975",
+          "marginCup": "224.75",
+          "effectiveMarginPercent": "29.9567"
+        }
+      }
+    },
+    {
+      "id": "cup-purchase-per-unit-with-eur-extra",
+      "tags": [
+        "CUP",
+        "EUR",
+        "PER_UNIT",
+        "MARGIN_ON_PRICE",
+        "UP"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "3200",
+          "currency": "CUP",
+          "basis": "PER_UNIT"
+        },
+        "quantity": "5",
+        "additionalCosts": [
+          {
+            "label": "shipping",
+            "amount": "12",
+            "currency": "EUR",
+            "basis": "PER_LOT"
+          }
+        ],
+        "acquisitionRateSnapshot": null,
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARGIN_ON_PRICE",
+          "percent": "25"
+        },
+        "rounding": {
+          "mode": "UP",
+          "step": "100"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "16000"
+        },
+        "current": {
+          "unitCostCup": "5144",
+          "totalCostCup": "25720",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_UNIT",
+              "amount": {
+                "amount": "3200",
+                "currency": "CUP"
+              },
+              "nativeTotal": {
+                "amount": "16000",
+                "currency": "CUP"
+              },
+              "totalCup": "16000"
+            },
+            {
+              "kind": "ADDITIONAL",
+              "label": "shipping",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "12",
+                "currency": "EUR"
+              },
+              "nativeTotal": {
+                "amount": "12",
+                "currency": "EUR"
+              },
+              "totalCup": "9720"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "0",
+          "deltaPercent": "0"
+        },
+        "price": {
+          "rawPrice": "6858.666666666667",
+          "price": "6900",
+          "marginCup": "1756",
+          "effectiveMarginPercent": "25.4493"
+        }
+      }
+    },
+    {
+      "id": "historical-unavailable-eur",
+      "tags": [
+        "EUR",
+        "unavailable",
+        "MARKUP_ON_COST",
+        "HALF_UP"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "50",
+          "currency": "EUR",
+          "basis": "PER_UNIT"
+        },
+        "quantity": "2",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": null,
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "30"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "1"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "UNAVAILABLE"
+        },
+        "current": {
+          "unitCostCup": "40500",
+          "totalCostCup": "81000",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_UNIT",
+              "amount": {
+                "amount": "50",
+                "currency": "EUR"
+              },
+              "nativeTotal": {
+                "amount": "100",
+                "currency": "EUR"
+              },
+              "totalCup": "81000"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "UNAVAILABLE"
+        },
+        "price": {
+          "rawPrice": "52650",
+          "price": "52650",
+          "marginCup": "12150",
+          "effectiveMarginPercent": "30"
+        }
+      }
+    },
+    {
+      "id": "historical-unavailable-with-extras",
+      "tags": [
+        "ZELLE",
+        "CLA",
+        "unavailable",
+        "MARGIN_ON_PRICE",
+        "DOWN"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "75",
+          "currency": "ZELLE",
+          "basis": "PER_LOT"
+        },
+        "quantity": "3",
+        "additionalCosts": [
+          {
+            "label": "fee",
+            "amount": "5",
+            "currency": "CLA",
+            "basis": "PER_UNIT"
+          }
+        ],
+        "acquisitionRateSnapshot": null,
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARGIN_ON_PRICE",
+          "percent": "40"
+        },
+        "rounding": {
+          "mode": "DOWN",
+          "step": "10"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "UNAVAILABLE"
+        },
+        "current": {
+          "unitCostCup": "20530.25",
+          "totalCostCup": "61590.75",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "75",
+                "currency": "ZELLE"
+              },
+              "nativeTotal": {
+                "amount": "75",
+                "currency": "ZELLE"
+              },
+              "totalCup": "52262.25"
+            },
+            {
+              "kind": "ADDITIONAL",
+              "label": "fee",
+              "basis": "PER_UNIT",
+              "amount": {
+                "amount": "5",
+                "currency": "CLA"
+              },
+              "nativeTotal": {
+                "amount": "15",
+                "currency": "CLA"
+              },
+              "totalCup": "9328.5"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "UNAVAILABLE"
+        },
+        "price": {
+          "rawPrice": "34217.083333333333",
+          "price": "34210",
+          "marginCup": "13679.75",
+          "effectiveMarginPercent": "39.9876"
+        }
+      }
+    },
+    {
+      "id": "purchase-only-no-extras",
+      "tags": [
+        "USD",
+        "extras-pair",
+        "MARKUP_ON_COST",
+        "HALF_UP"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "100",
+          "currency": "USD",
+          "basis": "PER_LOT"
+        },
+        "quantity": "4",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "700.00",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "30"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "1"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "70000"
+        },
+        "current": {
+          "unitCostCup": "17750",
+          "totalCostCup": "71000",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "100",
+                "currency": "USD"
+              },
+              "nativeTotal": {
+                "amount": "100",
+                "currency": "USD"
+              },
+              "totalCup": "71000"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "1000",
+          "deltaPercent": "1.4286"
+        },
+        "price": {
+          "rawPrice": "23075",
+          "price": "23075",
+          "marginCup": "5325",
+          "effectiveMarginPercent": "30"
+        }
+      }
+    },
+    {
+      "id": "purchase-only-large-mixed-extras",
+      "tags": [
+        "USD",
+        "EUR",
+        "MLC",
+        "CUP",
+        "extras-pair",
+        "MARKUP_ON_COST",
+        "HALF_UP"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "100",
+          "currency": "USD",
+          "basis": "PER_LOT"
+        },
+        "quantity": "4",
+        "additionalCosts": [
+          {
+            "label": "shipping",
+            "amount": "500",
+            "currency": "EUR",
+            "basis": "PER_LOT"
+          },
+          {
+            "label": "customs",
+            "amount": "20",
+            "currency": "MLC",
+            "basis": "PER_UNIT"
+          },
+          {
+            "label": "transport",
+            "amount": "1000",
+            "currency": "CUP",
+            "basis": "PER_LOT"
+          }
+        ],
+        "acquisitionRateSnapshot": "700.00",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "30"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "1"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "70000"
+        },
+        "current": {
+          "unitCostCup": "128211.8",
+          "totalCostCup": "512847.2",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "100",
+                "currency": "USD"
+              },
+              "nativeTotal": {
+                "amount": "100",
+                "currency": "USD"
+              },
+              "totalCup": "71000"
+            },
+            {
+              "kind": "ADDITIONAL",
+              "label": "shipping",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "500",
+                "currency": "EUR"
+              },
+              "nativeTotal": {
+                "amount": "500",
+                "currency": "EUR"
+              },
+              "totalCup": "405000"
+            },
+            {
+              "kind": "ADDITIONAL",
+              "label": "customs",
+              "basis": "PER_UNIT",
+              "amount": {
+                "amount": "20",
+                "currency": "MLC"
+              },
+              "nativeTotal": {
+                "amount": "80",
+                "currency": "MLC"
+              },
+              "totalCup": "35847.2"
+            },
+            {
+              "kind": "ADDITIONAL",
+              "label": "transport",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "1000",
+                "currency": "CUP"
+              },
+              "nativeTotal": {
+                "amount": "1000",
+                "currency": "CUP"
+              },
+              "totalCup": "1000"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "1000",
+          "deltaPercent": "1.4286"
+        },
+        "price": {
+          "rawPrice": "166675.34",
+          "price": "166675",
+          "marginCup": "38463.2",
+          "effectiveMarginPercent": "29.9997"
+        }
+      }
+    },
+    {
+      "id": "mixed-extras-all-codes",
+      "tags": [
+        "USD",
+        "EUR",
+        "MLC",
+        "CAD",
+        "MXN",
+        "ZELLE",
+        "CLA",
+        "CUP",
+        "MARGIN_ON_PRICE",
+        "HALF_EVEN"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "40",
+          "currency": "USD",
+          "basis": "PER_UNIT"
+        },
+        "quantity": "10",
+        "additionalCosts": [
+          {
+            "label": "a",
+            "amount": "5",
+            "currency": "EUR",
+            "basis": "PER_LOT"
+          },
+          {
+            "label": "b",
+            "amount": "2.5",
+            "currency": "MLC",
+            "basis": "PER_UNIT"
+          },
+          {
+            "label": "c",
+            "amount": "3",
+            "currency": "CAD",
+            "basis": "PER_LOT"
+          },
+          {
+            "label": "d",
+            "amount": "100",
+            "currency": "MXN",
+            "basis": "PER_LOT"
+          },
+          {
+            "label": "e",
+            "amount": "1",
+            "currency": "ZELLE",
+            "basis": "PER_UNIT"
+          },
+          {
+            "label": "f",
+            "amount": "4",
+            "currency": "CLA",
+            "basis": "PER_LOT"
+          },
+          {
+            "label": "g",
+            "amount": "250",
+            "currency": "CUP",
+            "basis": "PER_LOT"
+          }
+        ],
+        "acquisitionRateSnapshot": "710.00",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARGIN_ON_PRICE",
+          "percent": "22.5"
+        },
+        "rounding": {
+          "mode": "HALF_EVEN",
+          "step": "0.5"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "284000"
+        },
+        "current": {
+          "unitCostCup": "31535.348",
+          "totalCostCup": "315353.48",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_UNIT",
+              "amount": {
+                "amount": "40",
+                "currency": "USD"
+              },
+              "nativeTotal": {
+                "amount": "400",
+                "currency": "USD"
+              },
+              "totalCup": "284000"
+            },
+            {
+              "kind": "ADDITIONAL",
+              "label": "a",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "5",
+                "currency": "EUR"
+              },
+              "nativeTotal": {
+                "amount": "5",
+                "currency": "EUR"
+              },
+              "totalCup": "4050"
+            },
+            {
+              "kind": "ADDITIONAL",
+              "label": "b",
+              "basis": "PER_UNIT",
+              "amount": {
+                "amount": "2.5",
+                "currency": "MLC"
+              },
+              "nativeTotal": {
+                "amount": "25",
+                "currency": "MLC"
+              },
+              "totalCup": "11202.25"
+            },
+            {
+              "kind": "ADDITIONAL",
+              "label": "c",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "3",
+                "currency": "CAD"
+              },
+              "nativeTotal": {
+                "amount": "3",
+                "currency": "CAD"
+              },
+              "totalCup": "1401.33"
+            },
+            {
+              "kind": "ADDITIONAL",
+              "label": "d",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "100",
+                "currency": "MXN"
+              },
+              "nativeTotal": {
+                "amount": "100",
+                "currency": "MXN"
+              },
+              "totalCup": "4994"
+            },
+            {
+              "kind": "ADDITIONAL",
+              "label": "e",
+              "basis": "PER_UNIT",
+              "amount": {
+                "amount": "1",
+                "currency": "ZELLE"
+              },
+              "nativeTotal": {
+                "amount": "10",
+                "currency": "ZELLE"
+              },
+              "totalCup": "6968.3"
+            },
+            {
+              "kind": "ADDITIONAL",
+              "label": "f",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "4",
+                "currency": "CLA"
+              },
+              "nativeTotal": {
+                "amount": "4",
+                "currency": "CLA"
+              },
+              "totalCup": "2487.6"
+            },
+            {
+              "kind": "ADDITIONAL",
+              "label": "g",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "250",
+                "currency": "CUP"
+              },
+              "nativeTotal": {
+                "amount": "250",
+                "currency": "CUP"
+              },
+              "totalCup": "250"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "0",
+          "deltaPercent": "0"
+        },
+        "price": {
+          "rawPrice": "40690.771612903226",
+          "price": "40691",
+          "marginCup": "9155.652",
+          "effectiveMarginPercent": "22.5004"
+        }
+      }
+    },
+    {
+      "id": "zero-amount-extra",
+      "tags": [
+        "USD",
+        "EUR",
+        "MARKUP_ON_COST",
+        "HALF_UP"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "100",
+          "currency": "USD",
+          "basis": "PER_LOT"
+        },
+        "quantity": "2",
+        "additionalCosts": [
+          {
+            "label": "free shipping",
+            "amount": "0",
+            "currency": "EUR",
+            "basis": "PER_UNIT"
+          }
+        ],
+        "acquisitionRateSnapshot": "710.00",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "30"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "1"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "71000"
+        },
+        "current": {
+          "unitCostCup": "35500",
+          "totalCostCup": "71000",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "100",
+                "currency": "USD"
+              },
+              "nativeTotal": {
+                "amount": "100",
+                "currency": "USD"
+              },
+              "totalCup": "71000"
+            },
+            {
+              "kind": "ADDITIONAL",
+              "label": "free shipping",
+              "basis": "PER_UNIT",
+              "amount": {
+                "amount": "0",
+                "currency": "EUR"
+              },
+              "nativeTotal": {
+                "amount": "0",
+                "currency": "EUR"
+              },
+              "totalCup": "0"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "0",
+          "deltaPercent": "0"
+        },
+        "price": {
+          "rawPrice": "46150",
+          "price": "46150",
+          "marginCup": "10650",
+          "effectiveMarginPercent": "30"
+        }
+      }
+    },
+    {
+      "id": "half-even-tie-down",
+      "tags": [
+        "CUP",
+        "MARKUP_ON_COST",
+        "HALF_EVEN"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "100",
+          "currency": "CUP",
+          "basis": "PER_LOT"
+        },
+        "quantity": "1",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": null,
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "25"
+        },
+        "rounding": {
+          "mode": "HALF_EVEN",
+          "step": "10"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "100"
+        },
+        "current": {
+          "unitCostCup": "100",
+          "totalCostCup": "100",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "100",
+                "currency": "CUP"
+              },
+              "nativeTotal": {
+                "amount": "100",
+                "currency": "CUP"
+              },
+              "totalCup": "100"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "0",
+          "deltaPercent": "0"
+        },
+        "price": {
+          "rawPrice": "125",
+          "price": "120",
+          "marginCup": "20",
+          "effectiveMarginPercent": "20"
+        }
+      }
+    },
+    {
+      "id": "half-up-tie-up",
+      "tags": [
+        "CUP",
+        "MARKUP_ON_COST",
+        "HALF_UP"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "100",
+          "currency": "CUP",
+          "basis": "PER_LOT"
+        },
+        "quantity": "1",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": null,
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "25"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "10"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "100"
+        },
+        "current": {
+          "unitCostCup": "100",
+          "totalCostCup": "100",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "100",
+                "currency": "CUP"
+              },
+              "nativeTotal": {
+                "amount": "100",
+                "currency": "CUP"
+              },
+              "totalCup": "100"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "0",
+          "deltaPercent": "0"
+        },
+        "price": {
+          "rawPrice": "125",
+          "price": "130",
+          "marginCup": "30",
+          "effectiveMarginPercent": "30"
+        }
+      }
+    },
+    {
+      "id": "half-even-tie-up",
+      "tags": [
+        "CUP",
+        "MARKUP_ON_COST",
+        "HALF_EVEN"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "100",
+          "currency": "CUP",
+          "basis": "PER_LOT"
+        },
+        "quantity": "1",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": null,
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "35"
+        },
+        "rounding": {
+          "mode": "HALF_EVEN",
+          "step": "10"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "100"
+        },
+        "current": {
+          "unitCostCup": "100",
+          "totalCostCup": "100",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "100",
+                "currency": "CUP"
+              },
+              "nativeTotal": {
+                "amount": "100",
+                "currency": "CUP"
+              },
+              "totalCup": "100"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "0",
+          "deltaPercent": "0"
+        },
+        "price": {
+          "rawPrice": "135",
+          "price": "140",
+          "marginCup": "40",
+          "effectiveMarginPercent": "40"
+        }
+      }
+    },
+    {
+      "id": "margin-up-step-5",
+      "tags": [
+        "USD",
+        "MARGIN_ON_PRICE",
+        "UP"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "100",
+          "currency": "USD",
+          "basis": "PER_LOT"
+        },
+        "quantity": "1",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "710.00",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARGIN_ON_PRICE",
+          "percent": "30"
+        },
+        "rounding": {
+          "mode": "UP",
+          "step": "5"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "71000"
+        },
+        "current": {
+          "unitCostCup": "71000",
+          "totalCostCup": "71000",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "100",
+                "currency": "USD"
+              },
+              "nativeTotal": {
+                "amount": "100",
+                "currency": "USD"
+              },
+              "totalCup": "71000"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "0",
+          "deltaPercent": "0"
+        },
+        "price": {
+          "rawPrice": "101428.571428571429",
+          "price": "101430",
+          "marginCup": "30430",
+          "effectiveMarginPercent": "30.001"
+        }
+      }
+    },
+    {
+      "id": "margin-up-step-10",
+      "tags": [
+        "USD",
+        "MARGIN_ON_PRICE",
+        "UP"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "100",
+          "currency": "USD",
+          "basis": "PER_LOT"
+        },
+        "quantity": "1",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "710.00",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARGIN_ON_PRICE",
+          "percent": "30"
+        },
+        "rounding": {
+          "mode": "UP",
+          "step": "10"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "71000"
+        },
+        "current": {
+          "unitCostCup": "71000",
+          "totalCostCup": "71000",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "100",
+                "currency": "USD"
+              },
+              "nativeTotal": {
+                "amount": "100",
+                "currency": "USD"
+              },
+              "totalCup": "71000"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "0",
+          "deltaPercent": "0"
+        },
+        "price": {
+          "rawPrice": "101428.571428571429",
+          "price": "101430",
+          "marginCup": "30430",
+          "effectiveMarginPercent": "30.001"
+        }
+      }
+    },
+    {
+      "id": "margin-half-even-step-1",
+      "tags": [
+        "USD",
+        "MARGIN_ON_PRICE",
+        "HALF_EVEN"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "100",
+          "currency": "USD",
+          "basis": "PER_LOT"
+        },
+        "quantity": "1",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "710.00",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARGIN_ON_PRICE",
+          "percent": "30"
+        },
+        "rounding": {
+          "mode": "HALF_EVEN",
+          "step": "1"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "71000"
+        },
+        "current": {
+          "unitCostCup": "71000",
+          "totalCostCup": "71000",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "100",
+                "currency": "USD"
+              },
+              "nativeTotal": {
+                "amount": "100",
+                "currency": "USD"
+              },
+              "totalCup": "71000"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "0",
+          "deltaPercent": "0"
+        },
+        "price": {
+          "rawPrice": "101428.571428571429",
+          "price": "101429",
+          "marginCup": "30429",
+          "effectiveMarginPercent": "30.0003"
+        }
+      }
+    },
+    {
+      "id": "markup-down-step-0.01",
+      "tags": [
+        "EUR",
+        "MARKUP_ON_COST",
+        "DOWN"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "9.99",
+          "currency": "EUR",
+          "basis": "PER_UNIT"
+        },
+        "quantity": "3",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "805.00",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "7.5"
+        },
+        "rounding": {
+          "mode": "DOWN",
+          "step": "0.01"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "24125.85"
+        },
+        "current": {
+          "unitCostCup": "8091.9",
+          "totalCostCup": "24275.7",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_UNIT",
+              "amount": {
+                "amount": "9.99",
+                "currency": "EUR"
+              },
+              "nativeTotal": {
+                "amount": "29.97",
+                "currency": "EUR"
+              },
+              "totalCup": "24275.7"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "149.85",
+          "deltaPercent": "0.6211"
+        },
+        "price": {
+          "rawPrice": "8698.7925",
+          "price": "8698.79",
+          "marginCup": "606.89",
+          "effectiveMarginPercent": "7.5"
+        }
+      }
+    },
+    {
+      "id": "negative-realized-margin",
+      "tags": [
+        "CUP",
+        "MARKUP_ON_COST",
+        "DOWN"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "71500",
+          "currency": "CUP",
+          "basis": "PER_LOT"
+        },
+        "quantity": "1",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": null,
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "0"
+        },
+        "rounding": {
+          "mode": "DOWN",
+          "step": "1000"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "71500"
+        },
+        "current": {
+          "unitCostCup": "71500",
+          "totalCostCup": "71500",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "71500",
+                "currency": "CUP"
+              },
+              "nativeTotal": {
+                "amount": "71500",
+                "currency": "CUP"
+              },
+              "totalCup": "71500"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "0",
+          "deltaPercent": "0"
+        },
+        "price": {
+          "rawPrice": "71500",
+          "price": "71000",
+          "marginCup": "-500",
+          "effectiveMarginPercent": "-0.6993"
+        }
+      }
+    },
+    {
+      "id": "zero-margin-markup-rounded",
+      "tags": [
+        "CUP",
+        "MARKUP_ON_COST",
+        "HALF_UP"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "71000.5",
+          "currency": "CUP",
+          "basis": "PER_LOT"
+        },
+        "quantity": "1",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": null,
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "0"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "1"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "71000.5"
+        },
+        "current": {
+          "unitCostCup": "71000.5",
+          "totalCostCup": "71000.5",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "71000.5",
+                "currency": "CUP"
+              },
+              "nativeTotal": {
+                "amount": "71000.5",
+                "currency": "CUP"
+              },
+              "totalCup": "71000.5"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "0",
+          "deltaPercent": "0"
+        },
+        "price": {
+          "rawPrice": "71000.5",
+          "price": "71001",
+          "marginCup": "0.5",
+          "effectiveMarginPercent": "0.0007"
+        }
+      }
+    },
+    {
+      "id": "zero-margin-margin-on-price",
+      "tags": [
+        "USD",
+        "MARGIN_ON_PRICE",
+        "HALF_UP"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "100",
+          "currency": "USD",
+          "basis": "PER_LOT"
+        },
+        "quantity": "3",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "710.00",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARGIN_ON_PRICE",
+          "percent": "0"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "0.000001"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "71000"
+        },
+        "current": {
+          "unitCostCup": "23666.666666666667",
+          "totalCostCup": "71000",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "100",
+                "currency": "USD"
+              },
+              "nativeTotal": {
+                "amount": "100",
+                "currency": "USD"
+              },
+              "totalCup": "71000"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "0",
+          "deltaPercent": "0"
+        },
+        "price": {
+          "rawPrice": "23666.666666666667",
+          "price": "23666.666667",
+          "marginCup": "0.000000333333",
+          "effectiveMarginPercent": "0"
+        }
+      }
+    },
+    {
+      "id": "quantity-1-per-unit",
+      "tags": [
+        "MLC",
+        "PER_UNIT",
+        "MARKUP_ON_COST",
+        "UP"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "10",
+          "currency": "MLC",
+          "basis": "PER_UNIT"
+        },
+        "quantity": "1",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "448.09",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "10"
+        },
+        "rounding": {
+          "mode": "UP",
+          "step": "1"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "4480.9"
+        },
+        "current": {
+          "unitCostCup": "4480.9",
+          "totalCostCup": "4480.9",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_UNIT",
+              "amount": {
+                "amount": "10",
+                "currency": "MLC"
+              },
+              "nativeTotal": {
+                "amount": "10",
+                "currency": "MLC"
+              },
+              "totalCup": "4480.9"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "0",
+          "deltaPercent": "0"
+        },
+        "price": {
+          "rawPrice": "4928.99",
+          "price": "4929",
+          "marginCup": "448.1",
+          "effectiveMarginPercent": "10.0002"
+        }
+      }
+    },
+    {
+      "id": "large-quantity-per-unit",
+      "tags": [
+        "USD",
+        "PER_UNIT",
+        "extreme",
+        "MARKUP_ON_COST",
+        "HALF_UP"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "0.01",
+          "currency": "USD",
+          "basis": "PER_UNIT"
+        },
+        "quantity": "1000000",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "700.00",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "30"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "1"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "7000000"
+        },
+        "current": {
+          "unitCostCup": "7.1",
+          "totalCostCup": "7100000",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_UNIT",
+              "amount": {
+                "amount": "0.01",
+                "currency": "USD"
+              },
+              "nativeTotal": {
+                "amount": "10000",
+                "currency": "USD"
+              },
+              "totalCup": "7100000"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "100000",
+          "deltaPercent": "1.4286"
+        },
+        "price": {
+          "rawPrice": "9.23",
+          "price": "9",
+          "marginCup": "1.9",
+          "effectiveMarginPercent": "26.7606"
+        }
+      }
+    },
+    {
+      "id": "large-quantity-per-lot",
+      "tags": [
+        "USD",
+        "PER_LOT",
+        "extreme",
+        "MARKUP_ON_COST",
+        "HALF_UP"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "1000",
+          "currency": "USD",
+          "basis": "PER_LOT"
+        },
+        "quantity": "1000000",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "710.00",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "30"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "0.01"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "710000"
+        },
+        "current": {
+          "unitCostCup": "0.71",
+          "totalCostCup": "710000",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "1000",
+                "currency": "USD"
+              },
+              "nativeTotal": {
+                "amount": "1000",
+                "currency": "USD"
+              },
+              "totalCup": "710000"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "0",
+          "deltaPercent": "0"
+        },
+        "price": {
+          "rawPrice": "0.923",
+          "price": "0.92",
+          "marginCup": "0.21",
+          "effectiveMarginPercent": "29.5775"
+        }
+      }
+    },
+    {
+      "id": "extreme-amount-and-rate",
+      "tags": [
+        "USD",
+        "PER_LOT",
+        "extreme",
+        "MARKUP_ON_COST",
+        "HALF_UP"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "999999999999.999999",
+          "currency": "USD",
+          "basis": "PER_LOT"
+        },
+        "quantity": "1",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "999999999.999999",
+        "rates": [
+          {
+            "code": "USD",
+            "cupPerUnit": "999999999.999999"
+          }
+        ],
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "10000"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "1"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "999999999999998999000.000000000001"
+        },
+        "current": {
+          "unitCostCup": "999999999999998999000.000000000001",
+          "totalCostCup": "999999999999998999000.000000000001",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "999999999999.999999",
+                "currency": "USD"
+              },
+              "nativeTotal": {
+                "amount": "999999999999.999999",
+                "currency": "USD"
+              },
+              "totalCup": "999999999999998999000.000000000001"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "0",
+          "deltaPercent": "0"
+        },
+        "price": {
+          "rawPrice": "100999999999999898899000.000000000101",
+          "price": "100999999999999898899000",
+          "marginCup": "99999999999999899899999.999999999999",
+          "effectiveMarginPercent": "10000"
+        }
+      }
+    },
+    {
+      "id": "boundary-margin-99.9999",
+      "tags": [
+        "CUP",
+        "MARGIN_ON_PRICE",
+        "HALF_UP",
+        "extreme"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "1",
+          "currency": "CUP",
+          "basis": "PER_LOT"
+        },
+        "quantity": "1",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": null,
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARGIN_ON_PRICE",
+          "percent": "99.9999"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "1"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "1"
+        },
+        "current": {
+          "unitCostCup": "1",
+          "totalCostCup": "1",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_LOT",
+              "amount": {
+                "amount": "1",
+                "currency": "CUP"
+              },
+              "nativeTotal": {
+                "amount": "1",
+                "currency": "CUP"
+              },
+              "totalCup": "1"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "0",
+          "deltaPercent": "0"
+        },
+        "price": {
+          "rawPrice": "1000000",
+          "price": "1000000",
+          "marginCup": "999999",
+          "effectiveMarginPercent": "99.9999"
+        }
+      }
+    },
+    {
+      "id": "tiny-rate-per-unit",
+      "tags": [
+        "MXN",
+        "PER_UNIT",
+        "extreme",
+        "MARGIN_ON_PRICE",
+        "UP"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "0.000001",
+          "currency": "MXN",
+          "basis": "PER_UNIT"
+        },
+        "quantity": "999999",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "0.000001",
+        "rates": [
+          {
+            "code": "MXN",
+            "cupPerUnit": "0.000002"
+          }
+        ],
+        "margin": {
+          "mode": "MARGIN_ON_PRICE",
+          "percent": "50"
+        },
+        "rounding": {
+          "mode": "UP",
+          "step": "0.000001"
+        }
+      },
+      "expected": {
+        "historical": {
+          "status": "AVAILABLE",
+          "basisCup": "0.000000999999"
+        },
+        "current": {
+          "unitCostCup": "0.000000000002",
+          "totalCostCup": "0.000001999998",
+          "breakdown": [
+            {
+              "kind": "PURCHASE",
+              "basis": "PER_UNIT",
+              "amount": {
+                "amount": "0.000001",
+                "currency": "MXN"
+              },
+              "nativeTotal": {
+                "amount": "0.999999",
+                "currency": "MXN"
+              },
+              "totalCup": "0.000001999998"
+            }
+          ]
+        },
+        "comparison": {
+          "status": "OK",
+          "deltaCup": "0.000000999999",
+          "deltaPercent": "100"
+        },
+        "price": {
+          "rawPrice": "0.000000000004",
+          "price": "0.000001",
+          "marginCup": "0.000000999998",
+          "effectiveMarginPercent": "99.9998"
+        }
+      }
+    },
+    {
+      "id": "error-missing-rate",
+      "tags": [
+        "error",
+        "EUR"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "50",
+          "currency": "EUR",
+          "basis": "PER_LOT"
+        },
+        "quantity": "1",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "810.00",
+        "rates": [
+          {
+            "code": "USD",
+            "cupPerUnit": "710.00"
+          },
+          {
+            "code": "EUR",
+            "cupPerUnit": null
+          }
+        ],
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "30"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "1"
+        }
+      },
+      "expectedError": {
+        "name": "MissingRate",
+        "code": "MISSING_RATE"
+      }
+    },
+    {
+      "id": "error-unknown-currency",
+      "tags": [
+        "error"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "50",
+          "currency": "GBP",
+          "basis": "PER_LOT"
+        },
+        "quantity": "1",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "900.00",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "30"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "1"
+        }
+      },
+      "expectedError": {
+        "name": "UnknownCurrency",
+        "code": "UNKNOWN_CURRENCY"
+      }
+    },
+    {
+      "id": "error-non-positive-current-rate",
+      "tags": [
+        "error",
+        "USD"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "50",
+          "currency": "USD",
+          "basis": "PER_LOT"
+        },
+        "quantity": "1",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "710.00",
+        "rates": [
+          {
+            "code": "USD",
+            "cupPerUnit": "0"
+          }
+        ],
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "30"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "1"
+        }
+      },
+      "expectedError": {
+        "name": "NonPositiveRate",
+        "code": "NON_POSITIVE_RATE"
+      }
+    },
+    {
+      "id": "error-non-positive-snapshot",
+      "tags": [
+        "error",
+        "USD"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "50",
+          "currency": "USD",
+          "basis": "PER_LOT"
+        },
+        "quantity": "1",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "0",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "30"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "1"
+        }
+      },
+      "expectedError": {
+        "name": "NonPositiveRate",
+        "code": "NON_POSITIVE_RATE"
+      }
+    },
+    {
+      "id": "error-invalid-quantity",
+      "tags": [
+        "error",
+        "USD"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "50",
+          "currency": "USD",
+          "basis": "PER_LOT"
+        },
+        "quantity": "0",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "710.00",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "30"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "1"
+        }
+      },
+      "expectedError": {
+        "name": "InvalidQuantity",
+        "code": "INVALID_QUANTITY"
+      }
+    },
+    {
+      "id": "error-negative-extra",
+      "tags": [
+        "error",
+        "CUP"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "50",
+          "currency": "USD",
+          "basis": "PER_LOT"
+        },
+        "quantity": "1",
+        "additionalCosts": [
+          {
+            "label": "discount",
+            "amount": "-5",
+            "currency": "CUP",
+            "basis": "PER_LOT"
+          }
+        ],
+        "acquisitionRateSnapshot": "710.00",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "30"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "1"
+        }
+      },
+      "expectedError": {
+        "name": "NegativeAmount",
+        "code": "NEGATIVE_AMOUNT"
+      }
+    },
+    {
+      "id": "error-margin-100",
+      "tags": [
+        "error",
+        "MARGIN_ON_PRICE"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "50",
+          "currency": "USD",
+          "basis": "PER_LOT"
+        },
+        "quantity": "1",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "710.00",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARGIN_ON_PRICE",
+          "percent": "100"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "1"
+        }
+      },
+      "expectedError": {
+        "name": "InvalidMargin",
+        "code": "INVALID_MARGIN"
+      }
+    },
+    {
+      "id": "error-markup-over-max",
+      "tags": [
+        "error",
+        "MARKUP_ON_COST"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "50",
+          "currency": "USD",
+          "basis": "PER_LOT"
+        },
+        "quantity": "1",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "710.00",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "10000.0001"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "1"
+        }
+      },
+      "expectedError": {
+        "name": "InvalidMargin",
+        "code": "INVALID_MARGIN"
+      }
+    },
+    {
+      "id": "error-step-zero",
+      "tags": [
+        "error"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "50",
+          "currency": "USD",
+          "basis": "PER_LOT"
+        },
+        "quantity": "1",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "710.00",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "30"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "0"
+        }
+      },
+      "expectedError": {
+        "name": "InvalidRoundingStep",
+        "code": "INVALID_ROUNDING_STEP"
+      }
+    },
+    {
+      "id": "error-zero-basis-cup",
+      "tags": [
+        "error",
+        "CUP"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "0",
+          "currency": "CUP",
+          "basis": "PER_LOT"
+        },
+        "quantity": "1",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": null,
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "30"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "1"
+        }
+      },
+      "expectedError": {
+        "name": "ZeroBase",
+        "code": "ZERO_BASE"
+      }
+    },
+    {
+      "id": "error-non-positive-cost",
+      "tags": [
+        "error",
+        "USD",
+        "unavailable"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "0",
+          "currency": "USD",
+          "basis": "PER_LOT"
+        },
+        "quantity": "1",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": null,
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "30"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "1"
+        }
+      },
+      "expectedError": {
+        "name": "NonPositiveCost",
+        "code": "NON_POSITIVE_COST"
+      }
+    },
+    {
+      "id": "error-rounded-price-not-positive",
+      "tags": [
+        "error",
+        "CUP",
+        "extreme"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "0.000001",
+          "currency": "CUP",
+          "basis": "PER_LOT"
+        },
+        "quantity": "1000000",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": null,
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "0"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "0.000001"
+        }
+      },
+      "expectedError": {
+        "name": "RoundedPriceNotPositive",
+        "code": "ROUNDED_PRICE_NOT_POSITIVE"
+      }
+    },
+    {
+      "id": "error-invalid-decimal-rate",
+      "tags": [
+        "error"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "50",
+          "currency": "USD",
+          "basis": "PER_LOT"
+        },
+        "quantity": "1",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "710.00",
+        "rates": [
+          {
+            "code": "USD",
+            "cupPerUnit": "7.1e2"
+          }
+        ],
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "30"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "1"
+        }
+      },
+      "expectedError": {
+        "name": "InvalidDecimal",
+        "code": "INVALID_DECIMAL"
+      }
+    },
+    {
+      "id": "error-numeric-range",
+      "tags": [
+        "error",
+        "extreme"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "123456789012345678901234567890",
+          "currency": "USD",
+          "basis": "PER_LOT"
+        },
+        "quantity": "1",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "1",
+        "rates": [
+          {
+            "code": "USD",
+            "cupPerUnit": "123456789012345678.901234"
+          }
+        ],
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "30"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "1"
+        }
+      },
+      "expectedError": {
+        "name": "NumericRange",
+        "code": "NUMERIC_RANGE"
+      }
+    },
+    {
+      "id": "error-cup-with-snapshot",
+      "tags": [
+        "error",
+        "CUP"
+      ],
+      "input": {
+        "purchase": {
+          "amount": "100",
+          "currency": "CUP",
+          "basis": "PER_LOT"
+        },
+        "quantity": "1",
+        "additionalCosts": [],
+        "acquisitionRateSnapshot": "1",
+        "rates": "DEV_FIXTURE",
+        "margin": {
+          "mode": "MARKUP_ON_COST",
+          "percent": "30"
+        },
+        "rounding": {
+          "mode": "HALF_UP",
+          "step": "1"
+        }
+      },
+      "expectedError": {
+        "name": "TypeError"
+      }
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+/** Author: Roberto Martin — www.getconnection.us */
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { CURRENCIES } from '../../../../domain/rates/currencies';
+import { getDictionary } from '../../../../i18n';
+import { productPage } from '../../new/forms';
+import { EditProduct } from './EditProduct';
+import '../../products.css';
+import '../../new/forms.css';
+
+const dictionary = getDictionary();
+
+export const metadata: Metadata = { title: `${dictionary.productForm.editTitle} · ${dictionary.app.name}` };
+
+// a page that carries the per-response CSP nonce is rendered per request; prerendered HTML cannot carry a nonce.
+export const dynamic = 'force-dynamic';
+
+/**
+ * `/products/{id}/edit`: the server-rendered frame (back link, heading, introduction) and the edit form, which
+ * loads and saves the product through the existing product API. The frame reads no cookie, header or session and
+ * renders no user data (ARC-ID-7, project data-path ruling).
+ */
+export default async function EditProductPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const currencies = CURRENCIES.map((currency) => currency.code);
+  return (
+    <section className="products">
+      <Link className="products__back" href={productPage(id)}>
+        {dictionary.productForm.backToProduct}
+      </Link>
+      <h1 className="products__title">{dictionary.productForm.editTitle}</h1>
+      <p className="products__intro">{dictionary.productForm.editIntro}</p>
+      <EditProduct id={id} currencies={currencies} dictionary={dictionary} />
+    </section>
+  );
+}

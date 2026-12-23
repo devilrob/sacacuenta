@@ -1,0 +1,9 @@
+{
+  "classification": "synthetic",
+  "kind": "http-response-descriptor",
+  "status": 401,
+  "headers": {},
+  "body": null,
+  "bodySpecifiedByProvider": false,
+  "basis": "Status semantics are documented (missing, wrong or expired access). No response body is specified, so none is invented here."
+}

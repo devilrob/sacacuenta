@@ -1,0 +1,39 @@
+# Author: Roberto Martin — www.getconnection.us
+# Versioned example: ONE service, a named volume on /data, placeholders only, no secrets (ARC-DOCKER-1/2/6).
+# The image is ALWAYS referenced by an immutable version tag, never `latest` (ARC-DOCKER-7): export SACACUENTA_VERSION=<VERSION>
+# (the SemVer in the VERSION file; build the image first with `bash scripts/release-build.sh`, see docs/operations/RELEASING.md).
+# There is no default: compose refuses to run while SACACUENTA_VERSION is unset or empty.
+# Run: SACACUENTA_VERSION=$(cat VERSION) docker compose up      Optional metadata: APP_VERSION=0.0.0-dev BUILD_SHA=<hex> BUILD_TIME=<UTC ...Z>
+# Do NOT pass --build for a release: it would rebuild the already released tag without the OCI labels. Unset or empty metadata means
+# `unknown` (ARC-CFG-6). Production wiring and secrets are later tasks.
+# COOKIE_SECRET (>= 32 bytes, e.g. `openssl rand -base64 48`) is REQUIRED in production mode: export it before `docker compose up`;
+# no value is stored in this file (ARC-DOCKER-6).
+# RATE_PROVIDER is REQUIRED in production by CFG-X2: export `RATE_PROVIDER=manual` until Phase 09 enables eltoque.
+name: sacacuenta
+
+services:
+  app:
+    build:
+      context: .
+      args:
+        APP_VERSION: ${APP_VERSION:-}
+        BUILD_SHA: ${BUILD_SHA:-}
+        BUILD_TIME: ${BUILD_TIME:-}
+    image: sacacuenta:${SACACUENTA_VERSION:?export SACACUENTA_VERSION=<VERSION> (the SemVer in the VERSION file); there is no default and never latest}
+    environment:
+      NODE_ENV: production
+      LOG_LEVEL: info
+      ADS_ENABLED: "false"
+      COOKIE_SECRET: ${COOKIE_SECRET:?export COOKIE_SECRET (at least 32 bytes) before running compose}
+      RATE_PROVIDER: ${RATE_PROVIDER:?export RATE_PROVIDER=manual before running compose}
+    ports:
+      - "3000:3000" # host:container; the container listens on PORT (default 3000)
+    volumes:
+      - sacacuenta-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    restart: unless-stopped
+
+volumes:
+  sacacuenta-data:

@@ -1,0 +1,82 @@
+# Keep the build context free of source control, secrets, state and everything the image does not need
+# (ARC-DOCKER-6). Last matching pattern wins.
+
+# 1. Allow-list boundary: nothing enters the context unless the Dockerfile COPYs it.
+#    Any other file - including unforeseen credential or upload files at the repository root - is excluded.
+#    Keep this list identical to the COPY sources of the Dockerfile (package files, tsconfig, next.config.ts, src,
+#    the migration SQL files and the entrypoint script).
+#    migrations/ is NOT re-included as a directory: only its flat NNNN_name.sql files are, exactly
+#    what the runner reads (readdirSync of migrations/, regular .sql files, no recursion). Every other file below
+#    migrations/ - credentials, tokens, keys, notes, nested trees, files with names not known yet - stays denied by `*`.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!next.config.ts
+!src
+!migrations/*.sql
+!scripts/docker-entrypoint.sh
+!LICENSE
+!THIRD_PARTY_NOTICES.md
+!licenses
+# A directory named like *.sql would otherwise re-include its whole subtree; the runner ignores sub-directories.
+migrations/*/**
+
+# 2. Sensitive classes, at any depth (patterns without **/ match only the context root). They also protect the
+#    re-included src/ and scripts/ trees: the whole .env* class (.env, .env.*, .envrc, ...), key material, secrets
+#    directories and uploads. The SQLite/database runtime-artifact classes are denied at any depth too:
+#    re-including migrations/ must not admit migrations/*.sqlite or migrations/*.db, nor may src/ do so.
+#    These rules stay AFTER the allow-list re-inclusions above: last matching pattern wins.
+**/.env*
+**/*.pem
+**/*.key
+**/secrets
+**/uploads
+**/*.sqlite
+**/*.sqlite-wal
+**/*.sqlite-shm
+**/*.db
+**/*.db-wal
+**/*.db-shm
+
+# 3. Explicit exclusions (redundant with the allow-list, kept as defense in depth and as auditable evidence)
+.git
+**/.git
+.gitignore
+.github
+# Local, untracked helper files that must never enter a build context (excluded by name; they are never read here).
+toke.sh
+**/toke.sh
+
+# Runtime state and databases
+data
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.db
+
+# Dependencies and build output are produced inside the image
+node_modules
+.next
+out
+coverage
+next-env.d.ts
+*.tsbuildinfo
+
+# Documentation, tests and tooling not used by the image
+docs
+tests
+vitest.config.*
+eslint.config.*
+README.md
+
+# Container files themselves and editor/OS noise
+Dockerfile
+.dockerignore
+compose.yaml
+.editorconfig
+.nvmrc
+.idea
+.vscode
+.DS_Store
+*.log
