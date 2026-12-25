@@ -1,0 +1,27 @@
+/* Author: Roberto Martin — www.getconnection.us */
+.admin-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-4);
+}
+
+.admin-bar nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.admin-bar a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target-min);
+}
+
+.admin-bar button {
+  min-height: var(--touch-target-min);
+  padding: 0 var(--space-4);
+  font-size: var(--font-size-base);
+}

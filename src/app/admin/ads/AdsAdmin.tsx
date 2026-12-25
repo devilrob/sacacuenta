@@ -19,6 +19,7 @@ import {
   type FieldSpec,
   type OverviewView,
 } from './logic';
+import { leaveIfSignedOut } from '../session-expired';
 
 const MESSAGES: Record<AdsOutcome, string> = {
   ok: 'Hecho.',
@@ -119,6 +120,7 @@ export function AdsAdmin() {
       if (response.ok) setView(((await response.json()) as { data: OverviewView }).data);
       else {
         setView(null);
+        leaveIfSignedOut(response.status);
         setOutcome(outcomeOf(response.status));
       }
     } catch {
@@ -132,7 +134,10 @@ export function AdsAdmin() {
     fetch(OVERVIEW_URL, { credentials: 'same-origin', cache: 'no-store', signal: controller.signal })
       .then(async (response) => {
         if (response.ok) setView(((await response.json()) as { data: OverviewView }).data);
-        else setOutcome(outcomeOf(response.status));
+        else {
+          leaveIfSignedOut(response.status);
+          setOutcome(outcomeOf(response.status));
+        }
       })
       .catch(() => {
         if (!controller.signal.aborted) setOutcome('error');
@@ -144,6 +149,7 @@ export function AdsAdmin() {
     setBusy(true);
     try {
       const response = await fetch(url, request);
+      leaveIfSignedOut(response.status);
       setOutcome(outcomeOf(response.status));
       if (response.ok) {
         onDone?.();

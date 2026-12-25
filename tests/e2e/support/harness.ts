@@ -57,6 +57,9 @@ export type ProviderEnv = {
   readonly ELTOQUE_BASE_URL: string;
 };
 
+/** Test-only admin credentials of one server start; without them the admin area does not exist. */
+export type AdminEnv = { readonly ADMIN_USERNAME: string; readonly ADMIN_PASSWORD_HASH: string };
+
 /** A loopback TCP port nothing listens on (found by binding and releasing it): connecting is refused immediately. */
 export async function closedLoopbackPort(): Promise<number> {
   return freePort();
@@ -125,10 +128,10 @@ export class TestServer {
     return result.status ?? -1;
   }
 
-  async start(rates: RatesEnv = {}, provider?: ProviderEnv): Promise<void> {
+  async start(rates: RatesEnv = {}, provider?: ProviderEnv, admin?: AdminEnv): Promise<void> {
     if (this.#child !== null) throw new Error('already started');
     // server.js sets NODE_ENV=production itself; the harness passes no NODE_ENV.
-    const child: ChildProcess = spawn(process.execPath, ['server.js'], { cwd: this.appDir, env: this.env(rates, provider) as NodeJS.ProcessEnv, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child: ChildProcess = spawn(process.execPath, ['server.js'], { cwd: this.appDir, env: { ...this.env(rates, provider), ...admin } as NodeJS.ProcessEnv, stdio: ['ignore', 'pipe', 'pipe'] });
     child.stdout?.on('data', (chunk: Buffer) => this.#log.push(chunk.toString()));
     child.stderr?.on('data', (chunk: Buffer) => this.#log.push(chunk.toString()));
     this.#child = child;

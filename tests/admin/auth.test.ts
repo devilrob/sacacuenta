@@ -4,11 +4,11 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import AdminLoginPage from '../../src/app/admin/login/page';
-import { loginRequest, logoutRequest, outcomeOf } from '../../src/app/admin/login/logic';
+import { handleAdminSessionForm } from '../../src/server/admin/session-form';
+import { messageFor } from '../../src/app/admin/login/logic';
 import * as adminRoute from '../../src/app/api/admin/session/route';
 import type { AdminSessionRepository } from '../../src/domain/admin/repository';
 import {
@@ -376,6 +376,11 @@ describe('Admin-login limits (ARC-SEC-10, ARC-SEC-11)', () => {
     const adminFiles = [...walk(join(root, 'src/server/admin')), ...walk(join(root, 'src/app/admin')), ...walk(join(root, 'src/app/api/admin'))];
     for (const file of adminFiles) {
       const text = code(readFileSync(file, 'utf8'));
+      if (relative(root, file) === 'src/server/admin/page-session.ts') {
+        // Since 1.0.1 the page check reads the request through next/headers: the cookie and the scheme src/proxy.ts established, nothing else.
+        expect(text.match(/\.get\('[^']+'\)/g)).toEqual([".get('x-forwarded-proto')", ".get('cookie')"]);
+        continue;
+      }
       expect(text, file).not.toMatch(/next\/dist|next\/server|NextRequest|\bsocket\b|remoteAddress|x-real-ip|requestAsyncStorage|__NEXT|next\/headers|\bcookies\s*\(/i);
       expect(text, file).not.toMatch(/require\(/);
     }
@@ -839,14 +844,14 @@ describe('methods and disabled admin (ARC-ADM-1, ARC-API-6, ARC-API-10)', () => 
     }
     let caught: unknown;
     try {
-      AdminLoginPage();
+      await AdminLoginPage({ searchParams: Promise.resolve({}) });
     } catch (error) {
       caught = error;
     }
     expect(String((caught as { digest?: unknown }).digest)).toMatch(/404/);
     // /admin itself and any other /api/admin/* have no route at all (Next answers 404)
     // The inventories also name the files those tasks added under src/app/admin/{rates,metrics,ads} and src/app/api/admin/{rates,metrics,ads}.
-    expect(walk(join(root, 'src/app/admin')).map((f) => relative(join(root, 'src/app/admin'), f)).sort()).toEqual(['ads/AdsAdmin.tsx', 'ads/ads.css', 'ads/logic.ts', 'ads/page.tsx', 'login/LoginForm.tsx', 'login/logic.ts', 'login/login.css', 'login/page.tsx', 'metrics/MetricsView.tsx', 'metrics/metrics.css', 'metrics/page.tsx', 'rates/RatesAdmin.tsx', 'rates/logic.ts', 'rates/page.tsx', 'rates/rates.css']);
+    expect(walk(join(root, 'src/app/admin')).map((f) => relative(join(root, 'src/app/admin'), f)).sort()).toEqual(['AdminFrame.tsx', 'ReloadOnRestore.tsx', 'admin.css', 'ads/AdsAdmin.tsx', 'ads/ads.css', 'ads/layout.tsx', 'ads/logic.ts', 'ads/page.tsx', 'login/LoginForm.tsx', 'login/layout.tsx', 'login/logic.ts', 'login/login.css', 'login/page.tsx', 'metrics/MetricsView.tsx', 'metrics/layout.tsx', 'metrics/metrics.css', 'metrics/page.tsx', 'rates/RatesAdmin.tsx', 'rates/layout.tsx', 'rates/logic.ts', 'rates/page.tsx', 'rates/rates.css', 'session-expired.ts']);
     expect(walk(join(root, 'src/app/api/admin')).map((f) => relative(join(root, 'src/app/api/admin'), f)).sort()).toEqual(['ads/[entity]/[id]/route.ts', 'ads/[entity]/route.ts', 'ads/route.ts', 'metrics/route.ts', 'rates/manual/[id]/revoke/route.ts', 'rates/manual/route.ts', 'rates/route.ts', 'session/route.ts']);
     // only one of the two set is not "admin enabled" either (and fails startup, CFG-X5)
     vi.stubEnv('ADMIN_USERNAME', USERNAME);
@@ -865,28 +870,46 @@ describe('methods and disabled admin (ARC-ADM-1, ARC-API-6, ARC-API-10)', () => 
     expect(adminRoute.GET(new Request(URL_HTTP, { method: 'GET', headers: SAME_ORIGIN })).status).toBe(401);
     const cookie = `sc_admin=${cookieToken(ok.headers.getSetCookie()[0] as string)}`;
     expect(adminRoute.GET(new Request(URL_HTTP, { method: 'GET', headers: { ...SAME_ORIGIN, cookie } })).status).toBe(405);
-    const html = renderToStaticMarkup(createElement(AdminLoginPage));
+    const html = renderToStaticMarkup(await AdminLoginPage({ searchParams: Promise.resolve({ status: 'invalid' }) }));
     expect(html).toContain('name="username"');
     expect(html).toContain('name="password"');
     expect(html).toContain('type="password"');
+    expect(html).toMatch(/<form(?=[^>]* method="post")(?=[^>]* action="\/api\/admin\/session")/); // without it the browser would put the credentials in the address
+    expect(html).toContain('Usuario o contraseña incorrectos.');
     expect(html).toContain('autoComplete="current-password"');
     expect(html).not.toContain(HASH_STRING);
     expect(html).not.toContain(USERNAME);
   }, 30_000);
 
-  it('the form logic sends same-origin JSON and maps statuses without saying which credential was wrong', () => {
-    const request = loginRequest('u', 'p');
-    expect(request).toMatchObject({ method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin' });
-    expect(JSON.parse(request.body as string)).toEqual({ username: 'u', password: 'p' });
-    expect(logoutRequest()).toMatchObject({ method: 'DELETE', credentials: 'same-origin' });
-    expect([outcomeOf('login', 201), outcomeOf('logout', 200), outcomeOf('login', 401), outcomeOf('login', 429), outcomeOf('login', 500), outcomeOf('logout', 403)]).toEqual([
-      'signedIn',
-      'signedOut',
-      'invalid',
-      'limited',
-      'error',
-      'error',
-    ]);
+  it('the HTML form goes through the same checks: the same cookie on success, the same lockout, and no submitted value in any answer', async () => {
+    const h = harness();
+    const post = (fields: Record<string, string>, headers: Record<string, string> = {}): Promise<Response> =>
+      handleAdminSessionForm(new Request(URL_HTTP, { method: 'POST', headers: { ...SAME_ORIGIN, 'content-type': 'application/x-www-form-urlencoded', ...headers }, body: new URLSearchParams(fields).toString() }), h.options);
+    const ok = await post({ username: USERNAME, password: PASSWORD });
+    expect([ok.status, ok.headers.get('location'), ok.headers.get('cache-control')]).toEqual([303, '/admin/rates', 'no-store']);
+    expect(ok.headers.getSetCookie()[0]).toMatch(/^sc_admin=[A-Za-z0-9_-]{43}; Max-Age=\d+; Path=\/; HttpOnly; SameSite=Strict$/);
+    expect((await post({ username: USERNAME, password: PASSWORD }, { origin: 'https://evil.example' })).headers.get('location')).toBe('/admin/login?status=error');
+    expect((await post({ username: '', password: '' })).headers.get('location')).toBe('/admin/login?status=invalid');
+    for (let i = 0; i < 10; i += 1) expect((await post({ username: USERNAME, password: `wrong-${i}` })).headers.get('location')).toBe('/admin/login?status=invalid');
+    const locked = await post({ username: USERNAME, password: PASSWORD });
+    expect([locked.headers.get('location'), locked.headers.getSetCookie()]).toEqual(['/admin/login?status=limited', []]);
+  });
+
+  it('the login page shows only its own fixed messages, never text taken from the address', () => {
+    expect(messageFor('invalid')).toBe('Usuario o contraseña incorrectos.');
+    for (const unknown of [undefined, '', 'x', '<b>', 'constructor', '__proto__', ['invalid']]) expect(messageFor(unknown)).toBe('');
+  });
+
+  it('a DELETE whose body is an empty stream (what the server presents for a browser DELETE without a body) logs out; one with content and no content type stays 415', async () => {
+    const h = harness();
+    const token = cookieToken((await login(h, PASSWORD)).headers.getSetCookie()[0] as string);
+    const send = (chunks: string[]): Promise<Response> => {
+      const body = new ReadableStream({ start: (c) => { for (const chunk of chunks) c.enqueue(new TextEncoder().encode(chunk)); c.close(); } });
+      return handleAdminLogout(new Request(URL_HTTP, { method: 'DELETE', headers: { origin: SAME_ORIGIN.origin, host: SAME_ORIGIN.host, cookie: `sc_admin=${token}` }, body, duplex: 'half' } as RequestInit), h.options);
+    };
+    expect((await send(['{}'])).status).toBe(415);
+    expect((await send([])).status).toBe(200);
+    expect((await send([])).status).toBe(401);
   });
 });
 

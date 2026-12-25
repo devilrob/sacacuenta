@@ -1,6 +1,7 @@
 'use client';
 /** Author: Roberto Martin — www.getconnection.us */
 import { useEffect, useState } from 'react';
+import { leaveIfSignedOut } from '../session-expired';
 
 /** The only URL this page reads (guarded server-side; the page itself carries no data). */
 const METRICS_URL = '/api/admin/metrics';
@@ -38,7 +39,10 @@ export function MetricsView() {
     fetch(METRICS_URL, { credentials: 'same-origin', cache: 'no-store', signal: controller.signal })
       .then(async (response) => {
         if (response.ok) setMetrics(((await response.json()) as { data: MetricsDocument }).data);
-        else setMessage(response.status === 401 ? MESSAGES.unauthenticated : MESSAGES.error);
+        else {
+          leaveIfSignedOut(response.status);
+          setMessage(response.status === 401 ? MESSAGES.unauthenticated : MESSAGES.error);
+        }
       })
       .catch(() => {
         if (!controller.signal.aborted) setMessage(MESSAGES.error);

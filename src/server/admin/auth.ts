@@ -629,9 +629,11 @@ export async function handleAdminLogout(request: Request, options: AdminAuthOpti
   const trustProxy = options.trustProxy ?? readTrustProxy();
 
   const csrf = checkCsrf(request, { trustProxy });
-  if (!csrf.ok) return csrfFailureResponse(csrf, { requestId: () => requestId });
+  if (!csrf.ok && csrf.status !== 415) return csrfFailureResponse(csrf, { requestId: () => requestId });
 
   const body = await readBody(request);
+  // The server presents a DELETE without a body as one with an empty stream; only a body that has content needs a content type.
+  if (!csrf.ok && (!body.ok || body.text !== '')) return csrfFailureResponse(csrf, { requestId: () => requestId });
   if (!body.ok) return apiError(body.code, requestId);
   const problem = logoutBodyProblem(body.text);
   if (problem !== null) return problem(requestId);

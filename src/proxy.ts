@@ -168,6 +168,14 @@ export function proxy(request: NextRequest): NextResponse {
     return redirect;
   }
 
+  // Before 1.0.1 the login form could put credentials in its own address. An address kept in a history or bookmark is replaced by the clean one.
+  if (pathname === '/admin/login' && [...request.nextUrl.searchParams.keys()].some((key) => /^(?:username|password)$/i.test(key))) {
+    const clean = withSecurityHeaders(NextResponse.redirect(new URL('/admin/login', request.url), 303), policy, requestId);
+    clean.headers.set('Cache-Control', 'no-store');
+    logOwnResponse(request, requestId, source, 303, pathname, startedAt, 'request redirected: credentials removed from the address');
+    return clean;
+  }
+
   // Standard Next nonce propagation: the policy travels on the forwarded REQUEST, from which Next reads the nonce and stamps
   // its own scripts; the same policy is returned on the response. Any client-sent value is replaced, never trusted.
   const requestHeaders = new Headers(request.headers);

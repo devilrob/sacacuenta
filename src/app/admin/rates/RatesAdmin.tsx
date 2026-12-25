@@ -2,6 +2,7 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { CREATE_URL, STATUS_URL, createRequest, outcomeOf, revokeRequest, revokeUrl, type RatesOutcome, type StatusView } from './logic';
+import { leaveIfSignedOut } from '../session-expired';
 
 const MESSAGES: Record<RatesOutcome, string> = {
   ok: 'Hecho.',
@@ -27,6 +28,7 @@ export function RatesAdmin() {
       if (response.ok) setStatus(((await response.json()) as { data: StatusView }).data);
       else {
         setStatus(null);
+        leaveIfSignedOut(response.status);
         setOutcome(outcomeOf(response.status));
       }
     } catch {
@@ -40,7 +42,10 @@ export function RatesAdmin() {
     fetch(STATUS_URL, { credentials: 'same-origin', cache: 'no-store', signal: controller.signal })
       .then(async (response) => {
         if (response.ok) setStatus(((await response.json()) as { data: StatusView }).data);
-        else setOutcome(outcomeOf(response.status));
+        else {
+          leaveIfSignedOut(response.status);
+          setOutcome(outcomeOf(response.status));
+        }
       })
       .catch(() => {
         if (!controller.signal.aborted) setOutcome('error');
@@ -64,6 +69,7 @@ export function RatesAdmin() {
           expiresAt: String(data.get('expiresAt') ?? ''),
         }),
       );
+      leaveIfSignedOut(response.status);
       setOutcome(outcomeOf(response.status));
       if (response.ok) {
         form.reset();
@@ -80,6 +86,7 @@ export function RatesAdmin() {
     setBusy(true);
     try {
       const response = await fetch(revokeUrl(id), revokeRequest());
+      leaveIfSignedOut(response.status);
       setOutcome(outcomeOf(response.status));
       await load();
     } catch {

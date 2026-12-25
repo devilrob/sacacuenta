@@ -2,6 +2,19 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [SemVer](https://semver.org/).
 
+## [1.0.1] - unreleased
+
+Security release. Everyone who uses the admin area should update and then change the admin password.
+
+### Security
+- The admin login form could put the username and password in the page address when JavaScript was off or had not loaded yet. The form now sends them only in the request body and works without JavaScript.
+- "Cerrar sesión" failed and left the admin session active on the server. It now ends the session on the server and clears the cookie.
+- Addresses that already contain credentials are replaced by the clean login address when opened.
+- The nginx reference configuration no longer logs query strings or referers.
+
+### Changed
+- After login you go to the admin area. Admin pages send signed-out visitors to login, link to each other, and have a sign-out button.
+
 ## [1.0.0]
 
 First public release.

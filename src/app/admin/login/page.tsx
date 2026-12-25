@@ -12,15 +12,16 @@ export const metadata: Metadata = { title: 'Acceso de administración', robots: 
 
 /**
  * `/admin/login`: the single-operator login form. While admin is disabled (credentials unset, ARC-ADM-1) the page
- * does not exist: `404`. The page reads no request header and no stored credential; the form talks only to
- * `/api/admin/session` (JSON, same origin, ARC-SEC-8), and the admin session travels only in its HttpOnly cookie.
+ * does not exist: `404`. The page reads no request header and no stored credential; the form posts only to
+ * `/api/admin/session` (same origin, ARC-SEC-8), and the admin session travels only in its HttpOnly cookie.
  */
-export default function AdminLoginPage() {
+export default async function AdminLoginPage({ searchParams }: { searchParams: Promise<Record<string, unknown>> }) {
   if (!isAdminEnabled()) notFound();
+  const { status } = await searchParams;
   return (
     <section className="admin-login">
       <h1 className="admin-login__title">Acceso de administración</h1>
-      <LoginForm />
+      <LoginForm status={status} />
     </section>
   );
 }

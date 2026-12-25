@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { createElement } from 'react';
+import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
@@ -258,7 +258,7 @@ const setCookieOf = (response: Response): string[] => response.headers.getSetCoo
 const SHELL = [...ADMIN_SHELL_PAGES];
 const INGRESS = [...ADMIN_UNAUTHENTICATED_INGRESS];
 const PAGE_COMPONENTS: Record<string, () => unknown> = {
-  '/admin/login': () => AdminLoginPage(),
+  '/admin/login': () => AdminLoginPage({ searchParams: Promise.resolve({}) }),
   '/admin/ads': () => AdminAdsPage(),
   '/admin/metrics': () => AdminMetricsPage(),
   '/admin/rates': () => AdminRatesPage(),
@@ -364,7 +364,7 @@ describe('1. unauthenticated route sweep', () => {
     for (const [path, render] of Object.entries(PAGE_COMPONENTS)) {
       let caught: unknown;
       try {
-        render();
+        await render();
       } catch (error) {
         caught = error;
       }
@@ -457,6 +457,7 @@ describe('2. CSRF on every mutation (Origin / Fetch-Metadata / content type; the
       expect(noSignals.status, `${key} no origin and no fetch-metadata`).toBe(403);
       // wrong content types are 415 once the origin is right
       for (const type of ['text/plain', 'application/x-www-form-urlencoded', 'multipart/form-data; boundary=x', 'application/json-patch+json', 'text/json']) {
+        if (isLogin && type === 'application/x-www-form-urlencoded') continue; // the pages' HTML forms, see session-form.ts
         const cookie = isLogin ? undefined : newSession(env);
         const before = snapshot(env);
         const response = await call(route, method, { ...(cookie === undefined ? {} : { cookie }), body: JSON.stringify(spec.csrfProbeBody), headers: { 'content-type': type } });
@@ -937,7 +938,7 @@ describe('7. secret canary sweep', () => {
     await call(login, 'POST', { body: { username: USERNAME, password: WRONG_PASSWORD } });
     operatorSql(env.dbPath, 'DROP TRIGGER sec_canary_fail');
     // pages
-    const pages = Object.entries(PAGE_COMPONENTS).map(([path, render]) => [path, renderToStaticMarkup(createElement(render as () => never))] as const);
+    const pages = await Promise.all(Object.entries(PAGE_COMPONENTS).map(async ([path, render]) => [path, renderToStaticMarkup((await render()) as ReactElement)] as const));
     const secrets = [PASSWORD, WRONG_PASSWORD, HASH_STRING, SALT.toString('base64'), SALT.toString('base64url'), SALT.toString('hex'), COOKIE_SECRET_CANARY, GATE_CANARY, DB_FAILURE_CANARY, 'canary-hostile', USERNAME];
     const outputs: [string, string][] = [
       ...transcript.map((seen): [string, string] => [seen.label, `${seen.status}\n${seen.headers.map(([k, v]) => (k === 'set-cookie' ? '' : `${k}: ${v}`)).join('\n')}\n${seen.body}`]),
@@ -1290,10 +1291,10 @@ describe('9. response headers of the admin surface (what the existing contracts 
     expect(proxySource).not.toMatch(/Strict-Transport-Security|unsafe-inline|unsafe-eval|https?:\/\//i);
   });
 
-  it('SEC-9.3 every admin page is either the exact ingress page or an admin-shell page rendered through the same common mechanism (a disabled-admin notFound and no administrative data), so no admin page can bypass the shared path', () => {
+  it('SEC-9.3 every admin page is either the exact ingress page or an admin-shell page rendered through the same common mechanism (a disabled-admin notFound and no administrative data), so no admin page can bypass the shared path', async () => {
     const env = enableAdmin();
     for (const [path, render] of Object.entries(PAGE_COMPONENTS)) {
-      const html = renderToStaticMarkup(createElement(render as () => never));
+      const html = renderToStaticMarkup((await render()) as ReactElement);
       expect(html, path).not.toContain(GATE_CANARY);
       expect(html, path).not.toContain(PASSWORD);
       expect(html, path).not.toMatch(/sc_admin|token_hash|ADS_GATE|G-CPG/);

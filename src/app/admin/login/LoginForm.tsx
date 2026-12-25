@@ -1,52 +1,14 @@
-'use client';
 /** Author: Roberto Martin — www.getconnection.us */
-import { useState, type FormEvent } from 'react';
-import { loginRequest, logoutRequest, outcomeOf, type LoginOutcome } from './logic';
+import { messageFor } from './logic';
 
-const MESSAGES: Record<LoginOutcome, string> = {
-  signedIn: 'Sesión de administración iniciada.',
-  signedOut: 'Sesión de administración cerrada.',
-  invalid: 'Usuario o contraseña incorrectos.',
-  limited: 'Demasiados intentos. Espera antes de volver a intentarlo.',
-  error: 'No se pudo completar la solicitud. Inténtalo de nuevo.',
-};
-
-/** The login/logout form. Credentials are sent once as JSON and never stored, logged or echoed by the page. */
-export function LoginForm() {
-  const [outcome, setOutcome] = useState<LoginOutcome | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    setBusy(true);
-    try {
-      const response = await fetch('/api/admin/session', loginRequest(String(data.get('username') ?? ''), String(data.get('password') ?? '')));
-      setOutcome(outcomeOf('login', response.status));
-    } catch {
-      setOutcome('error');
-    } finally {
-      form.reset();
-      setBusy(false);
-    }
-  }
-
-  async function signOut(): Promise<void> {
-    setBusy(true);
-    try {
-      const response = await fetch('/api/admin/session', logoutRequest());
-      setOutcome(outcomeOf('logout', response.status));
-    } catch {
-      setOutcome('error');
-    } finally {
-      setBusy(false);
-    }
-  }
-
+/**
+ * A plain HTML form, on purpose without client JavaScript: it behaves the same before hydration, after it and with scripts disabled.
+ * `method="post"` is what keeps the credentials out of the address.
+ */
+export function LoginForm({ status }: { status?: unknown }) {
   return (
     <div className="admin-login__panel">
-      <form className="admin-login__form" onSubmit={submit} autoComplete="on">
+      <form className="admin-login__form" method="post" action="/api/admin/session" autoComplete="on">
         <label className="admin-login__label" htmlFor="admin-username">
           Usuario
         </label>
@@ -55,15 +17,12 @@ export function LoginForm() {
           Contraseña
         </label>
         <input className="admin-login__input" id="admin-password" name="password" type="password" autoComplete="current-password" required maxLength={1024} />
-        <button className="admin-login__button" type="submit" disabled={busy}>
+        <button className="admin-login__button" type="submit">
           Entrar
         </button>
       </form>
-      <button className="admin-login__button admin-login__button--secondary" type="button" onClick={signOut} disabled={busy}>
-        Cerrar sesión
-      </button>
-      <p className="admin-login__status" role="status" aria-live="polite">
-        {outcome === null ? '' : MESSAGES[outcome]}
+      <p className="admin-login__status" role="status">
+        {messageFor(status)}
       </p>
     </div>
   );
