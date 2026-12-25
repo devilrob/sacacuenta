@@ -2,15 +2,17 @@
 
 SacaCuenta is a mobile-first web app for people who buy and sell goods connected to the Cuban market. It records what an item originally cost (USD, EUR, MLC, CAD, MXN, ZELLE, CLA and more) and keeps that cost unchanged. As exchange rates change, it shows today's replacement cost and a suggested selling price in CUP. The interface is in Spanish.
 
-Current version: 1.0.0, for Linux on amd64.
+Current version: 1.0.1, for Linux on amd64.
+
+> **Security update:** 1.0.1 fixes two problems in the admin area of 1.0.0. The admin password could appear in the page address, and signing out did not end the session. If you use the admin area, do not sign in to 1.0.0: read the [security advisory](https://github.com/devilrob/sacacuenta/releases/download/v1.0.1/SECURITY-ADVISORY.md) and follow the [upgrade instructions](https://github.com/devilrob/sacacuenta/releases/download/v1.0.1/UPGRADE.md).
 
 ## Install
 
 You need Docker with Compose, and a reverse proxy with HTTPS for public use.
 
 ```bash
-docker pull ghcr.io/devilrob/sacacuenta:1.0.0
-docker tag ghcr.io/devilrob/sacacuenta:1.0.0 sacacuenta:1.0.0
+docker pull ghcr.io/devilrob/sacacuenta:1.0.1
+docker tag ghcr.io/devilrob/sacacuenta:1.0.1 sacacuenta:1.0.1
 ```
 
 Then follow [the runbook](docs/operations/RUNBOOK.md) for configuration, first deployment, upgrades and rollback. The settings you must provide:

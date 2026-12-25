@@ -2,9 +2,9 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [SemVer](https://semver.org/).
 
-## [1.0.1] - unreleased
+## [1.0.1] - 2026-12-25
 
-Security release. Everyone who uses the admin area should update and then change the admin password.
+Security release. Everyone who uses the admin area should update and then change the admin password. See the [security advisory](https://github.com/devilrob/sacacuenta/releases/download/v1.0.1/SECURITY-ADVISORY.md) and the [upgrade instructions](https://github.com/devilrob/sacacuenta/releases/download/v1.0.1/UPGRADE.md).
 
 ### Security
 - The admin login form could put the username and password in the page address when JavaScript was off or had not loaded yet. The form now sends them only in the request body and works without JavaScript.
