@@ -4,7 +4,7 @@
 import { useId, useReducer, type ChangeEvent } from 'react';
 import type { Dictionary } from '../../i18n';
 import { RatesUsedList, ResultFigures, ResultMessage, type RateUsedRow } from '../../ui/calculator';
-import { rateAttribution } from '../../ui/rates/model';
+import { fallbackNote, formatAge, rateAttribution } from '../../ui/rates/model';
 import { serializeDecimal } from '../../domain/calc';
 import {
   calculate,
@@ -36,7 +36,8 @@ export type CalculatorProps = {
 function notesFor(rate: CalculatorRate, d: Dictionary, attributed: boolean): string[] {
   const notes: string[] = [];
   if (rate.source !== null && !attributed) notes.push(rate.isMock ? d.rateSource.mock : rate.source === 'manual' ? d.rateSource.manual : d.rateSource.provider);
-  if (rate.isFallback) notes.push(d.rates.fallback);
+  if (rate.ageSeconds !== null) notes.push(formatAge(rate.ageSeconds, d.rates));
+  if (rate.isFallback) notes.push(fallbackNote(rate.source, d));
   return notes;
 }
 

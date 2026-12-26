@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`landing structure (ARC-UX-1/2/3) > snapshot (reviewed): every status, manual and mock sources, fallback marker and the banner 1`] = `
+exports[`Landing structure (ARC-UX-1/2/3) > snapshot (reviewed): every status, manual and mock sources, fallback marker and the banner 1`] = `
 "<section class="rates">
 <h1 class="rates__title">Tasas de cambio</h1>
 <p class="rates__intro">Cuántos pesos cubanos (CUP) cuesta una unidad de cada moneda o referencia.</p>
@@ -43,7 +43,7 @@ exports[`landing structure (ARC-UX-1/2/3) > snapshot (reviewed): every status, m
 </p>
 <p class="rate-card__help">Este valor es demasiado antiguo y puede no reflejar el mercado actual.</p>
 <p class="rate-card__meta">Última actualización: hace 3 d</p>
-<p class="rate-card__meta">Fuente: tasa manual</p>
+<p class="rate-card__meta">Fuente: proveedor de tasas</p>
 <p class="rate-card__meta rate-card__meta--fallback">Valor de respaldo: es el último dato conocido, no una cotización actual.</p>
 </li>
 <li class="rate-card rate-card--unavailable">
@@ -82,7 +82,7 @@ exports[`landing structure (ARC-UX-1/2/3) > snapshot (reviewed): every status, m
 </section>"
 `;
 
-exports[`landing structure (ARC-UX-1/2/3) > snapshot (reviewed): service unavailable, no banner 1`] = `
+exports[`Landing structure (ARC-UX-1/2/3) > snapshot (reviewed): service unavailable, no banner 1`] = `
 "<section class="rates">
 <h1 class="rates__title">Tasas de cambio</h1>
 <p class="rates__intro">Cuántos pesos cubanos (CUP) cuesta una unidad de cada moneda o referencia.</p>

@@ -36,6 +36,7 @@ export type CalculatorRate = {
   readonly code: string;
   readonly cupPerUnit: string | null;
   readonly status: RateStatus;
+  readonly ageSeconds: number | null;
   readonly source: string | null;
   readonly isMock: boolean;
   readonly isFallback: boolean;
@@ -190,7 +191,7 @@ export function neededCodes(form: CalculatorForm): string[] {
 /** The rate row for each needed code; a code the rates layer did not return is UNAVAILABLE (never a guessed rate). */
 function ratesUsed(codes: readonly string[], rates: readonly CalculatorRate[]): CalculatorRate[] {
   return codes.map(
-    (code) => rates.find((rate) => rate.code === code) ?? { code, cupPerUnit: null, status: 'UNAVAILABLE', source: null, isMock: false, isFallback: false },
+    (code) => rates.find((rate) => rate.code === code) ?? { code, cupPerUnit: null, status: 'UNAVAILABLE', ageSeconds: null, source: null, isMock: false, isFallback: false },
   );
 }
 

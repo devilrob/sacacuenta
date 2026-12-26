@@ -40,7 +40,7 @@ const PRODUCT: ApiProduct = {
     current: {
       status: 'OK',
       rateStatus: 'FRESH',
-      rates: [{ code: 'USD', cupPerUnit: '710.00', status: 'FRESH', source: 'provider-x', isMock: false, isFallback: false }],
+      rates: [{ code: 'USD', cupPerUnit: '710.00', status: 'FRESH', ageSeconds: 7200, source: 'provider-x', isMock: false, isFallback: false }],
       unitCostCup: '37985',
       totalCostCup: '113955',
       breakdown: [
@@ -120,7 +120,7 @@ describe('Detail (Deliverables: two separated blocks with the prescribed titles,
       price: '49.381,00 CUP',
       margin: '11.396,00 CUP (30 %)',
       variation: '+3000,00 CUP (+2,9 %)',
-      rates: [{ code: 'USD', value: '710.00', status: 'FRESH', statusLabel: d.rateStatus.FRESH, notes: [d.rateSource.provider] }],
+      rates: [{ code: 'USD', value: '710.00', status: 'FRESH', statusLabel: d.rateStatus.FRESH, notes: [d.rateSource.provider, d.rates.ageHours.replace('{0}', '2')] }],
     });
   });
 
@@ -132,7 +132,7 @@ describe('Detail (Deliverables: two separated blocks with the prescribed titles,
   });
 
   it('without current figures the extras keep their entered amounts and show today as "no disponible"', () => {
-    const expired = { ...PRODUCT, valuation: { ...PRODUCT.valuation!, current: { status: 'RATES_EXPIRED' as const, rateStatus: 'EXPIRED' as const, rates: [{ code: 'USD', cupPerUnit: '710.00', status: 'EXPIRED' as const, source: 'x', isMock: false, isFallback: true }], comparison: { status: 'UNAVAILABLE' as const } } } };
+    const expired = { ...PRODUCT, valuation: { ...PRODUCT.valuation!, current: { status: 'RATES_EXPIRED' as const, rateStatus: 'EXPIRED' as const, rates: [{ code: 'USD', cupPerUnit: '710.00', status: 'EXPIRED' as const, ageSeconds: 7200, source: 'x', isMock: false, isFallback: true }], comparison: { status: 'UNAVAILABLE' as const } } } };
     expect(toAdditionalCostViews(expired, d)).toEqual([{ id: 'e1', label: 'Envío', amount: `3.5 USD ${d.productBasis.PER_UNIT}`, todayCup: null }]);
     const cur = toCurrentView(expired.valuation.current, d);
     expect(cur).toMatchObject({ message: p.statusExpired.replace('{0}', 'USD'), unitCost: null, totalCost: null, price: null, margin: null, variation: null });
@@ -208,7 +208,7 @@ describe('Acquisition-snapshot provenance is truthful (CR-4, ARC-COST-2)', () =>
     const view = toHistoricalView(historical, d);
     expect(view).toMatchObject({ purchase: `50 USD ${d.productBasis.PER_UNIT}`, basis: '103.500,00 CUP', basisValue: '103500' });
     const current = toCurrentView(PRODUCT.valuation!.current, d);
-    expect(current.rates).toEqual([{ code: 'USD', value: '710.00', status: 'FRESH', statusLabel: d.rateStatus.FRESH, notes: [d.rateSource.provider], attribution: null }]);
+    expect(current.rates).toEqual([{ code: 'USD', value: '710.00', status: 'FRESH', statusLabel: d.rateStatus.FRESH, notes: [d.rateSource.provider, d.rates.ageHours.replace('{0}', '2')], attribution: null }]);
     expect(current).toMatchObject({ unitCost: '37.985,00 CUP', price: '49.381,00 CUP', variation: '+3000,00 CUP (+2,9 %)' });
   });
 });

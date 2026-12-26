@@ -144,7 +144,7 @@ export function valuationOf(product: ProductRepresentation, rateSet: readonly Re
   const used = rateSet.filter((rate) => needed.has(rate.code));
   if (used.length !== needed.size) throw new Error('A needed currency is missing from the rate set');
 
-  const rates = used.map(({ code, cupPerUnit, status, source, isMock, isFallback }) => ({ code, cupPerUnit, status, source, isMock, isFallback }));
+  const rates = used.map(({ code, cupPerUnit, status, ageSeconds, source, isMock, isFallback }) => ({ code, cupPerUnit, status, ageSeconds, source, isMock, isFallback }));
   const leastFresh = used.reduce<number>((worst, rate) => Math.max(worst, FRESHNESS.indexOf(rate.status)), -1);
   const provenance = leastFresh < 0 ? { rates } : { rateStatus: FRESHNESS[leastFresh], rates };
 

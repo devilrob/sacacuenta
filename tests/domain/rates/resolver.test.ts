@@ -108,6 +108,45 @@ describe('resolveRate order per code (s, ARC-RATE-9/11)', () => {
   });
 });
 
+/** The approved 1.0.2 rule. `auto` is the elTOQUE snapshot; `working` also gives it as the answer of the last request. */
+describe('manual rates against elTOQUE rates (1.0.2)', () => {
+  const D = 24 * H;
+  const eltoque = (age: number) => quote(age, { source: 'eltoque', isMock: false });
+  const backup = (age: number) => manual('FALLBACK', age, '690.00');
+  const working = (age: number) => ({ providerQuote: eltoque(age), lastKnown: eltoque(age) });
+  const failed = (age: number) => ({ lastKnown: eltoque(age) });
+  const AUTO = '710.00 eltoque';
+  const MANUAL = '690.00 manual';
+
+  it.each<[string, Partial<RateResolutionInput>, string]>([
+    // The 11 scenarios.
+    ['1. automatic 1 h, working; backup 7 d', { ...working(H), fallback: backup(7 * D) }, `FRESH ${AUTO}`],
+    ['2. automatic 1 h, update failed; backup 7 d', { ...failed(H), fallback: backup(7 * D) }, `STALE ${AUTO}`],
+    ['3. automatic 1 h, update failed; backup 10 min', { ...failed(H), fallback: backup(600) }, `STALE ${MANUAL}`],
+    ['4. automatic 7 h; backup 30 d does not replace it', { ...failed(7 * H), fallback: backup(30 * D) }, `STALE ${AUTO}`],
+    ['5. automatic exactly 48 h; backup 7 d', { ...failed(48 * H), fallback: backup(7 * D) }, `STALE ${AUTO}`],
+    ['6. automatic 48 h and 1 s; backup 7 d', { ...failed(48 * H + 1), fallback: backup(7 * D) }, `STALE ${MANUAL}`],
+    ['7. automatic 48 h and 1 s; no backup', failed(48 * H + 1), `EXPIRED ${AUTO}`],
+    ['8. never published; backup 30 d', { fallback: backup(30 * D) }, `STALE ${MANUAL}`],
+    ['9. override 30 d; automatic working', { ...working(H), override: manual('OVERRIDE', 30 * D, '690.00') }, `STALE ${MANUAL}`],
+    ['10. automatic 7 h; backup saved again 1 min ago', { ...failed(7 * H), fallback: backup(60) }, `STALE ${MANUAL}`],
+    ['11. nothing', {}, 'UNAVAILABLE null null'],
+    // One second on each side of both limits.
+    ['6 h - 1 s, working', { ...working(6 * H - 1), fallback: backup(60) }, `FRESH ${AUTO}`],
+    ['6 h, working', { ...working(6 * H), fallback: backup(60) }, `FRESH ${AUTO}`],
+    ['6 h + 1 s: a newer backup wins', { ...working(6 * H + 1), fallback: backup(60) }, `STALE ${MANUAL}`],
+    ['6 h + 1 s: an older backup does not', { ...working(6 * H + 1), fallback: backup(7 * D) }, `STALE ${AUTO}`],
+    ['48 h - 1 s: an older backup does not win', { ...failed(48 * H - 1), fallback: backup(48 * H) }, `STALE ${AUTO}`],
+  ])('%s', (_name, overrides, expected) => {
+    const rate = resolveRate(input(overrides));
+    expect(`${rate.status} ${rate.cupPerUnit} ${rate.source}`).toBe(expected);
+  });
+
+  it('an old manual rate keeps its own date and age, so it cannot look recent', () => {
+    expect(resolveRate(input({ ...failed(3 * D), fallback: backup(30 * D) }))).toMatchObject({ observedAt: ago(30 * D), ageSeconds: 30 * D, status: 'STALE', isFallback: true });
+  });
+});
+
 describe('status thresholds at exact boundaries (ARC-RATE-9: boundary values belong to the fresher status)', () => {
   it.each([
     [0, 'FRESH'],
@@ -120,7 +159,8 @@ describe('status thresholds at exact boundaries (ARC-RATE-9: boundary values bel
     const viaProvider = resolveRate(input({ providerQuote: quote(age) }));
     // A provider quote that is not FRESH is not served by step (2); with no other data it is UNAVAILABLE.
     expect(viaProvider.status).toBe(status === 'FRESH' ? 'FRESH' : 'UNAVAILABLE');
-    expect(resolveRate(input({ override: manual('OVERRIDE', age, '800.00') })).status).toBe(status);
+    // A manual rate never expires by age (1.0.2): past the last limit it stays STALE, with its real age.
+    expect(resolveRate(input({ override: manual('OVERRIDE', age, '800.00') })).status).toBe(status === 'EXPIRED' ? 'STALE' : status);
     expect(resolveRate(input({ override: manual('OVERRIDE', age, '800.00') })).ageSeconds).toBe(age);
   });
 
@@ -132,7 +172,7 @@ describe('status thresholds at exact boundaries (ARC-RATE-9: boundary values bel
     [172801, 'EXPIRED'],
   ] as const)('fallback data at age %i s -> %s: never FRESH (ARC-RATE-4)', (age, status) => {
     expect(resolveRate(input({ lastKnown: quote(age) })).status).toBe(status);
-    expect(resolveRate(input({ fallback: manual('FALLBACK', age, '690.00') })).status).toBe(status);
+    expect(resolveRate(input({ fallback: manual('FALLBACK', age, '690.00') })).status).toBe('STALE');
   });
 
   it('uses the configured thresholds, not constants', () => {

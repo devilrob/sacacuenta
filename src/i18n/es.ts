@@ -44,6 +44,10 @@ export const es = {
     ageDays: 'Última actualización: hace {0} d',
     fallback: 'Valor de respaldo: es el último dato conocido, no una cotización actual.',
   },
+  /** Note of a fallback value whose recorded source is the keyed id; any other source uses `rates.fallback`. */
+  rateFallback: {
+    manual: 'Tasa manual de respaldo: la puso quien administra el sitio. No es una cotización automática actual.',
+  },
   /** Visible label of each ARC-RATE-9 status; keys are the status identifiers. */
   rateStatus: {
     FRESH: 'Reciente',

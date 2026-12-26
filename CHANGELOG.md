@@ -2,6 +2,19 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [SemVer](https://semver.org/).
 
+## [1.0.2] - unreleased
+
+### Fixed
+- Manual rates no longer stop giving prices after 48 hours. They are valid until you revoke them or their end date arrives, and their age is always shown.
+- When the automatic rate has expired or is missing, a valid manual fallback is used even if it is older. An older fallback still never replaces an automatic rate that is usable.
+- A manual fallback is no longer described as "the last known value".
+
+### Changed
+- The calculator and the product page show the age of each rate, as the home page does. For this, each rate in the current valuation returned by the products API has a new field, `ageSeconds`.
+- The admin form explains what happens when the end date is left empty.
+
+No database or configuration changes. You can go back to 1.0.1 without restoring a backup.
+
 ## [1.0.1] - unreleased
 
 Security release. Everyone who uses the admin area should update and then change the admin password.

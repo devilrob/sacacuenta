@@ -159,7 +159,8 @@ export function RatesAdmin() {
         <label htmlFor="rate-reason">Motivo</label>
         <input className="admin-rates__input" id="rate-reason" name="reason" type="text" required maxLength={500} />
         <label htmlFor="rate-expires">Vence (opcional)</label>
-        <input className="admin-rates__input" id="rate-expires" name="expiresAt" type="datetime-local" />
+        <input className="admin-rates__input" id="rate-expires" name="expiresAt" type="datetime-local" aria-describedby="rate-expires-help" />
+        <p id="rate-expires-help">Si lo dejas vacío, la tasa vale hasta que la revoques, sin importar su antigüedad.</p>
         <button className="admin-rates__button" type="submit" disabled={busy}>
           Crear
         </button>
