@@ -27,7 +27,7 @@ describe('Foundation boundaries (ARC-UX-3 scope)', () => {
       const source = code(file);
       expect(source, relative(root, file)).not.toMatch(/next\/headers|\bcookies\s*\(|getOrCreateSession|handleSessionRequest/);
       for (const m of source.matchAll(/from\s+['"]([^'"]+)['"]/g)) {
-        expect(m[1], relative(root, file)).toMatch(/^(react|next|next\/link|\.\/[\w.-]+|\.\.\/(i18n|ui))$/);
+        expect(m[1], relative(root, file)).toMatch(/^(react|next|next\/link|\.\/[\w.-]+|\.\.\/(i18n|ui)|\.\.\/\.\.\/i18n\/havana-date)$/);
       }
     }
   });

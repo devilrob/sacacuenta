@@ -3,7 +3,8 @@ import { ROUNDING_MODES, type AmountBasis, type MarginMode, type RoundingMode } 
 import { INVENTORY_LIMITS, USER_RATE_SNAPSHOT_SOURCE, type CalendarDate, type EntityId } from '../../domain/inventory/model';
 import { ACQUISITION_BASIS_FIELDS, CorrectionReasonInvalidError, PRODUCT_PATCH_FIELDS, normalizeCorrectionReason } from '../../domain/inventory/mutations';
 import { INVENTORY_LIST_LIMITS, type InventoryListQuery, type NewAcquisition, type NewAdditionalCost, type NewProduct, type ProductPatch } from '../../domain/inventory/repository';
-import { isCurrencyCode, type CurrencyCode } from '../../domain/rates/currencies';
+import type { CurrencyCode } from '../../domain/rates/currencies';
+import { isAcceptedCurrency } from '../rates/currencies';
 
 /**
  * Request schemas of the product API (ARC-API-3/7/9, ARC-SEC-7, ARC-NUM-3/8, ARC-ENT-8/9/10). Pure boundary
@@ -212,7 +213,7 @@ class Issues {
 
   currency(value: unknown, path: string): CurrencyCode | undefined {
     if (typeof value !== 'string') return this.wrongType(path);
-    return isCurrencyCode(value) ? value : this.fail(path, 'INVALID_ENUM');
+    return isAcceptedCurrency(value) ? (value as CurrencyCode) : this.fail(path, 'INVALID_ENUM');
   }
 
   object(value: unknown, path: string): Json | undefined {

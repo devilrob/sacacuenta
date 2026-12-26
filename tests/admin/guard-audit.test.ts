@@ -105,8 +105,8 @@ async function signIn(h: Harness): Promise<{ response: Response; cookie: string 
 
 const HTTP_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] as const;
 const INGRESS = ['GET /admin/login', 'POST /api/admin/session'];
-// `admin-shell` pages : exactly three; they are not ingress and exempt no API.
-const ADMIN_SHELL = ['GET /admin/rates', 'GET /admin/metrics', 'GET /admin/ads'];
+// `admin-shell` pages : exactly four; they are not ingress and exempt no API.
+const ADMIN_SHELL = ['GET /admin/rates', 'GET /admin/eltoque', 'GET /admin/metrics', 'GET /admin/ads'];
 
 function walk(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)]));
@@ -174,6 +174,10 @@ describe('admin route registry (ingress allowlist)', () => {
         ...forRoute('/api/admin/ads'),
         ...forRoute('/api/admin/ads/[entity]'),
         ...forRoute('/api/admin/ads/[entity]/[id]'),
+        ...forRoute('/api/admin/eltoque'),
+        ...forRoute('/api/admin/eltoque/instruments/[code]'),
+        ...forRoute('/api/admin/eltoque/sync'),
+        ...forRoute('/api/admin/eltoque/test'),
         ...forRoute('/api/admin/metrics'),
         ...forRoute('/api/admin/rates'),
         ...forRoute('/api/admin/rates/manual'),

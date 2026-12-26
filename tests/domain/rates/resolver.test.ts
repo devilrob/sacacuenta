@@ -214,6 +214,6 @@ describe('ageSeconds and purity (ARC-RATE-9, ARC-LAYER-1)', () => {
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/^\s*\/\/.*$/gm, '');
     expect(source).not.toMatch(/Date\.now|new Date\(\)|Math\.random|process\.|node:|fetch\(|console\./);
-    for (const specifier of source.match(/from '([^']+)'/g) ?? []) expect(specifier).toMatch(/^from '\.\/(manual|model)'$/);
+    for (const specifier of source.match(/from '([^']+)'/g) ?? []) expect(specifier).toMatch(/^from '\.\/(catalog|manual|model)'$/);
   });
 });

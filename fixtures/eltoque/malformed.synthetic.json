@@ -1,1 +1,1 @@
-{"date":"2026-07-20","hour":16,"minutes":12,"seconds":34,"tasas":"not-an-object"}
+{"fecha":"2026-07-20","hora":"16:12:34","zona_horaria":"America/Havana","ventana":{"desde":"2026-07-19 16:12:00","hasta":"2026-07-20 16:12:00"},"tasas":"NOT AN ARRAY"}

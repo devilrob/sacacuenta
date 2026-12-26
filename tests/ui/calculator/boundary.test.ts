@@ -19,7 +19,7 @@ const rel = (file: string) => relative(root, file);
 const parse = (name: string, text: string) => ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 
 const ALLOWED_IMPORTS: Record<string, readonly string[]> = {
-  'src/app/calculator/page.tsx': ['next', '../../domain/calc', '../../domain/rates/currencies', '../../i18n', '../../server/rates/http', './Calculator', './logic', './calculator.css'],
+  'src/app/calculator/page.tsx': ['next', '../../domain/calc', '../../i18n', '../../server/rates/currencies', '../../server/rates/http', './Calculator', './logic', './calculator.css'],
   'src/app/calculator/Calculator.tsx': ['react', '../../i18n', '../../ui/calculator', '../../ui/rates/model', '../../domain/calc', './logic'],
   'src/app/calculator/logic.ts': ['../../domain/calc'],
   'src/ui/calculator/CalculatorResult.tsx': [],

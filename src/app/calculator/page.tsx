@@ -1,8 +1,8 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import type { Metadata } from 'next';
 import { CUP } from '../../domain/calc';
-import { CURRENCIES } from '../../domain/rates/currencies';
 import { getDictionary } from '../../i18n';
+import { offeredCurrencies } from '../../server/rates/currencies';
 import { handleRatesRequest } from '../../server/rates/http';
 import { Calculator } from './Calculator';
 import { initialForm, type CalculatorRate } from './logic';
@@ -36,7 +36,7 @@ async function loadRates(): Promise<{ rates: readonly CalculatorRate[]; serviceU
 /** `/calculator`: no-login quick calculator, server-rendered with the current rates (ARC-UX-2/3). */
 export default async function CalculatorPage() {
   const { rates, serviceUnavailable } = await loadRates();
-  const currencies = CURRENCIES.map((currency) => currency.code);
+  const currencies = offeredCurrencies();
   const defaultCurrency = currencies.find((code) => code !== CUP) ?? CUP;
   return (
     <>

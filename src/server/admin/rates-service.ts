@@ -164,7 +164,8 @@ export function handleAdminRatesStatus(_request: Request, options: AdminRatesOpt
     const rates = deps.rates.snapshotRates();
     const now = deps.clock.now();
     const summary = deps.provider === null ? { lastSuccess: null, lastFailure: null } : deps.health.summary(deps.provider.id);
-    const manualRates = QUOTABLE_CODES.flatMap((code) => deps.manualRates.history(code).filter((rate) => isManualRateActive(rate, now)));
+    const codes = new Set([...QUOTABLE_CODES, ...rates.map((rate) => rate.code)]);
+    const manualRates = [...codes].flatMap((code) => deps.manualRates.history(code).filter((rate) => isManualRateActive(rate, now)));
     return adminJson(
       {
         data: {
@@ -246,10 +247,12 @@ export async function handleAdminManualRateCreate(request: Request, options: Adm
   try {
     const deps = options.deps ?? defaultDeps();
     const now = deps.clock.now();
+    // The built-in codes are always accepted; the resolved list adds the instruments an administrator activated.
+    const known = new Set<string>(deps.rates.snapshotRates().map((rate) => rate.code));
     const created = deps.unitOfWork.transaction((tx) => {
       // The rate id is fixed first, so the audit row can name the entity it records (target = the rate id).
       const rateId = deps.ids.newId();
-      const service = createManualRateService({ repository: tx.manualRates, clock: { now: () => now }, ids: { newId: () => rateId } });
+      const service = createManualRateService({ repository: tx.manualRates, clock: { now: () => now }, ids: { newId: () => rateId }, isKnownCode: (code) => known.has(code) });
       const auditId = deps.ids.newId();
       return withAudit(
         tx,

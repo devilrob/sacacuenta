@@ -43,6 +43,13 @@ export const es = {
     ageHours: 'Última actualización: hace {0} h',
     ageDays: 'Última actualización: hace {0} d',
     fallback: 'Valor de respaldo: es el último dato conocido, no una cotización actual.',
+    observedAt: 'Fecha del dato: {0}, {1} (hora de La Habana)',
+    notPublished: 'elTOQUE no publica esta moneda ahora.',
+  },
+  /** How elTOQUE computed a value; keys are the calculation identifiers. */
+  rateCalculation: {
+    MEDIAN: 'Mediana de las ofertas de 24 horas',
+    EMA: 'Promedio móvil: hubo pocas ofertas en 24 horas',
   },
   /** Note of a fallback value whose recorded source is the keyed id; any other source uses `rates.fallback`. */
   rateFallback: {

@@ -252,10 +252,11 @@ describe('credential confinement of the helper (ARC-SEC-3)', () => {
     const source = code(readFileSync(helper, 'utf8'));
     expect(source).not.toMatch(/^(let|var)\s/m);
     expect(source).not.toMatch(/\b(new\s+(Map|WeakMap|Set|WeakSet)|cache)\b/i);
-    // The ONE ephemeral-secret read, through the registered symbol and a property descriptor
+    // The ONE read of a secret held in memory (ephemeral cookie secret, elTOQUE key from a file), through a registered symbol and a property descriptor
     expect([...source.matchAll(/\bglobalThis\b/g)]).toHaveLength(1);
-    expect([...source.matchAll(/Symbol\.for\(([^)]*)\)/g)].map((m) => m[1])).toEqual(["'sacacuenta.ephemeralCookieSecret'"]);
-    expect(source).toMatch(/Reflect\.getOwnPropertyDescriptor\(globalThis, EPHEMERAL_SECRET\)/);
+    expect([...source.matchAll(/Symbol\.for\(([^)]*)\)/g)].map((m) => m[1])).toEqual(["'sacacuenta.ephemeralCookieSecret'", "'sacacuenta.eltoqueFileToken'"]);
+    expect(source).toMatch(/Reflect\.getOwnPropertyDescriptor\(globalThis, key\)/);
+    expect(source).toMatch(/processSecret\(EPHEMERAL_SECRET\), processSecret\(FILE_TOKEN\)/);
     expect(source).not.toMatch(/Object\.(entries|keys|values|getOwnPropertyNames)\(|\bfor\s*\(.*\bin\s+env\b/);
     expect(source).not.toMatch(/^\s*import\s/m);
   });

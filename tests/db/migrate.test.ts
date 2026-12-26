@@ -145,8 +145,8 @@ describe('runMigrations: fresh apply and clean re-run (ARC-DB-2, ARC-DB-5)', () 
     const dataDir = tempDir();
     const at = new Date('2026-09-21T01:02:03.456Z');
     const result = runMigrations(openDatabase({ dataDir }), { migrationsDir: REAL_MIGRATIONS, now: () => at });
-    expect(result.applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-    expect(tables(dataDir)).toEqual(['ad_clicks', 'ad_impressions', 'ad_slots', 'ad_tracking_uses', 'admin_audit', 'admin_sessions', 'advertisers', 'campaign_slots', 'campaigns', 'creatives', 'daily_counters', 'manual_rates', 'product_acquisition_versions', 'product_additional_costs', 'products', 'provider_health', 'rate_snapshots', 'schema_migrations', 'sessions', 'users']);
+    expect(result.applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(tables(dataDir)).toEqual(['ad_clicks', 'ad_impressions', 'ad_slots', 'ad_tracking_uses', 'admin_audit', 'admin_sessions', 'advertisers', 'campaign_slots', 'campaigns', 'creatives', 'daily_counters', 'manual_rates', 'product_acquisition_versions', 'product_additional_costs', 'products', 'provider_health', 'provider_instruments', 'rate_snapshots', 'schema_migrations', 'sessions', 'users']);
     const rows = inspect(dataDir, (db) => db.prepare('SELECT id, name, checksum, applied_at FROM schema_migrations').all());
     expect(rows).toEqual([
       { id: 1, name: 'identity', checksum: sha256(readFileSync(join(REAL_MIGRATIONS, REAL_FILE))), applied_at: '2026-09-21T01:02:03.456Z' },
@@ -159,6 +159,7 @@ describe('runMigrations: fresh apply and clean re-run (ARC-DB-2, ARC-DB-5)', () 
       { id: 8, name: 'admin_audit', checksum: sha256(readFileSync(join(REAL_MIGRATIONS, '0008_admin_audit.sql'))), applied_at: '2026-09-21T01:02:03.456Z' },
       { id: 9, name: 'provider_health', checksum: sha256(readFileSync(join(REAL_MIGRATIONS, '0009_provider_health.sql'))), applied_at: '2026-09-21T01:02:03.456Z' },
       { id: 10, name: 'daily_counters', checksum: sha256(readFileSync(join(REAL_MIGRATIONS, '0010_daily_counters.sql'))), applied_at: '2026-09-21T01:02:03.456Z' },
+      { id: 11, name: 'provider_instruments', checksum: sha256(readFileSync(join(REAL_MIGRATIONS, '0011_provider_instruments.sql'))), applied_at: '2026-09-21T01:02:03.456Z' },
     ]);
   });
 
@@ -265,7 +266,7 @@ describe('checksum mismatch (ARC-DB-2 refuse to start, ARC-DB-3 never edit an ap
     const discovered = discoverMigrations(REAL_MIGRATIONS);
     expect(sha256(readFileSync(join(REAL_MIGRATIONS, REAL_FILE)))).toBe(discovered[0]?.checksum);
     expect(sha256(readFileSync(join(REAL_MIGRATIONS, REAL_FILE_2)))).toBe(discovered[1]?.checksum);
-    expect(readdirSync(REAL_MIGRATIONS)).toEqual([REAL_FILE, REAL_FILE_2, '0003_manual_rates.sql', '0004_inventory.sql', '0005_ads.sql', '0006_ad_tracking_uses.sql', '0007_admin_sessions.sql', '0008_admin_audit.sql', '0009_provider_health.sql', '0010_daily_counters.sql']);
+    expect(readdirSync(REAL_MIGRATIONS)).toEqual([REAL_FILE, REAL_FILE_2, '0003_manual_rates.sql', '0004_inventory.sql', '0005_ads.sql', '0006_ad_tracking_uses.sql', '0007_admin_sessions.sql', '0008_admin_audit.sql', '0009_provider_health.sql', '0010_daily_counters.sql', '0011_provider_instruments.sql']);
   });
 });
 
@@ -463,7 +464,7 @@ describe('areMigrationsCurrent (readiness helper, ARC-OBS-3)', () => {
 describe('migrateOnStartup (the startup gate the instrumentation hook awaits)', () => {
   it('opens the database, applies everything and reports the applied ids', async () => {
     const dataDir = tempDir();
-    expect(await migrateOnStartup({ dataDir, migrationsDir: REAL_MIGRATIONS })).toEqual({ status: 'complete', applied: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] });
+    expect(await migrateOnStartup({ dataDir, migrationsDir: REAL_MIGRATIONS })).toEqual({ status: 'complete', applied: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] });
     expect(await migrateOnStartup({ dataDir, migrationsDir: REAL_MIGRATIONS })).toEqual({ status: 'complete', applied: [] });
   });
 
@@ -689,6 +690,6 @@ describe('identity schema 0001 (ARC-ENT-1, ARC-ENT-2 users, ARC-ENT-3 sessions)'
     const statements = text.replace(/^--.*$/gm, '').split(';').map((s) => s.trim()).filter(Boolean);
     expect(statements.map((s) => s.split(/\s+/).slice(0, 3).join(' '))).toEqual(['CREATE TABLE users', 'CREATE TABLE sessions', 'CREATE INDEX sessions_user_id_idx']);
     expect(text).not.toMatch(/\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRIGGER|VIEW|BEGIN|COMMIT)\b/i);
-    expect(readdirSync(REAL_MIGRATIONS)).toEqual(['0001_identity.sql', '0002_rate_snapshots.sql', '0003_manual_rates.sql', '0004_inventory.sql', '0005_ads.sql', '0006_ad_tracking_uses.sql', '0007_admin_sessions.sql', '0008_admin_audit.sql', '0009_provider_health.sql', '0010_daily_counters.sql']);
+    expect(readdirSync(REAL_MIGRATIONS)).toEqual(['0001_identity.sql', '0002_rate_snapshots.sql', '0003_manual_rates.sql', '0004_inventory.sql', '0005_ads.sql', '0006_ad_tracking_uses.sql', '0007_admin_sessions.sql', '0008_admin_audit.sql', '0009_provider_health.sql', '0010_daily_counters.sql', '0011_provider_instruments.sql']);
   });
 });

@@ -65,6 +65,8 @@ export interface RateServiceDependencies {
    * SUCCESS/FAILURE and, for a failure, the category only). Optional: without it nothing is recorded.
    */
   readonly health?: ProviderHealthRepository;
+  /** Every code that can have a rate. Default: the built-in list. */
+  readonly codes?: () => readonly QuotableCurrencyCode[];
 }
 
 export interface RateService {
@@ -114,7 +116,7 @@ function assertRateSetShape(result: unknown): asserts result is RateSet {
 }
 
 export function createRateService(deps: RateServiceDependencies): ObservableRateService {
-  const { provider, snapshots, manualRates, config, clock, ids, health } = deps;
+  const { provider, snapshots, manualRates, config, clock, ids, health, codes = () => QUOTABLE_CODES } = deps;
   if (provider !== null && provider.kind === 'manual') {
     throw new TypeError('The primary rate provider must be a fetched provider; manual rates are resolved from manual entries');
   }
@@ -209,10 +211,10 @@ export function createRateService(deps: RateServiceDependencies): ObservableRate
     async getRates() {
       await refreshIfDue();
       const now = clock.now();
-      return QUOTABLE_CODES.map((code) => resolve(code, now));
+      return codes().map((code) => resolve(code, now));
     },
     async getRate(code: QuotableCurrencyCode) {
-      if (!QUOTABLE_CODES.includes(code)) throw new TypeError('Rate code must be a quotable registry code');
+      if (!codes().includes(code)) throw new TypeError('Rate code must be a quotable registry code');
       await refreshIfDue();
       return resolve(code, clock.now());
     },
@@ -221,7 +223,7 @@ export function createRateService(deps: RateServiceDependencies): ObservableRate
     },
     snapshotRates() {
       const now = clock.now();
-      return QUOTABLE_CODES.map((code) => resolve(code, now));
+      return codes().map((code) => resolve(code, now));
     },
   };
 }

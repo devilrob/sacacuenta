@@ -2,6 +2,24 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- elTOQUE API v2. SacaCuenta now takes from elTOQUE every currency and payment method it publishes, not only USD.
+- `/admin/eltoque`: state of the connection, connection test, synchronization on demand, reported request limit, recent errors, and the currencies elTOQUE publishes. A new currency is not public until the administrator activates it.
+- `ELTOQUE_API_TOKEN_FILE`: the elTOQUE token in a protected file, which can be added or replaced without a restart. `ELTOQUE_SYNC_INTERVAL_SECONDS`: how often rates are synchronized (default 10 minutes).
+- Each rate shows its date in Havana time and whether elTOQUE calculated it as a median or a moving average. `GET /api/rates` has two new fields, `calculation` and `notPublished`.
+
+### Changed
+- Rates are synchronized in the background. Visitors never wait for elTOQUE.
+- elTOQUE no longer publishes MLC, so MLC needs a manual rate. When a currency is missing from a valid elTOQUE answer, its last value stops being used at once and the manual fallback applies.
+- After a rejected token, automatic requests stop until the token changes or a connection test works.
+
+### Removed
+- elTOQUE API v1.
+
+The database gets one new table (migration 0011). To go back to 1.0.2, restore a backup made before the upgrade.
+
 ## [1.0.2] - 2026-12-26
 
 Before you upgrade, review your manual rates: old ones can start giving prices again. See the [upgrade instructions](https://github.com/devilrob/sacacuenta/releases/download/v1.0.2/UPGRADE.md).

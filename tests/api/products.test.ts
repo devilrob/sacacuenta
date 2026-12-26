@@ -1115,6 +1115,6 @@ describe('Literal storage, errors and scope (ARC-SEC-7, ARC-API-2/5/6/8, CR-5)',
     expect(code).not.toMatch(/db\/migrate|areMigrationsCurrent|schema_migrations|sqlite_master|import\(/);
     expect(code).not.toMatch(/sec-fetch-site|headers\.get\('origin'\)|headers\.get\('cookie'\)|headers\.get\('content-type'\)/i);
     const schemas = readFileSync(join(root, 'src/server/inventory/schemas.ts'), 'utf8');
-    for (const spec of [...schemas.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1])) expect(spec).toMatch(/^\.\.\/\.\.\/domain\//);
+    for (const spec of [...schemas.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1])) expect(spec).toMatch(/^(\.\.\/\.\.\/domain\/|\.\.\/rates\/currencies$)/); // the list of currencies, never a rate
   });
 });

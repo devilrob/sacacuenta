@@ -44,7 +44,7 @@ test.afterAll(async () => {
 
 function seedManual(code: string, mode: 'OVERRIDE' | 'FALLBACK', cupPerUnit: string, ageSeconds: number, endsInSeconds: number | null = null): void {
   const at = (seconds: number) => new Date(Date.now() + seconds * 1000).toISOString();
-  const db = new DatabaseSync(join(server.dataDir, 'sacacuenta.sqlite'));
+  const db = new DatabaseSync(join(server.dataDir, 'sacacuenta.sqlite'), { timeout: 5000 });
   try {
     db.prepare("INSERT INTO manual_rates (id, code, cup_per_unit, mode, reason, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, 'e2e', 'admin:operator', ?, ?)")
       .run(randomUUID(), code, cupPerUnit, mode, at(-ageSeconds), endsInSeconds === null ? null : at(endsInSeconds));

@@ -7,7 +7,7 @@ import { contrastRatio, themeTokens } from '../css-tokens';
 
 /**
  * Static boundaries (project data-path ruling, ARC-ID-7, ARC-CALC-6, ARC-NUM-10): the product screens read no
- * cookie, header or session and import no server module; user data comes only from the existing `/api/products` paths;
+ * cookie, header or session and import no server module except the list of currencies (public data, no user); user data comes only from the existing `/api/products` paths;
  * there is no arithmetic (figures are API values, formatted by the engine display helper); no hard-coded copy; and
  * the stylesheet uses only tested tokens. Each check has a positive control.
  */
@@ -28,14 +28,14 @@ const ALLOWED_IMPORTS: Record<string, readonly string[]> = {
   'src/ui/products/ProductViews.tsx': ['next/link'],
   'src/ui/products/index.ts': ['./ProductViews'],
   // Forms (create in new/, edit / correct / delete in [id]/edit/; the shared model lives in new/).
-  'src/app/products/new/page.tsx': ['next', 'next/link', '../../../domain/rates/currencies', '../../../i18n', './CreateProduct', '../products.css', './forms.css'],
+  'src/app/products/new/page.tsx': ['next', 'next/link', '../../../server/rates/currencies', '../../../i18n', './CreateProduct', '../products.css', './forms.css'],
   'src/app/products/new/CreateProduct.tsx': ['next/navigation', 'react', '../../../i18n', './FormFields', './forms'],
   'src/app/products/new/FormFields.tsx': ['react', '../../../i18n', '../../../ui', '../../../ui/products/forms', './forms', '../model'],
   'src/app/products/new/forms.ts': ['../../../domain/calc', '../../../i18n', '../model'],
   'src/app/products/new/useProduct.ts': ['react', '../model'],
-  'src/app/products/[id]/edit/page.tsx': ['next', 'next/link', '../../../../domain/rates/currencies', '../../../../i18n', '../../new/forms', './EditProduct', '../../products.css', '../../new/forms.css'],
+  'src/app/products/[id]/edit/page.tsx': ['next', 'next/link', '../../../../server/rates/currencies', '../../../../i18n', '../../new/forms', './EditProduct', '../../products.css', '../../new/forms.css'],
   'src/app/products/[id]/edit/EditProduct.tsx': ['next/link', 'next/navigation', 'react', '../../../../i18n', '../../../../ui/products/forms', '../../new/FormFields', '../../new/forms', '../../new/useProduct'],
-  'src/app/products/[id]/edit/correct/page.tsx': ['next', 'next/link', '../../../../../domain/rates/currencies', '../../../../../i18n', '../../../new/forms', './CorrectProduct', '../../../products.css', '../../../new/forms.css'],
+  'src/app/products/[id]/edit/correct/page.tsx': ['next', 'next/link', '../../../../../server/rates/currencies', '../../../../../i18n', '../../../new/forms', './CorrectProduct', '../../../products.css', '../../../new/forms.css'],
   'src/app/products/[id]/edit/correct/CorrectProduct.tsx': ['next/link', 'next/navigation', 'react', '../../../../../i18n', '../../../../../ui/products/forms', '../../../new/FormFields', '../../../new/forms', '../../../new/useProduct'],
   'src/app/products/[id]/edit/delete/page.tsx': ['next', 'next/link', '../../../../../i18n', '../../../new/forms', './DeleteProduct', '../../../products.css', '../../../new/forms.css'],
   'src/app/products/[id]/edit/delete/DeleteProduct.tsx': ['next/link', 'next/navigation', 'react', '../../../../../i18n', '../../../new/FormFields', '../../../new/forms', '../../../new/useProduct'],
@@ -104,7 +104,7 @@ describe('Identity boundary (project data-path ruling; ARC-ID-7; tests/identity/
   });
 
   it.each(sources.map((file) => [rel(file), file] as const))('%s reads no cookie, header or session and imports no server module', (name, file) => {
-    const text = code(readFileSync(file, 'utf8'));
+    const text = code(readFileSync(file, 'utf8')).replace(/import \{ offeredCurrencies \} from '(?:\.\.\/)+server\/rates\/currencies';/, '');
     expect(text).not.toMatch(/next\/headers|\bcookies\s*\(|getOrCreateSession|handleSessionRequest|identity|server\/|localStorage|sessionStorage|document\.cookie/);
     for (const spec of importsOf(file)) expect(ALLOWED_IMPORTS[name], `${name}: ${spec}`).toContain(spec);
     expect(importsOf(file).filter((spec) => /domain\/calc\//.test(spec))).toEqual([]);

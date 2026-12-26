@@ -877,8 +877,8 @@ describe('the admin-shell page (GET /admin/rates)', () => {
   const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)]));
   const SHELL_DIR = join(root, 'src/app/admin/rates');
 
-  it('is declared as an admin-shell entry (exactly three)', () => {
-    expect([...ADMIN_SHELL_PAGES]).toEqual(['GET /admin/rates', 'GET /admin/metrics', 'GET /admin/ads']);
+  it('is declared as an admin-shell entry (exactly four)', () => {
+    expect([...ADMIN_SHELL_PAGES]).toEqual(['GET /admin/rates', 'GET /admin/eltoque', 'GET /admin/metrics', 'GET /admin/ads']);
   });
 
   it('renders no administrative data server-side even when provider state, manual rates and health rows exist', async () => {

@@ -5,7 +5,7 @@ import type { Socket } from 'node:net';
 /**
  * Local stub of the elTOQUE endpoint (default tests use recorded fixtures or a local stub server).
  *
- * A real `node:http` server listens on 127.0.0.1 with an ephemeral port, so the production provider performs a real HTTP
+ * A real `node:http` server listens on 127.0.0.1 with an ephemeral port, so the production client performs a real HTTP
  * exchange: a real socket, real headers, a real abort signal and a real body stream. The provider insists on an `https://`
  * base URL (ARC-CFG, `ELTOQUE_BASE_URL`), and that requirement is NOT weakened: the provider is configured with the
  * non-resolvable public name `eltoque-stub.invalid` and receives `loopbackFetch`, an injected transport (the provider's
@@ -82,9 +82,11 @@ export function loopbackFetch(stub: Stub): typeof fetch {
   }) as typeof fetch;
 }
 
-/** A minimal synthetic payload in the documented shape (fixtures/eltoque/README.md): invented values, nothing recorded live. */
-export function syntheticBody(usd = 111, hour = 16): string {
-  return JSON.stringify({ date: '2026-07-20', hour, minutes: 12, seconds: 34, tasas: { USD: usd, MLC: 222.22, ECU: 333.0 } });
+/** A minimal invented answer in the documented v2 shape. */
+export function syntheticBody(usd = 111): string {
+  const rate = (moneda: string, tipo: string, valor: number) => ({ moneda, nombre: moneda, tipo, valor, calculo: 'mediana' });
+  const tasas = [rate('USD', 'divisa', usd), rate('ZELLE', 'metodo_pago', 109), rate('BTC', 'cripto', 1)];
+  return JSON.stringify({ fecha: '2026-07-20', hora: '16:12:34', zona_horaria: 'America/Havana', ventana: { desde: '2026-07-19 16:12:00', hasta: '2026-07-20 16:12:00' }, tasas });
 }
 
 export const json = (response: ServerResponse, status: number, body: string, headers: Record<string, string> = {}): void => {

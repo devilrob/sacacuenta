@@ -1,4 +1,5 @@
 /** Author: Roberto Martin — www.getconnection.us */
+import type { RateCalculation } from './catalog';
 import type { QuotableCurrencyCode, ManualRate } from './manual';
 import type { RateQuote } from './model';
 
@@ -24,7 +25,17 @@ import type { RateQuote } from './model';
 export const RESOLVED_RATE_STATUSES = ['FRESH', 'STALE', 'EXPIRED', 'UNAVAILABLE'] as const;
 export type ResolvedRateStatus = (typeof RESOLVED_RATE_STATUSES)[number];
 
-export interface AvailableResolvedRate {
+/** What a source that announces its own instruments adds to a resolved rate; absent for the others. */
+export interface RateProvenance {
+  /** How the provider computed the value; `null` for a manual rate or when unknown. */
+  readonly calculation?: RateCalculation | null;
+  /** The provider's last valid answer did not include this currency. */
+  readonly notPublished?: boolean;
+  /** Not offered on the public site; it still values the products that already use it. */
+  readonly hidden?: boolean;
+}
+
+export interface AvailableResolvedRate extends RateProvenance {
   readonly code: QuotableCurrencyCode;
   readonly status: Exclude<ResolvedRateStatus, 'UNAVAILABLE'>;
   /** Decimal string, verbatim from its source (ARC-NUM-8). */
@@ -37,7 +48,7 @@ export interface AvailableResolvedRate {
   readonly isFallback: boolean;
 }
 
-export interface UnavailableResolvedRate {
+export interface UnavailableResolvedRate extends RateProvenance {
   readonly code: QuotableCurrencyCode;
   readonly status: 'UNAVAILABLE';
   readonly cupPerUnit: null;

@@ -5,24 +5,28 @@ import { join } from 'node:path';
 import { createManualRateService } from '../../domain/rates/manual';
 import type { ExchangeRateProvider, RateProviderKind } from '../../domain/rates/provider';
 import type { ResolvedRate } from '../../domain/rates/resolver';
-import { readEltoqueConfig, readRatesConfig, readRuntimeConfig, type RatesConfig } from '../config';
+import { readEltoqueConfig, readEltoqueCredential, readRatesConfig, readRuntimeConfig, type RatesConfig } from '../config';
 import { DatabaseError, isDatabaseReachable, openDatabase, type Database } from '../db';
+import { createInstrumentRepository } from '../db/instrument-repository';
 import { createManualRateRepository } from '../db/manual-rate-repository';
 import { areMigrationsCurrent } from '../db/migrate';
 import { createProviderHealthRepository } from '../db/provider-health-repository';
 import { createRateSnapshotRepository } from '../db/rate-repository';
 import { metricsCounterFor, withRefreshCounters } from '../metrics/counters';
-import { ElToqueRateProvider } from '../providers/eltoque';
+import { EltoqueClient } from '../providers/eltoque';
 import { MockRateProvider } from '../providers/mock';
-import { currentRequestId, logLegacyLine } from '../log';
+import { currentRequestId, logger, logLegacyLine } from '../log';
+import { quotableCodes } from './currencies';
 import { createRateService, type ObservableRateService, type RateService, type RateServiceClock, type RateServiceIdGenerator, type RefreshRecord } from './service';
+import { createStoredRateService } from './stored-service';
+import { createProviderSync, type ProviderSync } from './sync';
 
 /**
  * `GET /api/rates` (ARC-RATE-4/5/10, ARC-API-2/4/5/6/9, ARC-ID-7). HTTP/runtime composition of the accepted rate
  * service only: configuration comes from `readRatesConfig()` / `readRuntimeConfig()`, persistence from the
- * accepted DB adapters, and the provider is composed directly — `mock` → the accepted `MockRateProvider`, `eltoque` → the
- * accepted `ElToqueRateProvider`, `manual` → `null` (manual entries reach the resolver through the manual-rate
- * service). The provider registry is deliberately not used. This is the single composition point of the runtime.
+ * accepted DB adapters, and the provider is composed directly — `mock` → the accepted `MockRateProvider`, `manual` → `null` (manual
+ * entries reach the resolver through the manual-rate service), and `eltoque` → the stored rates that `sync.ts` keeps up to date in the
+ * background, so no request ever waits for elTOQUE. The provider registry is deliberately not used. This is the single composition point of the runtime.
  *
  * The route is public: nothing here reads cookies or touches identity, so it never creates a user (ARC-ID-7). Provider state
  * is data (ARC-RATE-10): every service outcome is `200`, and provider failure categories never reach the body. Only a failing
@@ -51,23 +55,12 @@ function loadMockProvider(): MockRateProvider {
   return new MockRateProvider(JSON.parse(readFileSync(path, 'utf8')) as unknown);
 }
 
-/**
- * The accepted elTOQUE provider, configured only through the already validated server configuration. The transport
- * is the process `fetch`, resolved at call time; nothing here retries, throttles or reads a response header: refresh timing,
- * single-flight and fallback stay in the accepted rate service. Startup validation (CFG-X4) guarantees the credential for
- * `RATE_PROVIDER=eltoque`; if it is missing anyway, composition fails closed with a constant message instead of silently
- * degrading to another source.
- */
-function createEltoqueProvider(): ExchangeRateProvider {
-  const { apiToken, baseUrl } = readEltoqueConfig();
-  if (apiToken === undefined) throw new Error('The elTOQUE provider is selected but its credential is not configured');
-  return new ElToqueRateProvider({ apiToken, baseUrl, fetch: (input, init) => globalThis.fetch(input, init), clock: () => new Date() });
-}
-
 function selectProvider(kind: RateProviderKind): ExchangeRateProvider | null {
-  if (kind === 'eltoque') return createEltoqueProvider();
   return kind === 'mock' ? loadMockProvider() : null;
 }
+
+/** The id under which elTOQUE API v2 writes its health log. */
+const ELTOQUE_ID = 'eltoque-v2';
 
 /** The active provider's identity (`ExchangeRateProvider.id` / `.kind`), or `null` when there is no fetched provider. */
 export interface ActiveProviderIdentity {
@@ -83,16 +76,31 @@ export function composeRates(input: RateCompositionInput): { readonly service: O
   const db = openDatabase({ dataDir: input.dataDir });
   const clock = input.clock ?? systemClock;
   const ids = input.ids ?? uuidIds;
+  const instruments = createInstrumentRepository(db);
+  const manualRates = createManualRateService({ repository: createManualRateRepository(db), clock, ids, isKnownCode: (code) => (quotableCodes(instruments) as readonly string[]).includes(code) });
+  if (input.provider === undefined && input.rateProvider === 'eltoque') {
+    const service = createStoredRateService({
+      providerId: ELTOQUE_ID,
+      instruments,
+      snapshots: createRateSnapshotRepository(db),
+      manualRates,
+      health: createProviderHealthRepository(db),
+      config: input.config,
+      clock,
+    });
+    return { service, provider: { id: ELTOQUE_ID, kind: 'eltoque' } };
+  }
   const provider = input.provider === undefined ? selectProvider(input.rateProvider) : input.provider;
   const service = createRateService({
     provider,
     snapshots: createRateSnapshotRepository(db),
-    manualRates: createManualRateService({ repository: createManualRateRepository(db), clock, ids }),
+    manualRates,
     config: input.config,
     clock,
     ids,
     // Each provider observation also bumps exactly one refresh counter, best-effort.
     health: withRefreshCounters(createProviderHealthRepository(db), metricsCounterFor(db, () => clock.now())),
+    codes: () => quotableCodes(instruments),
   });
   return { service, provider: provider === null ? null : { id: provider.id, kind: provider.kind } };
 }
@@ -127,6 +135,58 @@ export function defaultRateComposition(): { readonly service: ObservableRateServ
   return { service, provider };
 }
 
+/** The one synchronization of this process. On `globalThis`: Next bundles the startup hook and each route separately. */
+const SYNC_KEY = Symbol.for('sacacuenta.server.rates.sync');
+const TICK_MS = 15_000;
+interface SyncSlot {
+  current: { readonly db: Database; readonly sync: ProviderSync } | null;
+  timer: NodeJS.Timeout | null;
+}
+
+function syncSlot(): SyncSlot {
+  const holder = globalThis as unknown as Record<symbol, SyncSlot | undefined>;
+  return (holder[SYNC_KEY] ??= { current: null, timer: null });
+}
+
+/** The process-wide synchronization with elTOQUE, or `null` when `RATE_PROVIDER` is another source. Creating it sends nothing. */
+export function defaultProviderSync(): ProviderSync | null {
+  const { dataDir, rateProvider } = readRuntimeConfig();
+  if (rateProvider !== 'eltoque') return null;
+  const db = openDatabase({ dataDir });
+  const slot = syncSlot();
+  if (slot.current?.db === db) return slot.current.sync;
+  const { baseUrl, syncIntervalSeconds } = readEltoqueConfig();
+  const sync = createProviderSync({
+    provider: new EltoqueClient({ baseUrl, fetch: (input, init) => globalThis.fetch(input, init) }),
+    credential: () => readEltoqueCredential(),
+    instruments: createInstrumentRepository(db),
+    health: withRefreshCounters(createProviderHealthRepository(db), metricsCounterFor(db)),
+    clock: systemClock,
+    newId: () => randomUUID(),
+    intervalSeconds: syncIntervalSeconds,
+    onError: (error) => logger.error('rate synchronization failed', { cause: error }),
+  });
+  slot.current = { db, sync };
+  return sync;
+}
+
+/** Starts the automatic synchronization (startup hook). Does nothing for another source, and never twice. */
+export function startProviderSync(): void {
+  if (readRuntimeConfig().rateProvider !== 'eltoque') return;
+  const slot = syncSlot();
+  if (slot.timer !== null) return;
+  const tick = (): void => {
+    try {
+      void defaultProviderSync()?.tick();
+    } catch {
+      // The database is not available yet; `/ready` reports it and the next tick tries again.
+    }
+  };
+  slot.timer = setInterval(tick, TICK_MS);
+  slot.timer.unref();
+  tick();
+}
+
 /* ------------------------------------------------------------------------------------------------------------------ */
 /* API representation (ARC-RATE-10, ARC-API-9)                                                                         */
 /* ------------------------------------------------------------------------------------------------------------------ */
@@ -143,6 +203,10 @@ export interface ApiRate {
   readonly source: string | null;
   readonly isMock: boolean;
   readonly isFallback: boolean;
+  /** `MEDIAN` or `EMA` for a provider rate, as the provider says; otherwise `null`. */
+  readonly calculation: ResolvedRate['calculation'] | null;
+  /** The provider answers, but without this currency. */
+  readonly notPublished: boolean;
 }
 
 function toApiRate(rate: ResolvedRate): ApiRate {
@@ -155,6 +219,8 @@ function toApiRate(rate: ResolvedRate): ApiRate {
     source: rate.source,
     isMock: rate.isMock,
     isFallback: rate.isFallback,
+    calculation: rate.calculation ?? null,
+    notPublished: rate.notPublished ?? false,
   };
 }
 
@@ -221,13 +287,13 @@ function defaultLog(line: string): void {
 
 /**
  * `GET /api/rates`: `200 {"data":{"rates":[…]},"meta":{"providerStatus","generatedAt","anyMock"}}` with one entry per
- * quotable registry code, in registry order, `Cache-Control: no-store` and an `X-Request-Id`.
+ * currency offered on the site, built-in ones first, `Cache-Control: no-store` and an `X-Request-Id`.
  */
 export async function handleRatesRequest(options: RatesHttpOptions = {}): Promise<Response> {
   const requestId = (options.requestId ?? newRequestId)();
   try {
     const service = options.service ?? defaultRateService();
-    const rates = await service.getRates();
+    const rates = (await service.getRates()).filter((rate) => rate.hidden !== true);
     const generatedAt = (options.clock ?? systemClock).now().toISOString();
     return jsonResponse(
       {

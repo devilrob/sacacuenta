@@ -1,5 +1,5 @@
 /** Author: Roberto Martin — www.getconnection.us */
-import type { ProviderHealthCategory, ProviderHealthRecord, ProviderHealthRepository, ProviderHealthSummary } from '../../domain/rates/provider-health';
+import type { ProviderHealthCategory, ProviderHealthLog, ProviderHealthRecord, ProviderHealthSummary } from '../../domain/rates/provider-health';
 import { PROVIDER_HEALTH_CATEGORIES } from '../../domain/rates/provider-health';
 import { migrationExecutor, type Database, type SqlRow } from './connection';
 
@@ -9,7 +9,7 @@ import { migrationExecutor, type Database, type SqlRow } from './connection';
  * append-only and its triggers reject both) — on the ONE managed connection through the DB layer's internal executor. No
  * schema change, no other table, no environment read and no HTTP concern. Store failures are thrown as they are.
  */
-export function createProviderHealthRepository(db: Database): ProviderHealthRepository {
+export function createProviderHealthRepository(db: Database): ProviderHealthLog {
   const sql = migrationExecutor(db);
 
   const newest = (providerId: string, outcome: 'SUCCESS' | 'FAILURE'): ProviderHealthRecord | null => {
@@ -35,6 +35,12 @@ export function createProviderHealthRepository(db: Database): ProviderHealthRepo
 
     summary(providerId): ProviderHealthSummary {
       return { lastSuccess: newest(providerId, 'SUCCESS'), lastFailure: newest(providerId, 'FAILURE') };
+    },
+
+    recentFailures(providerId, limit) {
+      return sql
+        .all("SELECT id, provider_id, at, outcome, error_category FROM provider_health WHERE provider_id = ? AND outcome = 'FAILURE' ORDER BY at DESC, id DESC LIMIT ?", providerId, limit)
+        .map(toRecord);
     },
   };
 }

@@ -12,6 +12,7 @@ import nextConfig from '../../next.config';
 import { config as proxyConfig, proxy } from '../../src/proxy';
 import AdminAdsPage from '../../src/app/admin/ads/page';
 import AdminLoginPage from '../../src/app/admin/login/page';
+import AdminEltoquePage from '../../src/app/admin/eltoque/page';
 import AdminMetricsPage from '../../src/app/admin/metrics/page';
 import AdminRatesPage from '../../src/app/admin/rates/page';
 import { ADMIN_AUDIT_SUMMARIES } from '../../src/server/admin/audit';
@@ -41,6 +42,7 @@ import { createAdminSessionRepository } from '../../src/server/db/admin-session-
 import { SECURE_COOKIE_NAME as USER_SECURE_COOKIE_NAME, PLAIN_COOKIE_NAME as USER_PLAIN_COOKIE_NAME } from '../../src/server/identity/http';
 import type { AdminCredentials } from '../../src/server/config';
 import { fileBytesContain, installMigratedTemplate, newMigratedDataDir, operatorSql, query } from '../identity/support';
+import { simulatedAnswer } from '../support/eltoque-simulator.mjs';
 
 /**
  * Independent-grade verification of the admin surface (ARC-ADM-1…4, ARC-ID-16, ARC-SEC-4/8/10/11/12,
@@ -55,6 +57,7 @@ installMigratedTemplate();
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -134,6 +137,13 @@ function enableAdmin(): Env {
   vi.stubEnv('COOKIE_SECRET', COOKIE_SECRET_CANARY);
   vi.stubEnv('ADS_GATE_APPROVAL_REF', GATE_CANARY);
   return { dir, dbPath: join(dir, DATABASE_FILE_NAME) };
+}
+
+/** elTOQUE as the source, answered in memory with invented values that include a currency not known here (GBP). */
+function useSimulatedEltoque(): void {
+  vi.stubEnv('RATE_PROVIDER', 'eltoque');
+  vi.stubEnv('ELTOQUE_API_TOKEN', 'test-only-not-a-secret-security-sweep');
+  vi.stubGlobal('fetch', async () => new Response(JSON.stringify(simulatedAnswer('new-currency', new Date()))));
 }
 
 function disableAdmin(): void {
@@ -260,6 +270,7 @@ const INGRESS = [...ADMIN_UNAUTHENTICATED_INGRESS];
 const PAGE_COMPONENTS: Record<string, () => unknown> = {
   '/admin/login': () => AdminLoginPage({ searchParams: Promise.resolve({}) }),
   '/admin/ads': () => AdminAdsPage(),
+  '/admin/eltoque': () => AdminEltoquePage(),
   '/admin/metrics': () => AdminMetricsPage(),
   '/admin/rates': () => AdminRatesPage(),
 };
@@ -399,6 +410,9 @@ const MUTATION_REGISTRY: Record<string, { csrfProbeBody: unknown; actions: strin
   'POST /api/admin/session': { csrfProbeBody: { username: USERNAME, password: PASSWORD }, actions: ['login', 'login_failed'] },
   'DELETE /api/admin/session': { csrfProbeBody: {}, actions: ['logout'] },
   'POST /api/admin/rates/manual': { csrfProbeBody: { code: 'USD', mode: 'OVERRIDE', cupPerUnit: '500.00', reason: 'sec' }, actions: ['manual_rate_create'] },
+  'POST /api/admin/eltoque/test': { csrfProbeBody: {}, actions: [] }, // stores nothing, so it leaves no audit row
+  'POST /api/admin/eltoque/sync': { csrfProbeBody: {}, actions: ['rates_sync'] },
+  'POST /api/admin/eltoque/instruments/[code]': { csrfProbeBody: { visible: true }, actions: ['instrument_show', 'instrument_hide'] },
   'POST /api/admin/rates/manual/[id]/revoke': { csrfProbeBody: {}, actions: ['manual_rate_revoke'] },
   'POST /api/admin/ads/[entity]': { csrfProbeBody: { name: 'x' }, actions: ['advertiser_create', 'ad_slot_create', 'campaign_create', 'creative_create'] },
   'PATCH /api/admin/ads/[entity]/[id]': {
@@ -819,7 +833,7 @@ describe('6. audit completeness', () => {
   it('SEC-6.1 every live mutation writes exactly one audit row with the fixed action and summary, a server-generated target, the request id and the event time; the audited actions equal ADMIN_AUDIT_SUMMARIES', async () => {
     const { env, route, session, post } = await drive();
     const seen = new Set<string>();
-    const step = async (action: string, run: () => Promise<Response>, expectedStatus: number, target: 'null' | 'id'): Promise<Body> => {
+    const step = async (action: string, run: () => Promise<Response>, expectedStatus: number, target: 'null' | 'id' | 'code'): Promise<Body> => {
       const before = auditRows(env).length;
       const response = await run();
       expect(response.status, action).toBe(expectedStatus);
@@ -831,6 +845,7 @@ describe('6. audit completeness', () => {
       expect(row.request_id).toBe(response.headers.get('x-request-id'));
       expect(row.at).toBe(new Date(T0).toISOString());
       if (target === 'null') expect(row.target).toBeNull();
+      else if (target === 'code') expect(row.target).toBe('GBP');
       else expect(row.target).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
       seen.add(action);
       return bodyOf(response);
@@ -870,6 +885,10 @@ describe('6. audit completeness', () => {
     const rateId = (rate.data?.['manualRate'] as { id: string }).id;
     await step('manual_rate_revoke', () => post('/api/admin/rates/manual/[id]/revoke', cookie, {}, { id: rateId }), 200, 'id');
     expect(auditRows(env).at(-1)?.target).toBe(rateId);
+    useSimulatedEltoque();
+    await step('rates_sync', () => post('/api/admin/eltoque/sync', cookie, {}), 200, 'null');
+    await step('instrument_show', () => post('/api/admin/eltoque/instruments/[code]', cookie, { visible: true }, { code: 'GBP' }), 200, 'code');
+    await step('instrument_hide', () => post('/api/admin/eltoque/instruments/[code]', cookie, { visible: false }, { code: 'GBP' }), 200, 'code');
     await step('logout', async () => record('DELETE session', await (session.methods.get('DELETE') as Handler)(request('DELETE', `${ORIGIN}/api/admin/session`, { cookie, body: '{}' }), {})), 200, 'null');
     // the registry, the audited actions and the fixed table are one and the same set
     expect([...seen].sort()).toEqual(Object.keys(ADMIN_AUDIT_SUMMARIES).sort());
@@ -885,6 +904,7 @@ describe('6. audit completeness', () => {
     const cookie = (setCookieOf(await post('/api/admin/session', undefined, { username: USERNAME, password: PASSWORD }))[0] as string).split(';')[0] as string;
     const advertiser = (await bodyOf(await post('/api/admin/ads/[entity]', cookie, { name: 'A' }, { entity: 'advertisers' }))).data?.['advertiser'] as { id: string };
     const rate = (await bodyOf(await post('/api/admin/rates/manual', cookie, { code: 'USD', mode: 'OVERRIDE', cupPerUnit: '500.00', reason: 'r' }))).data?.['manualRate'] as { id: string };
+    useSimulatedEltoque();
     operatorSql(env.dbPath, `CREATE TRIGGER sec_fail_audit BEFORE INSERT ON admin_audit BEGIN SELECT RAISE(ABORT, '${DB_FAILURE_CANARY}'); END`);
     const before = snapshot(env);
     const auditBefore = countOf(env, 'admin_audit');
@@ -896,6 +916,7 @@ describe('6. audit completeness', () => {
       ['advertiser_deactivate', async () => record('PATCH', await (route('/api/admin/ads/[entity]/[id]').methods.get('PATCH') as Handler)(request('PATCH', `${ORIGIN}/x`, { cookie, body: { active: false } }), { params: Promise.resolve({ entity: 'advertisers', id: advertiser.id }) }))],
       ['manual_rate_create', () => post('/api/admin/rates/manual', cookie, { code: 'EUR', mode: 'OVERRIDE', cupPerUnit: '600.00', reason: 'r2' })],
       ['manual_rate_revoke', () => post('/api/admin/rates/manual/[id]/revoke', cookie, {}, { id: rate.id })],
+      ['rates_sync', () => post('/api/admin/eltoque/sync', cookie, {})],
       ['logout', async () => record('DELETE', await (session.methods.get('DELETE') as Handler)(request('DELETE', `${ORIGIN}/api/admin/session`, { cookie, body: '{}' }), {}))],
     ];
     for (const [label, run] of attempts) {

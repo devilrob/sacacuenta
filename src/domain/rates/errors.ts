@@ -40,8 +40,12 @@ export class ProviderRateLimited extends ProviderError {
 }
 
 export class ProviderInvalidResponse extends ProviderError {
-  constructor(message = 'Rate provider returned an invalid response') {
+  /** `CLOCK`: the answer is dated in this server's future, so this server's clock (or the provider's) is wrong. */
+  readonly reason: 'FORMAT' | 'CLOCK';
+
+  constructor(message = 'Rate provider returned an invalid response', reason: 'FORMAT' | 'CLOCK' = 'FORMAT') {
     super(message);
     this.name = 'ProviderInvalidResponse';
+    this.reason = reason;
   }
 }

@@ -180,7 +180,9 @@ lines, outside the repository. Never commit it, paste it into tickets, or pass s
 |---|---|---|
 | `COOKIE_SECRET` | yes | at least 32 bytes; generate with `openssl rand -base64 48`. Signs short-lived derived tokens only (section 7.7). |
 | `RATE_PROVIDER` | yes | `manual` or `eltoque` (`mock` is refused in production). v1.0.0 supports both; which one a deployment uses is the operator's decision; `compose.yaml` fails without it. |
-| `ELTOQUE_API_TOKEN` | only for `RATE_PROVIDER=eltoque` | the provider credential; its value is never written to any repository, log or document. |
+| `ELTOQUE_API_TOKEN_FILE` | for `RATE_PROVIDER=eltoque`, recommended | absolute path inside the container of a file that holds only the provider credential. Mount its directory read-only (section 1.5). It is read before each request, so it can be added or replaced without a restart. Until it exists the administration shows "Sin configurar" and manual rates work. |
+| `ELTOQUE_SYNC_INTERVAL_SECONDS` | optional | time between two automatic synchronizations, 60 to 21600; default 600. |
+| `ELTOQUE_API_TOKEN` | for `RATE_PROVIDER=eltoque`, instead of the file (setting both is refused, CFG-X8) | the provider credential; its value is never written to any repository, log or document. |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH` | optional, both or neither | the admin surface is disabled unless both are set. The hash is a scrypt PHC string containing `$`: in the env file wrap it in **single quotes** so Compose does not interpolate it. |
 | `TRUST_PROXY` | set by the override (1.5) | `true` only behind the TLS-terminating nginx of PROXY_TLS.md (cookies are `Secure` only then). |
 
@@ -201,7 +203,10 @@ services:
       TRUST_PROXY: "true"            # behind the nginx of PROXY_TLS.md only; use "false" for a direct or local run
       ADMIN_USERNAME: ${ADMIN_USERNAME:-}
       ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:-}
-      # for RATE_PROVIDER=eltoque also: ELTOQUE_API_TOKEN: ${ELTOQUE_API_TOKEN:-}
+      # for RATE_PROVIDER=eltoque also:
+      # ELTOQUE_API_TOKEN_FILE: /run/sacacuenta/eltoque.key
+    # volumes:                       # the DIRECTORY, not the file: a file mounted alone keeps its old content when it is replaced
+    #   - /etc/sacacuenta/secrets:/run/sacacuenta:ro    # readable by the user of the container (uid 10001), not by other users
 ```
 
 The application serves plain HTTP on port 3000 and never terminates TLS. Expose only the proxy to the Internet. Provisioning the proxy is outside this runbook.
@@ -415,8 +420,8 @@ For every incident: note the time, the running version and image ID, and the req
 ### 7.1 elTOQUE rates unavailable (stale, expired or no rates)
 
 1. `sc_get /ready` and `sc_get /health`: the application is up; stale rates do not make it not-ready. Inspect `GET /api/rates` on the site: `data.rates[].status` is `FRESH`, `STALE`, `EXPIRED` or `UNAVAILABLE`.
-2. Check the configured provider: `RATE_PROVIDER` in `$SC_ENV` (`manual` needs a manually recorded rate; `eltoque` needs `ELTOQUE_API_TOKEN` and outbound HTTPS to the provider).
-3. For `eltoque`: provider outage or quota is the usual cause (ELTOQUE_TESTING.md describes the retry, backoff and last-known behaviour). Look for `error` records in `sc logs --since 1h app`; there is no dedicated provider-failure log record
+2. Check the configured provider: `RATE_PROVIDER` in `$SC_ENV` (`manual` needs a manually recorded rate; `eltoque` needs its credential, `ELTOQUE_API_TOKEN_FILE` or `ELTOQUE_API_TOKEN`, and outbound HTTPS to the provider).
+3. For `eltoque`: open `/admin/eltoque`. It says whether the key is missing or rejected, elTOQUE asked to wait, it does not answer, its answer is not valid or the server's clock is wrong, and when the next attempt is. After a rejected key the automatic requests stop until the key changes or "Probar conexión" works. A currency shown as "No publicada" is no longer in elTOQUE's answers and needs a manual rate. Look for `error` records in `sc logs --since 1h app`; there is no dedicated provider-failure log record
    (MONITORING.md section 7). Do not paste the token anywhere.
 4. Last-known data stay available as `STALE` until `RATES_STALE_MAX_AGE_SECONDS` (default 172800 s), then `EXPIRED`. That limit is for automatic rates only: a manual rate stays valid until you revoke it or its end date arrives, whatever its age, and is shown with its age. A `FALLBACK` is used when it is newer than the last automatic rate, or when the automatic rate is `EXPIRED` or missing; save it again to confirm it with a new date. An `OVERRIDE` is always used. Decide with the operator whether to switch the release to `RATE_PROVIDER=manual` (edit `$SC_ENV`, `sc up -d --no-build --pull never`, verify section 2 step 5).
 5. Recovery is confirmed when `/api/rates` reports `FRESH` again for the quoted currencies.

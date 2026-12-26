@@ -1,11 +1,11 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import { describe, expect, it } from 'vitest';
 import { readEltoqueConfig } from '../../../../src/server/config/eltoque';
-import { ElToqueRateProvider } from '../../../../src/server/providers/eltoque';
+import { EltoqueClient } from '../../../../src/server/providers/eltoque';
 import { liveGate, LIVE_FLAG, TOKEN_ENV } from '../live-gate';
 
 /**
- * OPT-IN live smoke: ONE request to the configured elTOQUE endpoint through the production provider.
+ * OPT-IN live smoke: ONE request to the configured elTOQUE endpoint (API v2) through the production client.
  * Run only by an operator, with `npm run test:live:eltoque`, `ELTOQUE_LIVE_TEST=1` and the runtime token variable set. It is
  * NOT part of `npm test` (the default Vitest configuration includes only `*.test.ts`; this file is `*.live.ts`).
  *
@@ -24,11 +24,11 @@ describe.skipIf(gate.mode === 'skip')('Live smoke (opt-in)', () => {
 
   it.skipIf(gate.mode !== 'run')('one live request returns valid rates (summary only; nothing stored)', async () => {
     const { apiToken, baseUrl } = readEltoqueConfig(process.env);
-    const provider = new ElToqueRateProvider({ apiToken: apiToken ?? '', fetch: globalThis.fetch, baseUrl, maxRetries: 0, clock: () => new Date() });
+    const client = new EltoqueClient({ fetch: globalThis.fetch, baseUrl });
     let codes: string[];
     try {
-      const set = await provider.getRates({ now: new Date(), signal: AbortSignal.timeout(30_000) });
-      codes = set.quotes.map((quote) => quote.code).sort();
+      const answer = await client.fetchCurrent({ token: apiToken ?? '', retries: 0, signal: AbortSignal.timeout(30_000) });
+      codes = answer.instruments.map((instrument) => instrument.code).sort();
     } catch (error) {
       // Category only: provider errors carry no detail by design; never rethrow the original (it could grow detail later).
       throw new Error(`live smoke failed: ${error instanceof Error ? error.name : 'unknown'}`);

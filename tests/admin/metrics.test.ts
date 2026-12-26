@@ -724,12 +724,12 @@ describe('the admin-shell page GET /admin/metrics', () => {
   const code = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)]));
 
-  it('the admin-shell is exactly /admin/rates, /admin/metrics and /admin/ads; the API is protected and is not a shell or ingress entry', () => {
-    expect([...ADMIN_SHELL_PAGES]).toEqual(['GET /admin/rates', 'GET /admin/metrics', 'GET /admin/ads']);
+  it('the admin-shell is exactly /admin/rates, /admin/eltoque, /admin/metrics and /admin/ads; the API is protected and is not a shell or ingress entry', () => {
+    expect([...ADMIN_SHELL_PAGES]).toEqual(['GET /admin/rates', 'GET /admin/eltoque', 'GET /admin/metrics', 'GET /admin/ads']);
     for (const entry of ADMIN_SHELL_PAGES) expect(ADMIN_UNAUTHENTICATED_INGRESS).not.toContain(entry);
     expect(ADMIN_SHELL_PAGES.some((entry) => entry.includes('/api/'))).toBe(false);
     const pages = files(join(root, 'src/app/admin')).filter((f) => /page\.(tsx|ts)$/.test(f)).map((f) => relative(join(root, 'src/app'), f)).sort();
-    expect(pages).toEqual(['admin/ads/page.tsx', 'admin/login/page.tsx', 'admin/metrics/page.tsx', 'admin/rates/page.tsx']); // the login page is the ingress, the other three the shells
+    expect(pages).toEqual(['admin/ads/page.tsx', 'admin/eltoque/page.tsx', 'admin/login/page.tsx', 'admin/metrics/page.tsx', 'admin/rates/page.tsx']); // the login page is the ingress, the other four the shells
   });
 
   it('renders no metric server-side even when data exists; a failed API answer never becomes visible data', () => {

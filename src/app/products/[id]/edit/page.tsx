@@ -1,8 +1,8 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { CURRENCIES } from '../../../../domain/rates/currencies';
 import { getDictionary } from '../../../../i18n';
+import { offeredCurrencies } from '../../../../server/rates/currencies';
 import { productPage } from '../../new/forms';
 import { EditProduct } from './EditProduct';
 import '../../products.css';
@@ -22,7 +22,7 @@ export const dynamic = 'force-dynamic';
  */
 export default async function EditProductPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const currencies = CURRENCIES.map((currency) => currency.code);
+  const currencies = offeredCurrencies('all');
   return (
     <section className="products">
       <Link className="products__back" href={productPage(id)}>

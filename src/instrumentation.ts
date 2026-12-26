@@ -32,6 +32,9 @@ export async function register(): Promise<void> {
         const { logger } = await import('./server/log');
         logger.error('startup migrations skipped: database unavailable', { code: result.code });
       }
+      // Only with RATE_PROVIDER=eltoque: keeps the rates up to date in the background, so no visitor waits for the provider.
+      const { startProviderSync } = await import('./server/rates/http');
+      startProviderSync();
     } catch (error) {
       // Refusal to start. The rejection propagates to Next, which logs it ("Failed to prepare server" with
       // the cause) but, as of Next 16.3.5, keeps the process up answering HTTP 500 to every request. An unmigrated

@@ -1,195 +1,143 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import { describe, expect, it } from 'vitest';
 import { ProviderInvalidResponse } from '../../../src/domain/rates/errors';
-import { RATE_PROVIDER_KINDS } from '../../../src/domain/rates/provider';
-import { ELTOQUE_MAPPED_CODES, decimalStringFromNumber, parseEltoqueBody, toQuotes } from '../../../src/server/providers/eltoque';
-import { NOW, fixtureJson } from './helpers';
+import { decimalStringFromNumber, parseCurrentRates } from '../../../src/server/providers/eltoque';
+import { NOW, answer, fixtureJson, rate } from './helpers';
 
-const base = { date: '2026-07-20', hour: 16, minutes: 12, seconds: 34 };
-const ok = (tasas: unknown, extra: Record<string, unknown> = {}) => ({ ...base, tasas, ...extra });
+const parse = (body: unknown, receivedAt = NOW) => parseCurrentRates(body, receivedAt);
+const values = (body: unknown) => Object.fromEntries(parse(body).instruments.map((instrument) => [instrument.code, instrument.cupPerUnit]));
 
-describe('elTOQUE body schema (contract sections 4, 5, 12; ARC-RATE-2, ARC-NUM-3)', () => {
-  it('pins the admitted provider kind (PIN-1) and keeps mock / manual', () => {
-    expect([...RATE_PROVIDER_KINDS]).toEqual(['mock', 'manual', 'eltoque']);
-  });
+/** An answer given at a Havana civil time, received at `receivedAt`. */
+const at = (fecha: string, hora: string, receivedAt: string, hasta = `${fecha} ${hora}`) => parse(answer(undefined, { fecha, hora, ventana: { desde: '', hasta } }), new Date(receivedAt)).observedAt;
 
-  it('maps only the evidence-supported keys USD and MLC (contract section 5)', () => {
-    expect([...ELTOQUE_MAPPED_CODES]).toEqual(['USD', 'MLC']);
-    const snapshot = parseEltoqueBody(fixtureJson('success.synthetic.json'), NOW);
-    expect([...snapshot.rates]).toEqual([['USD', '111'], ['MLC', '222.22']]);
-    const quotes = toQuotes(snapshot, NOW);
-    expect(quotes).toEqual([
-      { code: 'USD', cupPerUnit: '111', observedAt: '2026-07-20T20:12:34.000Z', fetchedAt: NOW.toISOString(), source: 'eltoque', isMock: false },
-      { code: 'MLC', cupPerUnit: '222.22', observedAt: '2026-07-20T20:12:34.000Z', fetchedAt: NOW.toISOString(), source: 'eltoque', isMock: false },
+describe('reading of GET /v2/tasas', () => {
+  it('reads every kind of instrument, keeps the published numbers and never gives a cryptocurrency a value', () => {
+    const result = parse(fixtureJson('success.synthetic.json'));
+    expect(result).toMatchObject({ observedAt: '2026-07-20T20:12:00.000Z', receivedAt: NOW.toISOString(), rejectedCodes: [], unidentified: 0 });
+    expect(result.instruments.map(({ code, kind, cupPerUnit, calculation }) => [code, kind, cupPerUnit, calculation])).toEqual([
+      ['USD', 'CURRENCY', '111', 'MEDIAN'],
+      ['EUR', 'CURRENCY', '122.5', 'MEDIAN'],
+      ['CAD', 'CURRENCY', '88.25', 'EMA'],
+      ['MXN', 'CURRENCY', '6.5', 'EMA'],
+      ['ZELLE', 'PAYMENT_METHOD', '109', 'MEDIAN'],
+      ['CLA', 'PAYMENT_METHOD', '105.75', 'MEDIAN'],
+      ['BTC', 'CRYPTO', null, 'MEDIAN'],
+      ['TRX', 'CRYPTO', null, 'MEDIAN'],
+      ['USDT_TRC20', 'CRYPTO', null, 'MEDIAN'],
     ]);
   });
 
-  it('never maps ECU, USDT_TRC20, TRX, BTC and never infers ZELLE, CLA, EUR, CAD or MXN', () => {
-    const snapshot = parseEltoqueBody(ok({ USD: 111.5, ECU: 333, USDT_TRC20: 555.55, TRX: 44.44, BTC: 666.66, ZELLE: 1, CLA: 2, EUR: 3, CAD: 4, MXN: 5 }), NOW);
-    expect([...snapshot.rates.keys()]).toEqual(['USD']);
-    for (const only of ['ECU', 'USDT_TRC20', 'TRX', 'BTC', 'ZELLE', 'CLA', 'EUR', 'CAD', 'MXN']) {
-      expect(() => parseEltoqueBody(ok({ [only]: 100 }), NOW), only).toThrow(ProviderInvalidResponse);
-    }
+  it('accepts what the API may add: unknown fields, codes, types and calculations', () => {
+    const result = parse(answer([rate('USD', 111, { futuro: true }), rate('GBP', 130), rate('XYZ', 5, { tipo: 'bono' }), rate('EUR', 120, { calculo: 'otro' })], { version: '2.1' }));
+    expect(result.instruments.map(({ code, kind, cupPerUnit, calculation }) => [code, kind, cupPerUnit, calculation])).toEqual([
+      ['USD', 'CURRENCY', '111', 'MEDIAN'],
+      ['GBP', 'CURRENCY', '130', 'MEDIAN'],
+      ['XYZ', 'OTHER', null, 'MEDIAN'],
+      ['EUR', 'CURRENCY', '120', null],
+    ]);
   });
 
-  it('accepts the synthetic partial fixture (a subset of keys) and rejects the malformed one', () => {
-    expect([...parseEltoqueBody(fixtureJson('partial.synthetic.json'), NOW).rates.keys()]).toEqual(['USD', 'MLC']);
-    expect(() => parseEltoqueBody(fixtureJson('malformed.synthetic.json'), NOW)).toThrow(ProviderInvalidResponse);
+  it.each([['null', null], ['text', '122'], ['zero', 0], ['negative', -1], ['too many decimals', 1.1234567], ['too large', 1e10], ['missing', undefined]])(
+    'a malformed value is reported and skipped, and the others are kept: %s',
+    (_name, valor) => {
+      const result = parse(answer([rate('USD', 111), rate('EUR', valor)]));
+      expect(result.instruments.map((instrument) => instrument.code)).toEqual(['USD']);
+      expect(result).toMatchObject({ rejectedCodes: ['EUR'], unidentified: 0 });
+    },
+  );
+
+  it('entries without a readable code are counted, and CUP is never quoted against itself', () => {
+    expect(parse(answer([rate('USD', 111), null, 'EUR', rate('', 1), rate('usd', 1), rate('CUP', 1), { valor: 3 }]))).toMatchObject({ unidentified: 6, rejectedCodes: [] });
   });
 
-  it('ignores unknown top-level fields and unmapped keys without reading them', () => {
-    const snapshot = parseEltoqueBody(ok({ USD: 700, SOMETHING_NEW: 1 }, { extra: { nested: true } }), NOW);
-    expect([...snapshot.rates]).toEqual([['USD', '700']]);
+  it('a repeated code is a contradiction: neither value is used', () => {
+    const result = parse(answer([rate('USD', 111), rate('EUR', 120), rate('EUR', 90), rate('EUR', 91)]));
+    expect(result.instruments.map((instrument) => instrument.code)).toEqual(['USD']);
+    expect(result.rejectedCodes).toEqual(['EUR']);
+  });
+
+  it('a usable type with a code the rate tables cannot hold is listed without a value', () => {
+    expect(values(answer([rate('USD', 111), rate('LARGO_CODE', 5)]))).toEqual({ USD: '111', LARGO_CODE: null });
+  });
+
+  it('a name that is missing, too long or has invisible characters is replaced by the code', () => {
+    const names = [undefined, '', 'x'.repeat(81), 'Dólar\u202e', 'Dólar\u0000', 7];
+    for (const nombre of names) expect(parse(answer([rate('USD', 111, { nombre })])).instruments[0]?.name).toBe('USD');
+    expect(parse(answer([rate('USD', 111, { nombre: ' <b>Dólar</b> ' })])).instruments[0]?.name).toBe('<b>Dólar</b>'); // shown as text, never as HTML
   });
 
   it.each([
-    ['not an object', 'x'], ['null', null], ['array', []], ['number', 7],
-    ['tasas missing', base], ['tasas null', ok(null)], ['tasas array', ok([111])], ['tasas string', ok('111')],
-    ['string value', ok({ USD: '111' })], ['null value', ok({ USD: null })], ['boolean value', ok({ USD: true })], ['object value', ok({ USD: {} })],
-    ['unmapped key with a non-number value', ok({ USD: 111, BTC: 'high' })],
-    ['zero', ok({ USD: 0 })], ['negative', ok({ USD: -1 })], ['too many fractional digits', ok({ USD: 1.1234567 })],
-    ['more than nine integer digits', ok({ USD: 1234567890 })], ['exponent form', ok({ USD: 1e21 })], ['tiny exponent form', ok({ USD: 1e-7 })],
-    ['date missing', { hour: 1, minutes: 1, seconds: 1, tasas: { USD: 1 } }], ['date not a string', ok({ USD: 1 }, { date: 20261002 })],
-    ['date malformed', ok({ USD: 1 }, { date: '02/10/2026' })], ['impossible calendar day', ok({ USD: 1 }, { date: '2026-02-31' })],
-    ['hour 24', ok({ USD: 1 }, { hour: 24 })], ['hour negative', ok({ USD: 1 }, { hour: -1 })], ['minutes 60', ok({ USD: 1 }, { minutes: 60 })],
-    ['seconds fractional', ok({ USD: 1 }, { seconds: 1.5 })], ['seconds string', ok({ USD: 1 }, { seconds: '5' })],
-    ['hour missing', { date: '2026-07-20', minutes: 1, seconds: 1, tasas: { USD: 1 } }],
-    ['no mapped key', ok({})],
-  ])('rejects as ProviderInvalidResponse: %s', (_name, body) => {
-    expect(() => parseEltoqueBody(body, NOW)).toThrow(ProviderInvalidResponse);
+    ['null', null], ['an array', []], ['no rates', answer(undefined, { tasas: undefined })], ['rates that are not a list', fixtureJson('malformed.synthetic.json')],
+    ['an empty list', answer([])], ['only cryptocurrencies', answer([rate('BTC', 1, { tipo: 'cripto' })])], ['only malformed rates', answer([rate('USD', 'x')])],
+    ['too many entries', answer(Array.from({ length: 501 }, () => rate('USD', 1)))],
+    ['no date', answer(undefined, { fecha: undefined })], ['no time', answer(undefined, { hora: undefined })], ['an impossible date', answer(undefined, { fecha: '2026-02-31' })],
+    ['an impossible time', answer(undefined, { hora: '24:00:00' })], ['another time zone', answer(undefined, { zona_horaria: 'UTC' })],
+    ['a window that is not an object', answer(undefined, { ventana: 'hoy' })], ['a window with another format', answer(undefined, { ventana: { hasta: '2026-07-20T16:12:00Z' } })],
+    ['a window that ends after the answer', answer(undefined, { ventana: { hasta: '2026-07-20 18:00:00' } })],
+    ['the v1 shape', { date: '2026-07-20', hour: 16, minutes: 12, seconds: 34, tasas: { USD: 111 } }],
+  ])('rejects the whole answer: %s', (_name, body) => {
+    expect(() => parse(body)).toThrow(ProviderInvalidResponse);
   });
 
-  it('keeps error messages constant: no upstream key, value or date is echoed', () => {
-    try {
-      parseEltoqueBody(ok({ USD: 'SECRET-LOOKING-UPSTREAM-VALUE', 'WEIRD KEY': 1 }), NOW);
-      throw new Error('expected a rejection');
-    } catch (error) {
-      expect(error).toBeInstanceOf(ProviderInvalidResponse);
-      expect(JSON.stringify(error) + (error as Error).message).not.toContain('SECRET-LOOKING');
-      expect((error as Error).message).toBe('Rate provider returned an invalid response');
+  it('error messages are constant: nothing of the answer is echoed', () => {
+    for (const body of [answer([rate('CANARY', 'canary')]), answer(undefined, { fecha: 'canary' }), answer(undefined, { fecha: '2027-01-01' })]) {
+      try {
+        parse(body);
+        expect.unreachable();
+      } catch (error) {
+        expect(String((error as Error).message)).toMatch(/^Rate provider (returned an invalid response|answer is dated in the future)$/);
+      }
     }
   });
 
-  it('converts JSON numbers to ARC-NUM-3 decimal strings without float noise', () => {
-    expect(decimalStringFromNumber(222.22)).toBe('222.22');
-    expect(decimalStringFromNumber(333.0)).toBe('333');
-    expect(decimalStringFromNumber(0.000001)).toBe('0.000001');
-    expect(decimalStringFromNumber(999999999.999999)).toBe('999999999.999999');
-    expect(() => decimalStringFromNumber(0.1 + 0.2 - 0.2)).toThrow(ProviderInvalidResponse);
+  it('converts JSON numbers to decimal text exactly, or not at all', () => {
+    expect([501, 0.1, 350.25, 0.000001, 123456789.123456].map(decimalStringFromNumber)).toEqual(['501', '0.1', '350.25', '0.000001', '123456789.123456']);
+    for (const value of [NaN, Infinity, -0, '5', null, 1e21, 0.1 + 0.2, 1e-7]) expect(decimalStringFromNumber(value)).toBeNull();
+  });
+});
+
+describe('the time of the data (America/Havana, real daylight-saving rules)', () => {
+  it('uses the end of the 24 h window, or the answer time when there is no window', () => {
+    expect(at('2026-07-20', '16:12:34', '2026-07-20T20:12:40Z', '2026-07-20 16:10:00')).toBe('2026-07-20T20:10:00.000Z');
+    expect(parse(answer(undefined, { ventana: undefined })).observedAt).toBe('2026-07-20T20:12:34.000Z');
+    expect(parse(answer(undefined, { zona_horaria: undefined })).observedAt).toBe('2026-07-20T20:12:00.000Z');
   });
 
-  // D1-D7. Every expected instant below is a literal derived from the zone rules (Cuba: UTC-5 in standard time, UTC-4 in DST;
-  // 2026 DST runs from 2026-03-08T05:00:00Z to 2026-11-01T05:00:00Z) and was cross-checked with a different mechanism, not computed here.
-  const at = (date: string, hour: number, minutes: number, seconds: number, fetchedAt: Date = new Date('2040-01-01T00:00:00.000Z')) =>
-    parseEltoqueBody(ok({ USD: 1 }, { date, hour, minutes, seconds }), fetchedAt).observedAt;
-  const rejects = (date: string, hour: number, minutes: number, seconds: number, fetchedAt?: Date) =>
-    expect(() => at(date, hour, minutes, seconds, fetchedAt)).toThrow(ProviderInvalidResponse);
-
-  describe('Civil time in America/Havana with real DST rules, observedAt is the UTC instant', () => {
-    it('standard time (UTC-5)', () => {
-      expect(at('2026-01-15', 12, 0, 0)).toBe('2026-01-15T17:00:00.000Z');
-    });
-
-    it('DST period (UTC-4)', () => {
-      expect(at('2026-07-15', 12, 0, 0)).toBe('2026-07-15T16:00:00.000Z');
-    });
-
-    it('a conversion that crosses the UTC day, in both periods', () => {
-      expect(at('2026-07-15', 22, 30, 0)).toBe('2026-07-16T02:30:00.000Z');
-      expect(at('2026-01-15', 23, 59, 59)).toBe('2026-01-16T04:59:59.000Z');
-      expect(at('2026-12-31', 23, 59, 59)).toBe('2027-01-01T04:59:59.000Z');
-    });
-
-    it('the synthetic sample (2026-07-20 16:12:34) is 2026-07-20T20:12:34Z, not the 16:12:34Z of the rejected UTC reading', () => {
-      expect(at('2026-07-20', 16, 12, 34)).toBe('2026-07-20T20:12:34.000Z');
-      expect(at('2026-07-20', 16, 12, 34)).not.toBe('2026-07-20T16:12:34.000Z');
-    });
-
-    it('keeps the payload precision: whole seconds, no invented milliseconds', () => {
-      expect(at('2026-07-15', 12, 0, 1)).toBe('2026-07-15T16:00:01.000Z');
-    });
-
-    it('works for other years, including the ones the zone shifted its rules in (no hard-coded 2026 dates)', () => {
-      expect(at('2024-07-01', 0, 0, 0)).toBe('2024-07-01T04:00:00.000Z');
-      expect(at('2024-12-01', 0, 0, 0)).toBe('2024-12-01T05:00:00.000Z');
-      expect(at('2031-06-30', 6, 0, 0)).toBe('2031-06-30T10:00:00.000Z');
-    });
-
-    it('does not depend on the process timezone (TZ) in any direction', () => {
-      const original = process.env.TZ;
-      try {
-        for (const zone of ['UTC', 'America/Havana', 'Asia/Tokyo', 'Pacific/Auckland', 'America/Los_Angeles']) {
-          process.env.TZ = zone;
-          expect(at('2026-07-15', 12, 0, 0), zone).toBe('2026-07-15T16:00:00.000Z');
-          expect(at('2026-01-15', 12, 0, 0), zone).toBe('2026-01-15T17:00:00.000Z');
-          expect(at('2026-03-08', 1, 0, 0), zone).toBe('2026-03-08T05:00:00.000Z');
-          rejects('2026-03-08', 0, 30, 0);
-          rejects('2026-11-01', 0, 30, 0);
-        }
-      } finally {
-        if (original === undefined) delete process.env.TZ;
-        else process.env.TZ = original;
-      }
-    });
+  it('winter is UTC-5, summer UTC-4, and the UTC day can differ', () => {
+    expect(at('2026-01-15', '12:00:00', '2026-01-15T17:00:05Z')).toBe('2026-01-15T17:00:00.000Z');
+    expect(at('2026-07-20', '22:00:00', '2026-07-21T02:00:05Z')).toBe('2026-07-21T02:00:00.000Z');
   });
 
-  describe('a civil time that does not exist (DST gap) is rejected, never adjusted', () => {
-    it('2026-03-08 00:00:00 to 00:59:59 do not exist (clocks go from 00:00 to 01:00)', () => {
-      rejects('2026-03-08', 0, 0, 0);
-      rejects('2026-03-08', 0, 30, 0);
-      rejects('2026-03-08', 0, 59, 59);
-    });
-
-    it('the neighbours of the gap are valid and unambiguous', () => {
-      expect(at('2026-03-07', 23, 59, 59)).toBe('2026-03-08T04:59:59.000Z');
-      expect(at('2026-03-08', 1, 0, 0)).toBe('2026-03-08T05:00:00.000Z');
-    });
+  it('accepts up to 2 minutes ahead of this clock, and beyond that says the clock is wrong', () => {
+    expect(at('2026-07-20', '16:12:34', '2026-07-20T20:10:34Z')).toBe('2026-07-20T20:12:34.000Z');
+    const early = () => at('2026-07-20', '16:12:34', '2026-07-20T20:10:33Z');
+    expect(early).toThrow(ProviderInvalidResponse);
+    expect(early).toThrow(expect.objectContaining({ reason: 'CLOCK' }));
   });
 
-  describe('An ambiguous civil time (DST overlap) is rejected, no offset is chosen', () => {
-    it('2026-11-01 00:00:00 to 00:59:59 happen twice and are rejected', () => {
-      rejects('2026-11-01', 0, 0, 0);
-      rejects('2026-11-01', 0, 30, 0);
-      rejects('2026-11-01', 0, 59, 59);
-    });
-
-    it('the neighbours of the overlap are valid and unambiguous', () => {
-      expect(at('2026-10-31', 23, 59, 59)).toBe('2026-11-01T03:59:59.000Z');
-      expect(at('2026-11-01', 1, 0, 0)).toBe('2026-11-01T06:00:00.000Z');
-    });
+  it('accepts an answer older than this clock and keeps its own date', () => {
+    expect(at('2026-07-20', '16:12:34', '2026-07-22T00:00:00Z')).toBe('2026-07-20T20:12:34.000Z');
   });
 
-  describe('No clamp, no substitution; an instant later than fetchedAt is rejected', () => {
-    const sample = (fetchedAt: string) => parseEltoqueBody(fixtureJson('success.synthetic.json'), new Date(fetchedAt));
+  it('the hour that does not exist in spring is rejected', () => {
+    expect(() => at('2026-03-08', '00:30:00', '2026-03-08T05:30:05Z')).toThrow(ProviderInvalidResponse);
+    expect(at('2026-03-08', '01:00:00', '2026-03-08T05:00:05Z')).toBe('2026-03-08T05:00:00.000Z');
+  });
 
-    it('observedAt equal to fetchedAt is accepted and kept', () => {
-      expect(at('2026-07-20', 16, 12, 34, new Date('2026-07-20T20:12:34.000Z'))).toBe('2026-07-20T20:12:34.000Z');
-    });
+  it('the hour that repeats in autumn is the one next to this clock, and is rejected when neither is', () => {
+    expect(at('2026-11-01', '00:30:00', '2026-11-01T04:30:05Z')).toBe('2026-11-01T04:30:00.000Z');
+    expect(at('2026-11-01', '00:30:00', '2026-11-01T05:30:05Z')).toBe('2026-11-01T05:30:00.000Z');
+    expect(() => at('2026-11-01', '00:30:00', '2026-11-01T09:00:00Z')).toThrow(ProviderInvalidResponse);
+  });
 
-    it('observedAt earlier than fetchedAt is accepted and kept as the provider instant (never replaced by fetchedAt)', () => {
-      expect(at('2026-07-20', 16, 12, 34, new Date('2026-07-20T21:00:00.000Z'))).toBe('2026-07-20T20:12:34.000Z');
-      expect(sample('2026-07-20T20:12:35.000Z').observedAt).toBe('2026-07-20T20:12:34.000Z');
-    });
-
-    it('observedAt later than fetchedAt by one second is rejected, not clamped', () => {
-      rejects('2026-07-20', 16, 12, 34, new Date('2026-07-20T20:12:33.000Z'));
-    });
-
-    it('the synthetic sample with a fetchedAt before the payload time (2026-07-20T20:08:00Z) is rejected by D6', () => {
-      expect(() => sample('2026-07-20T20:08:00.000Z')).toThrow(ProviderInvalidResponse);
-    });
-
-    it('the synthetic sample is accepted with a fetchedAt not earlier than 2026-07-20T20:12:34Z', () => {
-      expect(sample('2026-07-20T20:12:34.000Z').observedAt).toBe('2026-07-20T20:12:34.000Z');
-      expect(sample('2026-07-20T23:00:00.000Z').observedAt).toBe('2026-07-20T20:12:34.000Z');
-    });
-
-    it('the original defective case no longer reproduces: with fetchedAt 2026-07-20T14:00:00Z the old code produced observedAt 14:00:00Z (clamp)', () => {
-      expect(() => at('2026-07-20', 16, 12, 34, new Date('2026-07-20T14:00:00.000Z'))).toThrow(ProviderInvalidResponse);
-    });
-
-    it('a payload one day ahead of fetchedAt is rejected', () => {
-      rejects('2026-07-21', 0, 0, 0, NOW);
-    });
+  it.each(['UTC', 'Asia/Tokyo', 'America/Los_Angeles'])('does not depend on the time zone of the process (%s)', (TZ) => {
+    const previous = process.env['TZ'];
+    try {
+      process.env['TZ'] = TZ;
+      expect(at('2026-07-20', '16:12:34', '2026-07-20T20:12:40Z')).toBe('2026-07-20T20:12:34.000Z');
+    } finally {
+      if (previous === undefined) delete process.env['TZ'];
+      else process.env['TZ'] = previous;
+    }
   });
 });

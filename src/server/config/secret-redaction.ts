@@ -14,6 +14,7 @@
  *     never enumerates `globalThis`, its symbols or `process.env`, never caches the value (a call-local variable only), and uses `.value` only of a
  *     data descriptor that holds a non-empty string. An absent property or an empty string adds no needle; an accessor descriptor or any other
  *     representation FAILS CLOSED (the caller receives the fixed error below).
+ *   - The elTOQUE key that came from a file is protected the same way, through `Symbol.for('sacacuenta.eltoqueFileToken')`.
  *   - The values are read on EVERY call and held only in locals that are gone when the call returns: no module-level state, no cache, so a changed
  *     (rotated) value is honoured by the next call and nothing credential-shaped is reachable by a caller.
  *   - Every NON-EMPTY protected value is replaced wherever it occurs, whatever its length (no minimum-length exemption); an unset or empty value
@@ -54,10 +55,12 @@ type NamedEnv = Readonly<Record<string, string | undefined>>;
 export type SecretSpan = readonly [number, number];
 
 const EPHEMERAL_SECRET = Symbol.for('sacacuenta.ephemeralCookieSecret');
+/** The elTOQUE key read from `ELTOQUE_API_TOKEN_FILE` (set by `readEltoqueCredential`), read under the same rules. */
+const FILE_TOKEN = Symbol.for('sacacuenta.eltoqueFileToken');
 
-/** The ephemeral secret, or `undefined` when absent or empty; throws on an accessor or any representation other than a string data property. */
-function ephemeralSecret(): string | undefined {
-  const descriptor = Reflect.getOwnPropertyDescriptor(globalThis, EPHEMERAL_SECRET);
+/** A secret this process holds in memory, or `undefined` when absent or empty; throws on an accessor or any representation other than a string data property. */
+function processSecret(key: symbol): string | undefined {
+  const descriptor = Reflect.getOwnPropertyDescriptor(globalThis, key);
   if (descriptor === undefined) return undefined;
   if (!('value' in descriptor) || typeof descriptor.value !== 'string') throw new Error('unexpected representation');
   return descriptor.value === '' ? undefined : descriptor.value;
@@ -69,7 +72,7 @@ function needles(env: NamedEnv): string[] {
   const add = (value: string): void => {
     if (!found.includes(value)) found.push(value);
   };
-  for (const raw of [env['COOKIE_SECRET'], env['ELTOQUE_API_TOKEN'], ephemeralSecret()]) {
+  for (const raw of [env['COOKIE_SECRET'], env['ELTOQUE_API_TOKEN'], processSecret(EPHEMERAL_SECRET), processSecret(FILE_TOKEN)]) {
     if (typeof raw !== 'string' || raw === '') continue;
     add(raw);
     const escaped = JSON.stringify(raw).slice(1, -1);

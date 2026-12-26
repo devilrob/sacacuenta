@@ -1,0 +1,173 @@
+/** Author: Roberto Martin — www.getconnection.us */
+import { randomUUID } from 'node:crypto';
+import type { AdminAuditRepository } from '../../domain/admin/repository';
+import { isUsableInstrument, type InstrumentRepository, type StoredInstrument } from '../../domain/rates/catalog';
+import { isManualRateActive, type ManualRateRepository, type QuotableCurrencyCode } from '../../domain/rates/manual';
+import type { ProviderHealthLog } from '../../domain/rates/provider-health';
+import { readRuntimeConfig, readTrustProxy } from '../config';
+import { openDatabase } from '../db';
+import { createAdminAuditRepository } from '../db/admin-audit-repository';
+import { createInstrumentRepository } from '../db/instrument-repository';
+import { createManualRateRepository } from '../db/manual-rate-repository';
+import { createProviderHealthRepository } from '../db/provider-health-repository';
+import { defaultProviderSync, defaultRateComposition } from '../rates/http';
+import type { ObservableRateService } from '../rates/service';
+import type { ProviderSync, SyncResult } from '../rates/sync';
+import { adminAuditRecord } from './audit';
+import { adminApiError, adminCheckCsrf, adminCredentialsOf, adminCsrfFailureResponse, adminFailure, adminJson, newAdminRequestId, readAdminBody, type AdminAuthOptions } from './auth';
+
+/**
+ * What the owner's dashboard needs to know and do about elTOQUE. Every route runs `requireAdmin` first; the changes also pass the CSRF check.
+ *
+ * - `GET /api/admin/eltoque`: read-only and local. It never contacts elTOQUE and never contains the key or any part of it.
+ * - `POST …/test`: asks elTOQUE once and stores nothing.
+ * - `POST …/sync`: synchronizes now; the new rates and the audit row are one transaction.
+ * - `POST …/instruments/{code}` with `{"visible": boolean}`: shows or hides a published currency, with its audit row.
+ */
+
+export interface AdminEltoqueDeps {
+  /** `null` when `RATE_PROVIDER` is another source. */
+  readonly sync: ProviderSync | null;
+  readonly rates: Pick<ObservableRateService, 'snapshotRates'>;
+  readonly instruments: InstrumentRepository;
+  readonly manualRates: Pick<ManualRateRepository, 'history'>;
+  readonly health: Pick<ProviderHealthLog, 'recentFailures'>;
+  readonly audit: AdminAuditRepository;
+  readonly clock: { now(): Date };
+  readonly newId: () => string;
+}
+
+export interface AdminEltoqueOptions extends AdminAuthOptions {
+  readonly deps?: AdminEltoqueDeps;
+}
+
+const PROVIDER_ID = 'eltoque-v2';
+const RECENT_ERRORS = 5;
+/** A permanent manual rate this old gets a reminder. It keeps working. */
+const OLD_MANUAL_RATE_MS = 30 * 86_400_000;
+
+function defaultDeps(): AdminEltoqueDeps {
+  const db = openDatabase({ dataDir: readRuntimeConfig().dataDir });
+  return {
+    sync: defaultProviderSync(),
+    rates: defaultRateComposition().service,
+    instruments: createInstrumentRepository(db),
+    manualRates: createManualRateRepository(db),
+    health: createProviderHealthRepository(db),
+    audit: createAdminAuditRepository(db),
+    clock: { now: () => new Date() },
+    newId: () => randomUUID(),
+  };
+}
+
+/** `NEW` waits for the administrator; `NOT_USABLE` is a cryptocurrency or an unknown type, listed only. */
+export type InstrumentSiteState = 'SHOWN' | 'HIDDEN' | 'NEW' | 'NOT_PUBLISHED' | 'NOT_USABLE';
+
+function siteState(instrument: StoredInstrument, builtIn: boolean): InstrumentSiteState {
+  if (!isUsableInstrument(instrument.kind, instrument.code)) return 'NOT_USABLE';
+  if (!instrument.published) return 'NOT_PUBLISHED';
+  if (instrument.visible) return 'SHOWN';
+  return builtIn || instrument.activatedAt !== null ? 'HIDDEN' : 'NEW';
+}
+
+export function eltoqueStatus(deps: AdminEltoqueDeps) {
+  const now = deps.clock.now();
+  const rates = deps.rates.snapshotRates();
+  const stored = deps.instruments.list();
+  const known = new Set<string>(rates.map((rate) => rate.code));
+  const neverPublished = stored.length === 0 ? [] : rates.filter((rate) => !stored.some((instrument) => instrument.code === rate.code));
+  const usable = rates.filter((rate) => rate.hidden !== true);
+  const priced = usable.filter((rate) => rate.status === 'FRESH' || rate.status === 'STALE');
+  return {
+    active: deps.sync !== null,
+    connection: deps.sync?.status() ?? null,
+    recentErrors: deps.health.recentFailures(PROVIDER_ID, RECENT_ERRORS).map(({ at, errorCategory }) => ({ at, category: errorCategory })),
+    instruments: [
+      ...stored.map((instrument) => ({
+        code: instrument.code,
+        name: instrument.name,
+        kind: instrument.kind,
+        calculation: instrument.calculation,
+        cupPerUnit: instrument.cupPerUnit,
+        observedAt: instrument.observedAt,
+        unpublishedAt: instrument.unpublishedAt,
+        site: siteState(instrument, known.has(instrument.code)),
+      })),
+      ...neverPublished.map(({ code }) => ({ code, name: code, kind: null, calculation: null, cupPerUnit: null, observedAt: null, unpublishedAt: null, site: 'NOT_PUBLISHED' as const })),
+    ],
+    summary: {
+      offered: usable.length,
+      priced: priced.length,
+      withoutRate: usable.filter((rate) => !priced.includes(rate)).map((rate) => rate.code),
+      stale: usable.filter((rate) => rate.status === 'STALE' && rate.source === 'eltoque').map((rate) => rate.code),
+      manualInUse: usable.filter((rate) => rate.source === 'manual' && !rate.isFallback).map((rate) => rate.code),
+      fallbackInUse: usable.filter((rate) => rate.source === 'manual' && rate.isFallback).map((rate) => rate.code),
+      oldManualRates: rates
+        .filter((rate) => deps.manualRates.history(rate.code as QuotableCurrencyCode).some((entry) => isManualRateActive(entry, now) && entry.expiresAt === null && now.getTime() - Date.parse(entry.createdAt) >= OLD_MANUAL_RATE_MS))
+        .map((rate) => rate.code),
+    },
+  };
+}
+
+export type EltoqueStatus = ReturnType<typeof eltoqueStatus>;
+
+export function handleEltoqueStatus(options: AdminEltoqueOptions = {}): Response {
+  const requestId = (options.requestId ?? newAdminRequestId)();
+  if (adminCredentialsOf(options) === null) return adminApiError('NOT_FOUND', requestId);
+  try {
+    return adminJson({ data: eltoqueStatus(options.deps ?? defaultDeps()) }, 200, requestId, { 'Cache-Control': 'no-store' });
+  } catch (error) {
+    return adminFailure(error, requestId, options);
+  }
+}
+
+/** The checks every change shares, and its JSON body (an empty one counts as `{}`). */
+async function readChange(request: Request, requestId: string, options: AdminEltoqueOptions): Promise<Response | Readonly<Record<string, unknown>>> {
+  if (adminCredentialsOf(options) === null) return adminApiError('NOT_FOUND', requestId);
+  const csrf = adminCheckCsrf(request, { trustProxy: options.trustProxy ?? readTrustProxy() });
+  if (!csrf.ok) return adminCsrfFailureResponse(csrf, { requestId: () => requestId });
+  const body = await readAdminBody(request);
+  if (!body.ok) return adminApiError(body.code, requestId);
+  try {
+    const value = JSON.parse(body.text.trim() === '' ? '{}' : body.text) as unknown;
+    return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : invalidBody(requestId);
+  } catch {
+    return adminApiError('MALFORMED_JSON', requestId);
+  }
+}
+
+const invalidBody = (requestId: string): Response => adminJson({ error: { code: 'VALIDATION_FAILED', message: 'The request is invalid.', requestId } }, 400, requestId);
+
+/** `POST …/test` and `POST …/sync`. The outcome is data (`200`): a provider failure is not a failure of this request. */
+export async function handleEltoqueAction(request: Request, action: 'test' | 'sync', options: AdminEltoqueOptions = {}): Promise<Response> {
+  const requestId = (options.requestId ?? newAdminRequestId)();
+  const body = await readChange(request, requestId, options);
+  if (body instanceof Response) return body;
+  if (Object.keys(body).length > 0) return invalidBody(requestId);
+  try {
+    const deps = options.deps ?? defaultDeps();
+    const audit = (): void => deps.audit.append(adminAuditRecord('rates_sync', { id: deps.newId(), at: deps.clock.now().toISOString(), requestId }));
+    const result: SyncResult | null = deps.sync === null ? null : action === 'test' ? await deps.sync.testConnection() : await deps.sync.syncNow(audit);
+    return adminJson({ data: { result: result ?? { outcome: 'DISABLED', retryInSeconds: null, rates: null, rejected: null, applied: null }, status: eltoqueStatus(deps) } }, 200, requestId, { 'Cache-Control': 'no-store' });
+  } catch (error) {
+    return adminFailure(error, requestId, options);
+  }
+}
+
+export async function handleInstrumentVisibility(request: Request, code: string, options: AdminEltoqueOptions = {}): Promise<Response> {
+  const requestId = (options.requestId ?? newAdminRequestId)();
+  const body = await readChange(request, requestId, options);
+  if (body instanceof Response) return body;
+  const { visible, ...rest } = body;
+  if (typeof visible !== 'boolean' || Object.keys(rest).length > 0) return invalidBody(requestId);
+  try {
+    const deps = options.deps ?? defaultDeps();
+    const instrument = deps.instruments.list().find((candidate) => candidate.code === code);
+    if (instrument === undefined || !isUsableInstrument(instrument.kind, code)) return adminApiError('NOT_FOUND', requestId);
+    const at = deps.clock.now().toISOString();
+    deps.instruments.setVisible(code, visible, at, () => deps.audit.append(adminAuditRecord(visible ? 'instrument_show' : 'instrument_hide', { id: deps.newId(), at, requestId, target: code })));
+    return adminJson({ data: { status: eltoqueStatus(deps) } }, 200, requestId, { 'Cache-Control': 'no-store' });
+  } catch (error) {
+    return adminFailure(error, requestId, options);
+  }
+}

@@ -1,4 +1,5 @@
 /** Author: Roberto Martin — www.getconnection.us */
+import { havanaDate } from '../../i18n/havana-date';
 
 /**
  * Presentation model of the rate screen (ARC-UX-2, ARC-RATE-4/5/9). The rate fields mirror the ARC-RATE-10 API
@@ -17,6 +18,12 @@ export type RateView = {
   readonly source: string | null;
   readonly isMock: boolean;
   readonly isFallback: boolean;
+  /** When the source dates the value (UTC ISO-8601). */
+  readonly observedAt?: string | null;
+  /** How the provider computed it; `null` for any other source. */
+  readonly calculation?: 'MEDIAN' | 'EMA' | null;
+  /** The provider answers, but no longer (or not) with this currency. */
+  readonly notPublished?: boolean;
 };
 
 /** The dictionary sections the rate screen reads (src/i18n). */
@@ -35,7 +42,10 @@ export type RatesDictionary = {
     readonly ageHours: string;
     readonly ageDays: string;
     readonly fallback: string;
+    readonly observedAt: string;
+    readonly notPublished: string;
   };
+  readonly rateCalculation: Readonly<Record<'MEDIAN' | 'EMA', string>>;
   readonly rateStatus: Readonly<Record<RateStatus, string>>;
   readonly rateStatusHelp: Readonly<Record<RateStatus, string>>;
   readonly rateSource: { readonly mock: string; readonly manual: string; readonly provider: string };
@@ -63,6 +73,12 @@ export function formatAge(ageSeconds: number, copy: RatesDictionary['rates']): s
   const hours = Math.floor(minutes / 60);
   if (hours < 48) return copy.ageHours.replace(PLACEHOLDER, String(hours));
   return copy.ageDays.replace(PLACEHOLDER, String(Math.floor(hours / 24)));
+}
+
+/** When the source dates the value, in Havana time. */
+export function formatObservedAt(observedAt: string, copy: Pick<RatesDictionary['rates'], 'observedAt'>): string {
+  const { date, time } = havanaDate(observedAt);
+  return copy.observedAt.replace('{0}', date).replace('{1}', time);
 }
 
 /** The note of a fallback value: a manual rate is not "the last known value" of a provider. */

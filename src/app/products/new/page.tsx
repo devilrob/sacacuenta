@@ -1,8 +1,8 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { CURRENCIES } from '../../../domain/rates/currencies';
 import { getDictionary } from '../../../i18n';
+import { offeredCurrencies } from '../../../server/rates/currencies';
 import { CreateProduct } from './CreateProduct';
 import '../products.css';
 import './forms.css';
@@ -21,7 +21,7 @@ export const dynamic = 'force-dynamic';
  * The currency choices are the registry codes.
  */
 export default function NewProductPage() {
-  const currencies = CURRENCIES.map((currency) => currency.code);
+  const currencies = offeredCurrencies();
   return (
     <section className="products">
       <Link className="products__back" href="/products">

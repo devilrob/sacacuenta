@@ -40,3 +40,9 @@ export interface ProviderHealthRepository {
   append(record: ProviderHealthRecord): void;
   summary(providerId: string): ProviderHealthSummary;
 }
+
+/** The same log with its recent failures, for the owner's dashboard. */
+export interface ProviderHealthLog extends ProviderHealthRepository {
+  /** Newest first. */
+  recentFailures(providerId: string, limit: number): readonly ProviderHealthRecord[];
+}

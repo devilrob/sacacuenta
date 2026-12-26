@@ -226,7 +226,7 @@ export function loadConfig(env: EnvSource): Config {
   if (nodeEnv === 'production' && (rawRateProvider === undefined || rateProvider === 'mock')) {
     throw new ConfigError([{ variable: 'RATE_PROVIDER', rule: 'CFG-X2' }]);
   }
-  // CFG-X4: `RATE_PROVIDER=eltoque` requires `ELTOQUE_API_TOKEN`; the base URL has a contract default, so it is never required.
+  // CFG-X4: `RATE_PROVIDER=eltoque` requires `ELTOQUE_API_TOKEN` or `ELTOQUE_API_TOKEN_FILE` (CFG-X8: not both); the base URL has a contract default, so it is never required.
   if (eltoque.crossIssue !== null) throw new ConfigError([eltoque.crossIssue]);
   // CFG-X3: production advertising requires a well-formed gate reference (a malformed one already failed above).
   if (nodeEnv === 'production' && adsEnabled && !gateRefSet) {

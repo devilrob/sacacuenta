@@ -13,13 +13,13 @@ import { adminErrorResponse, adminFailureResponse, findAdminSession, isAdminEnab
 export const ADMIN_UNAUTHENTICATED_INGRESS: readonly string[] = ['GET /admin/login', 'POST /api/admin/session'];
 
 /**
- * The `admin-shell` category — exactly THREE explicitly authorized admin UI pages: `GET /admin/rates`,
- * `GET /admin/metrics` and `GET /admin/ads`. A page cannot run this guard (it never sees the request;
+ * The `admin-shell` category — exactly FOUR explicitly authorized admin UI pages: `GET /admin/rates`,
+ * `GET /admin/eltoque`, `GET /admin/metrics` and `GET /admin/ads`. A page cannot run this guard (it never sees the request;
  * middleware and `next/headers` are forbidden), so a shell renders NO administrative data server-side and everything real is read
- * and changed only through the guarded `/api/admin/rates/**`, `/api/admin/metrics` and `/api/admin/ads/**` routes. It is not unauthenticated ingress,
+ * and changed only through the guarded `/api/admin/rates/**`, `/api/admin/eltoque/**`, `/api/admin/metrics` and `/api/admin/ads/**` routes. It is not unauthenticated ingress,
  * it exempts no API, and it extends to no other page.
  */
-export const ADMIN_SHELL_PAGES: readonly string[] = ['GET /admin/rates', 'GET /admin/metrics', 'GET /admin/ads'];
+export const ADMIN_SHELL_PAGES: readonly string[] = ['GET /admin/rates', 'GET /admin/eltoque', 'GET /admin/metrics', 'GET /admin/ads'];
 
 /** ARC-SEC-8 safe methods: authenticating them must not change state, so they read the session without recording its use. */
 const SAFE_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'OPTIONS']);

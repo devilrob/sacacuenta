@@ -557,7 +557,7 @@ describe('audit (ARC-ADM-3)', () => {
     const verbs: [string, string][] = [['create', 'created'], ['update', 'updated'], ['deactivate', 'deactivated'], ['reactivate', 'reactivated']];
     const expected: Record<string, string> = {};
     for (const [key, label] of entities) for (const [verb, past] of verbs) expected[`${key}_${verb}`] = `${label} ${past}.`;
-    const ads = Object.fromEntries(Object.entries(ADMIN_AUDIT_SUMMARIES).filter(([action]) => !['login', 'logout', 'login_failed', 'manual_rate_create', 'manual_rate_revoke'].includes(action)));
+    const ads = Object.fromEntries(Object.entries(ADMIN_AUDIT_SUMMARIES).filter(([action]) => !['login', 'logout', 'login_failed', 'manual_rate_create', 'manual_rate_revoke', 'rates_sync', 'instrument_show', 'instrument_hide'].includes(action)));
     expect(ads).toEqual(expected);
     expect(Object.keys(ads)).toHaveLength(16);
     expect(ADMIN_AUDIT_SUMMARIES.manual_rate_create).toBe('Manual rate created.');

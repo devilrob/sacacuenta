@@ -16,7 +16,7 @@ const USERNAME = 'operator';
 /** Per-run test value, never a real credential. `&`, `=`, `+`, `%` and a non-ASCII letter prove the form encoding round-trips. */
 const PASSWORD = `test-only &=+%ñ ${randomBytes(12).toString('hex')}`;
 const MARKER = 'test-only';
-const PAGES = ['/admin/rates', '/admin/ads', '/admin/metrics'];
+const PAGES = ['/admin/rates', '/admin/eltoque', '/admin/ads', '/admin/metrics'];
 
 let server: TestServer;
 
@@ -148,7 +148,7 @@ test('signed in: the login page leads to the admin area, and the admin pages lin
   await signIn(page);
   await page.goto(`${server.baseURL}/admin/login`);
   await expect(page).toHaveURL(`${server.baseURL}/admin/rates`);
-  for (const [name, path] of [['Métricas', '/admin/metrics'], ['Publicidad', '/admin/ads'], ['Tasas', '/admin/rates']] as const) {
+  for (const [name, path] of [['Métricas', '/admin/metrics'], ['elTOQUE', '/admin/eltoque'], ['Publicidad', '/admin/ads'], ['Tasas', '/admin/rates']] as const) {
     await page.getByRole('navigation', { name: 'Administración' }).getByRole('link', { name }).click();
     await expect(page).toHaveURL(server.baseURL + path);
   }

@@ -287,14 +287,14 @@ describe('boundaries (ARC-DB-4, ARC-STACK-2, ARC-CFG-1)', () => {
     const DDL = /\b(CREATE\s+(TABLE|INDEX|VIEW|TRIGGER)|ALTER\s+TABLE|DROP\s+(TABLE|INDEX|VIEW|TRIGGER))\b/i;
     // Exact allowlist (not a wildcard): each accepted repository file is named explicitly, so a future repository
     // file must extend this list deliberately instead of inheriting DML permission by naming convention.
-    const DML_ONLY_FILES = ['identity-repository.ts', 'rate-repository.ts', 'manual-rate-repository.ts', 'inventory-repository.ts', 'ad-repository.ts', 'admin-session-repository.ts', 'admin-audit-repository.ts', 'provider-health-repository.ts', 'metrics-repository.ts'];
+    const DML_ONLY_FILES = ['identity-repository.ts', 'rate-repository.ts', 'manual-rate-repository.ts', 'inventory-repository.ts', 'ad-repository.ts', 'admin-session-repository.ts', 'admin-audit-repository.ts', 'provider-health-repository.ts', 'metrics-repository.ts', 'instrument-repository.ts'];
     for (const file of walk(join(root, 'src/server/db'))) {
       const text = code(readFileSync(file, 'utf8'));
       expect(text, file).not.toMatch(/process\.env|NODE_ENV/);
       if (DML_ONLY_FILES.some((name) => file.endsWith(name))) expect(text, file).not.toMatch(DDL);
       else if (!file.endsWith('migrate.ts')) expect(text, file).not.toMatch(DDL_DML);
     }
-    expect(readdirSync(join(root, 'src/server/db')).sort()).toEqual(['ad-repository.ts', 'admin-audit-repository.ts', 'admin-session-repository.ts', 'connection.ts', 'identity-repository.ts', 'index.ts', 'inventory-repository.ts', 'manual-rate-repository.ts', 'metrics-repository.ts', 'migrate.ts', 'provider-health-repository.ts', 'rate-repository.ts']);
+    expect(readdirSync(join(root, 'src/server/db')).sort()).toEqual(['ad-repository.ts', 'admin-audit-repository.ts', 'admin-session-repository.ts', 'connection.ts', 'identity-repository.ts', 'index.ts', 'instrument-repository.ts', 'inventory-repository.ts', 'manual-rate-repository.ts', 'metrics-repository.ts', 'migrate.ts', 'provider-health-repository.ts', 'rate-repository.ts']);
   });
 
   it('node:sqlite is imported only by connection.ts and no raw driver object or generic executor leaves src/server/db', () => {

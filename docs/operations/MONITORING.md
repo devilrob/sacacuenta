@@ -107,7 +107,7 @@ disclosure: a very short secret legitimately shares letters with `[REDACTED]`, w
 the secret proves nothing either way; the tests compare the output with an independent reference implementation of the span replacement instead. The
 guarantee covers known secrets and allowlisted fields only; it does **not** claim that an arbitrary unknown secret inside free text can be recognized.
 
-**Protected values (protection A).** Every non-empty value of the two protected configuration secrets (`COOKIE_SECRET` and `ELTOQUE_API_TOKEN`, as set in
+**Protected values (protection A).** Every non-empty value of the two protected configuration secrets (`COOKIE_SECRET` and `ELTOQUE_API_TOKEN`, also when the latter comes from `ELTOQUE_API_TOKEN_FILE`, as set in
 the environment) and the per-process random cookie secret that the application generates outside production when `COOKIE_SECRET` is unset, for as long as
 it exists. The two environment values are read by name by one narrowly scoped primitive of the configuration boundary
 (`src/server/config/secret-redaction.ts`), on every call, with no cache. The ephemeral secret is read only through a property descriptor of the process

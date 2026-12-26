@@ -1,30 +1,28 @@
 /** Author: Roberto Martin — www.getconnection.us */
 
+import { isUsableInstrument, type InstrumentKind, type ProviderAnswer, type PublishedInstrument, type RateCalculation } from '../../../domain/rates/catalog';
 import { ProviderInvalidResponse } from '../../../domain/rates/errors';
-import { CUP_PER_UNIT_PATTERN, type RateQuote } from '../../../domain/rates/model';
+import { CUP_PER_UNIT_PATTERN } from '../../../domain/rates/model';
 
 /**
- * Strict validation and normalization of the `GET /v1/trmi` 200 body (5 and 12).
- * Everything here is pure: untrusted upstream JSON goes in, normalized `RateQuote` values (or `ProviderInvalidResponse`) come out.
- * Error messages are constants: no upstream value, key name or credential is ever echoed (ARC-SEC-12).
+ * Reading of the `GET /v2/tasas` answer (official OpenAPI document, version 2.0.0). Pure: untrusted JSON goes in, a `ProviderAnswer` or a
+ * `ProviderInvalidResponse` comes out. Error messages are constants: no upstream text is ever echoed.
+ *
+ * Tolerant where the provider may grow (unknown fields, types and codes are accepted), strict where a price depends on it:
+ * - one malformed entry is reported and skipped, and the others are kept;
+ * - an answer without a usable date, or without a single usable rate, is rejected whole;
+ * - published numbers are never rounded or adjusted.
  */
 
-/**
- * The only provider keys the evidence maps to a registry code (contract section 5: `USD` and `MLC`, identical names,
- * OBSERVED_AND_MAPPABLE). `ECU`, `USDT_TRC20`, `TRX`, `BTC` and every other key are NOT mapped, `ZELLE` / `CLA` / `EUR` /
- * `CAD` / `MXN` are not inferred, and no alias exists (section 12; project: no alias decision).
- */
-export const ELTOQUE_MAPPED_CODES = ['USD', 'MLC'] as const;
-export type EltoqueMappedCode = (typeof ELTOQUE_MAPPED_CODES)[number];
-
-export const ELTOQUE_SOURCE = 'eltoque';
-
-export interface EltoqueSnapshot {
-  /** Provider payload clock read as `America/Havana` civil time, as ISO-8601 UTC (see `observedAtFromClock`). */
-  readonly observedAt: string;
-  /** Mapped, validated decimal strings keyed by registry code. */
-  readonly rates: ReadonlyMap<EltoqueMappedCode, string>;
-}
+/** How far ahead of this server's clock an answer may be dated. */
+export const CLOCK_TOLERANCE_MS = 120_000;
+const MAX_ENTRIES = 500;
+const TIME_ZONE = 'America/Havana';
+const CODE = /^[A-Z][A-Z0-9_]{1,31}$/;
+/** Control and invisible formatting characters: a name is shown to people. */
+const UNSAFE_NAME = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+const KINDS: ReadonlyMap<unknown, InstrumentKind> = new Map([['divisa', 'CURRENCY'], ['metodo_pago', 'PAYMENT_METHOD'], ['cripto', 'CRYPTO']]);
+const CALCULATIONS: ReadonlyMap<unknown, RateCalculation> = new Map([['mediana', 'MEDIAN'], ['ema', 'EMA']]);
 
 const invalid = (): ProviderInvalidResponse => new ProviderInvalidResponse();
 
@@ -32,16 +30,9 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function integerInRange(value: unknown, min: number, max: number): number {
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) throw invalid();
-  return value;
-}
-
 /**
- * The payload states `date`, `hour`, `minutes`, `seconds` and no timezone; SacaCuenta
- * reads them as civil time in the IANA zone `America/Havana`. This is an internal SacaCuenta design decision, not a fact documented
- * by the provider (D7). The conversion uses the zone's real rules for the represented date, taken from the runtime's IANA data
- * through an `Intl.DateTimeFormat` with the zone named explicitly, so the result never depends on the process timezone (`TZ`).
+ * The provider documents every date as Havana time. The conversion uses the zone's real rules through `Intl`, with the zone named, so it
+ * never depends on the timezone of the process.
  */
 const HAVANA_CLOCK = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/Havana',
@@ -65,9 +56,8 @@ function havanaCivilAsUtcMs(instantMs: number): number {
 }
 
 /**
- * Every instant whose Havana civil time is exactly the requested one: none (DST gap, D4), one (unambiguous, D2) or two (DST overlap,
- * D5). `civilAsUtcMs` is the requested civil time written as if it were UTC. A real offset applying to the civil time can only be one
- * of the two offsets in force a day before and a day after it (the zone has at most one transition in that window), so each one
+ * Every instant whose Havana civil time is exactly the requested one: none (DST gap), one (unambiguous) or two (DST overlap).
+ * `civilAsUtcMs` is the requested civil time written as if it were UTC. A real offset applying to the civil time can only be one of the two offsets in force a day before and a day after it (the zone has at most one transition in that window), so each one
  * yields a candidate instant, and a candidate counts only if it round-trips to the same civil time.
  */
 function havanaInstantsFor(civilAsUtcMs: number): number[] {
@@ -83,75 +73,86 @@ function havanaInstantsFor(civilAsUtcMs: number): number[] {
   return [...instants];
 }
 
-/**
- * `observedAt` is the single UTC instant of the payload's civil fields read in `America/Havana` (D1-D2). Never read as UTC and never
- * replaced, normalized or clamped by `fetchedAt` (D3). A civil time that does not exist (D4) or is ambiguous (D5, the payload carries
- * nothing to choose between the two instants) is rejected, and so is an unambiguous instant later than `fetchedAt` (D6); an instant
- * equal to or earlier than `fetchedAt` is not rejected by D6. The provider supplies whole seconds only; `.000Z` is a representation.
- */
-function observedAtFromClock(date: unknown, hour: unknown, minutes: unknown, seconds: unknown, fetchedAt: Date): string {
-  if (typeof date !== 'string') throw invalid();
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-  if (match === null) throw invalid();
-  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  const h = integerInRange(hour, 0, 23);
-  const m = integerInRange(minutes, 0, 59);
-  const s = integerInRange(seconds, 0, 59);
+/** The instants of a documented `YYYY-MM-DD` and `HH:MM:SS` pair. */
+function instantsOf(date: unknown, time: unknown): number[] {
+  const day = typeof date === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(date) : null;
+  const clock = typeof time === 'string' ? /^([01]\d|2[0-3]):([0-5]\d):([0-5]\d)$/.exec(time) : null;
+  if (day === null || clock === null) throw invalid();
   const civil = new Date(0);
-  civil.setUTCFullYear(year, month - 1, day);
-  civil.setUTCHours(h, m, s, 0);
-  // The civil fields are only a calendar carrier here; an impossible calendar day (2026-02-31) rolls over, so reject it instead of accepting another day.
-  if (civil.getUTCFullYear() !== year || civil.getUTCMonth() !== month - 1 || civil.getUTCDate() !== day) throw invalid();
-  const instants = havanaInstantsFor(civil.getTime());
-  const [observed] = instants;
-  if (instants.length !== 1 || observed === undefined) throw invalid();
-  if (observed > fetchedAt.getTime()) throw invalid();
-  return new Date(observed).toISOString();
+  civil.setUTCFullYear(Number(day[1]), Number(day[2]) - 1, Number(day[3]));
+  civil.setUTCHours(Number(clock[1]), Number(clock[2]), Number(clock[3]), 0);
+  // An impossible day (2026-02-31) rolls over to another one: reject it.
+  if (civil.toISOString().slice(0, 10) !== date) throw invalid();
+  return havanaInstantsFor(civil.getTime());
+}
+
+/** When the provider answered. In the hour that repeats every autumn, the instant next to our own clock. */
+function answeredAt(body: Record<string, unknown>, receivedMs: number): number {
+  const instants = instantsOf(body['fecha'], body['hora']);
+  const candidates = instants.length < 2 ? instants : instants.filter((instant) => Math.abs(instant - receivedMs) <= CLOCK_TOLERANCE_MS);
+  const [answered] = candidates;
+  if (candidates.length !== 1 || answered === undefined) throw invalid();
+  if (answered - receivedMs > CLOCK_TOLERANCE_MS) throw new ProviderInvalidResponse('Rate provider answer is dated in the future', 'CLOCK');
+  return answered;
+}
+
+/** The end of the 24 h window the rates describe (`ventana.hasta`), or the answer time when the provider leaves the window out. */
+function observedAt(body: Record<string, unknown>, answered: number): number {
+  const window = body['ventana'];
+  if (window === undefined || window === null) return answered;
+  if (!isPlainObject(window) || typeof window['hasta'] !== 'string') throw invalid();
+  const [date, time, ...rest] = window['hasta'].split(' ');
+  if (rest.length > 0) throw invalid();
+  const instants = instantsOf(date, time).filter((instant) => instant <= answered + CLOCK_TOLERANCE_MS);
+  if (instants.length === 0) throw invalid();
+  return Math.max(...instants);
 }
 
 /**
- * A JSON number becomes a decimal string through its shortest round-trip form, which is exact for the ARC-NUM-3 grammar
- * (at most 9 integer + 6 fractional digits, 15 significant digits, so a double round-trips). Exponent forms (`1e21`, `1e-7`),
- * negative, zero, NaN/Infinity, more than 6 fractional digits or more than 9 integer digits do not match the grammar and are
- * rejected, never rounded.
+ * A JSON number as its shortest decimal text, which is exact for the rate grammar (at most 9 integer and 6 fractional digits). `null` for
+ * anything else: never rounded.
  */
-export function decimalStringFromNumber(value: unknown): string {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) throw invalid();
+export function decimalStringFromNumber(value: unknown): string | null {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return null;
   const text = String(value);
-  if (!CUP_PER_UNIT_PATTERN.test(text) || !/[1-9]/.test(text)) throw invalid();
-  return text;
+  return CUP_PER_UNIT_PATTERN.test(text) ? text : null;
 }
 
-/**
- * Validates the parsed body. Required: `date` (calendar date), `hour` / `minutes` / `seconds` (integers in range) and `tasas`
- * (a plain object whose every value is a finite number: the key set is open, contract section 4). Unknown extra top-level
- * fields are ignored and never read. Only the mapped keys present are converted (strictly: positive, ARC-NUM-3); a body with
- * no mapped key is invalid because it carries no usable rate.
- */
-export function parseEltoqueBody(body: unknown, fetchedAt: Date): EltoqueSnapshot {
+function nameOf(value: unknown, code: string): string {
+  const name = typeof value === 'string' ? value.trim() : '';
+  return name === '' || [...name].length > 80 || UNSAFE_NAME.test(name) ? code : name;
+}
+
+export function parseCurrentRates(body: unknown, receivedAt: Date): ProviderAnswer {
   if (!isPlainObject(body)) throw invalid();
-  const observedAt = observedAtFromClock(body['date'], body['hour'], body['minutes'], body['seconds'], fetchedAt);
-  const tasas = body['tasas'];
-  if (!isPlainObject(tasas)) throw invalid();
-  for (const value of Object.values(tasas)) {
-    if (typeof value !== 'number' || !Number.isFinite(value)) throw invalid();
-  }
-  const rates = new Map<EltoqueMappedCode, string>();
-  for (const code of ELTOQUE_MAPPED_CODES) {
-    if (Object.prototype.hasOwnProperty.call(tasas, code)) rates.set(code, decimalStringFromNumber(tasas[code]));
-  }
-  if (rates.size === 0) throw invalid();
-  return Object.freeze({ observedAt, rates });
-}
+  if (body['zona_horaria'] !== undefined && body['zona_horaria'] !== TIME_ZONE) throw invalid();
+  const observed = observedAt(body, answeredAt(body, receivedAt.getTime()));
+  const entries = body['tasas'];
+  if (!Array.isArray(entries) || entries.length > MAX_ENTRIES) throw invalid();
 
-/** Builds the normalized quotes: `source: "eltoque"`, `isMock: false`, provider timestamp as `observedAt`, client time as `fetchedAt`. */
-export function toQuotes(snapshot: EltoqueSnapshot, fetchedAt: Date): readonly RateQuote[] {
-  return [...snapshot.rates].map(([code, cupPerUnit]) => ({
-    code,
-    cupPerUnit,
-    observedAt: snapshot.observedAt,
-    fetchedAt: fetchedAt.toISOString(),
-    source: ELTOQUE_SOURCE,
-    isMock: false,
-  }));
+  const instruments = new Map<string, PublishedInstrument>();
+  const rejected = new Set<string>();
+  const seen = new Set<string>();
+  let unidentified = 0;
+  for (const entry of entries as unknown[]) {
+    const code = isPlainObject(entry) ? entry['moneda'] : undefined;
+    if (!isPlainObject(entry) || typeof code !== 'string' || !CODE.test(code) || code === 'CUP') {
+      unidentified += 1;
+      continue;
+    }
+    // The same code twice is a contradiction: neither value is trusted.
+    if (seen.has(code)) {
+      instruments.delete(code);
+      rejected.add(code);
+      continue;
+    }
+    seen.add(code);
+    const kind = KINDS.get(entry['tipo']) ?? 'OTHER';
+    const usable = isUsableInstrument(kind, code);
+    const cupPerUnit = usable ? decimalStringFromNumber(entry['valor']) : null;
+    if (usable && cupPerUnit === null) rejected.add(code);
+    else instruments.set(code, { code, name: nameOf(entry['nombre'], code), kind, calculation: CALCULATIONS.get(entry['calculo']) ?? null, cupPerUnit });
+  }
+  if (![...instruments.values()].some((instrument) => instrument.cupPerUnit !== null)) throw invalid();
+  return { observedAt: new Date(observed).toISOString(), receivedAt: receivedAt.toISOString(), instruments: [...instruments.values()], rejectedCodes: [...rejected], unidentified };
 }

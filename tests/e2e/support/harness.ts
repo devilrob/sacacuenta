@@ -53,8 +53,11 @@ async function freePort(): Promise<number> {
  */
 export type ProviderEnv = {
   readonly RATE_PROVIDER: 'eltoque';
-  readonly ELTOQUE_API_TOKEN: string;
+  readonly ELTOQUE_API_TOKEN?: string;
+  readonly ELTOQUE_API_TOKEN_FILE?: string;
   readonly ELTOQUE_BASE_URL: string;
+  /** The throwaway certificate of the simulated elTOQUE (tests/support/eltoque-simulator.mjs). */
+  readonly NODE_EXTRA_CA_CERTS?: string;
 };
 
 /** Test-only admin credentials of one server start; without them the admin area does not exist. */
@@ -160,9 +163,9 @@ export class TestServer {
     });
   }
 
-  async restart(rates: RatesEnv = {}, provider?: ProviderEnv): Promise<void> {
+  async restart(rates: RatesEnv = {}, provider?: ProviderEnv, admin?: AdminEnv): Promise<void> {
     await this.stop();
-    await this.start(rates, provider);
+    await this.start(rates, provider, admin);
   }
 
   /** Everything the isolated server wrote to stdout/stderr so far. */

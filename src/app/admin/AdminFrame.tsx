@@ -14,6 +14,7 @@ export async function AdminFrame({ children }: { children: ReactNode }) {
         <nav aria-label="Administración">
           {/* Plain links: each one is a full request, so the session is checked every time. */}
           <a href="/admin/rates">Tasas</a>
+          <a href="/admin/eltoque">elTOQUE</a>
           <a href="/admin/ads">Publicidad</a>
           <a href="/admin/metrics">Métricas</a>
         </nav>

@@ -95,6 +95,8 @@ export interface ManualRateServiceDependencies {
   readonly repository: ManualRateRepository;
   readonly clock: ManualRateClock;
   readonly ids: ManualRateIdGenerator;
+  /** Codes outside the built-in list that are also accepted (instruments the administrator activated). Default: none. */
+  readonly isKnownCode?: (code: string) => boolean;
 }
 
 function isUtcIsoTimestamp(value: unknown): value is string {
@@ -117,7 +119,8 @@ function characterLength(value: string): number {
   return [...value].length;
 }
 
-function validCode(code: unknown): QuotableCurrencyCode {
+function validCode(code: unknown, isKnownCode: (code: string) => boolean = () => false): QuotableCurrencyCode {
+  if (typeof code === 'string' && code !== 'CUP' && isKnownCode(code)) return code as QuotableCurrencyCode;
   if (!isQuotableCurrency(code)) throw new ManualRateError('INVALID_CODE', 'Manual rate code must be a quotable (non-CUP) registry code');
   return code;
 }
@@ -142,10 +145,10 @@ export function selectActiveManualRates(entries: readonly ManualRate[], now: Dat
   };
 }
 
-export function createManualRateService({ repository, clock, ids }: ManualRateServiceDependencies): ManualRateService {
+export function createManualRateService({ repository, clock, ids, isKnownCode }: ManualRateServiceDependencies): ManualRateService {
   return {
     create(input: CreateManualRateInput): ManualRate {
-      const code = validCode(input.code);
+      const code = validCode(input.code, isKnownCode);
       if (!isRateString(input.cupPerUnit)) {
         throw new ManualRateError('INVALID_RATE', 'cupPerUnit must be a positive plain decimal rate (ARC-NUM-3)');
       }
@@ -196,13 +199,13 @@ export function createManualRateService({ repository, clock, ids }: ManualRateSe
     },
 
     activeFor(code: QuotableCurrencyCode, now: Date): ActiveManualRates {
-      const validatedCode = validCode(code);
+      const validatedCode = validCode(code, isKnownCode);
       if (!(now instanceof Date) || Number.isNaN(now.getTime())) throw new ManualRateError('INVALID_NOW', 'now must be a valid Date');
       return selectActiveManualRates(repository.history(validatedCode), now);
     },
 
     history(code: QuotableCurrencyCode): readonly ManualRate[] {
-      return repository.history(validCode(code));
+      return repository.history(validCode(code, isKnownCode));
     },
   };
 }
