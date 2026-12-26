@@ -376,6 +376,49 @@ describe('manual OVERRIDE / FALLBACK integration (ARC-RATE-11 activeFor)', () =>
     expect(byCode(await h.service.getRates(), 'USD')).toMatchObject({ cupPerUnit: '710.00', source: 'mock', isFallback: true });
   });
 
+  const DAY = 86400;
+  const outages: [string, (context: { now: Date }) => unknown][] = [
+    ['no response', () => { throw new ProviderTimeout(); }],
+    ['rejected key', () => { throw new ProviderAuthFailed(); }],
+    ['request limit', () => { throw new ProviderRateLimited(30); }],
+    ['invalid data', () => { throw new ProviderInvalidResponse(); }],
+    ['currency missing from the answer', (context) => ({ quotes: [{ ...usd('810.00', context.now.toISOString()), code: 'EUR' }] })],
+  ];
+  it.each(outages)('%s: the last automatic rate until it expires, then the old manual FALLBACK, then the provider again', async (_name, answer) => {
+    const h = harness();
+    h.manual.create({ code: 'USD', cupPerUnit: '690.00', mode: 'FALLBACK', reason: 'floor', createdBy: 'admin:owner' });
+    h.advance(7 * DAY);
+    const working = h.provider.next;
+    expect(byCode(await h.service.getRates(), 'USD')).toMatchObject({ status: 'FRESH', source: 'mock', cupPerUnit: '710.00' });
+    h.provider.next = async (context) => answer(context) as Awaited<ReturnType<typeof working>>;
+    h.advance(2 * DAY);
+    expect(byCode(await h.service.getRates(), 'USD')).toMatchObject({ status: 'STALE', source: 'mock', cupPerUnit: '710.00', ageSeconds: 2 * DAY, isFallback: true });
+    h.advance(1);
+    expect(byCode(await h.service.getRates(), 'USD')).toMatchObject({ status: 'STALE', source: 'manual', cupPerUnit: '690.00', ageSeconds: 9 * DAY + 1, isFallback: true });
+    h.provider.next = working;
+    h.advance(300);
+    expect(byCode(await h.service.getRates(), 'USD')).toMatchObject({ status: 'FRESH', source: 'mock', isFallback: false });
+  });
+
+  it.each(['OVERRIDE', 'FALLBACK'] as const)('a manual %s is served for 30 days without expiring; removal takes effect on the next read', async (mode) => {
+    const h = harness({ provider: null });
+    const entry = h.manual.create({ code: 'USD', cupPerUnit: '690.00', mode, reason: 'permanent', createdBy: 'admin:owner' });
+    h.advance(30 * DAY);
+    expect(byCode(await h.service.getRates(), 'USD')).toMatchObject({ status: 'STALE', source: 'manual', cupPerUnit: '690.00', ageSeconds: 30 * DAY });
+    h.manual.revoke(entry.id);
+    expect(byCode(await h.service.getRates(), 'USD')).toMatchObject({ status: 'UNAVAILABLE', cupPerUnit: null, source: null });
+  });
+
+  it.each(['OVERRIDE', 'FALLBACK'] as const)('a manual %s with an end date is served until the second before it and not from it on', async (mode) => {
+    const h = harness({ provider: null });
+    const expiresAt = new Date(Date.parse(T0) + 3 * DAY * 1000).toISOString();
+    h.manual.create({ code: 'USD', cupPerUnit: '690.00', mode, reason: 'limited', createdBy: 'admin:owner', expiresAt });
+    h.advance(3 * DAY - 1);
+    expect(byCode(await h.service.getRates(), 'USD')).toMatchObject({ status: 'STALE', source: 'manual' });
+    h.advance(1);
+    expect(byCode(await h.service.getRates(), 'USD')).toMatchObject({ status: 'UNAVAILABLE', cupPerUnit: null });
+  });
+
   it('with no primary provider (manual operation) nothing is fetched and manual entries resolve', async () => {
     const h = harness({ provider: null });
     h.manual.create({ code: 'EUR', cupPerUnit: '810.00', mode: 'OVERRIDE', reason: 'manual mode', createdBy: 'admin:owner' });

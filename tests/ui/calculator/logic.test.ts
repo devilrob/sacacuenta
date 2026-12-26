@@ -23,6 +23,7 @@ const rate = (code: string, cupPerUnit: string | null, status: CalculatorRate['s
   code,
   cupPerUnit,
   status,
+  ageSeconds: cupPerUnit === null ? null : 120,
   source: cupPerUnit === null ? null : 'provider-x',
   isMock: false,
   isFallback: false,
@@ -165,7 +166,7 @@ describe('Rate trust (ARC-UX-2, ARC-RATE-4/5/9, ARC-ENT-11 current-status semant
   it('UNAVAILABLE: explanation and no numbers; a code missing from the rates is UNAVAILABLE too (never a guessed rate)', () => {
     expect(calculate(form({ currency: 'CAD' }), RATES)).toEqual({ kind: 'unavailable', codes: ['CAD'], rates: [RATES[3]] });
     const missing = calculate(form(), []);
-    expect(missing).toEqual({ kind: 'unavailable', codes: ['USD'], rates: [{ code: 'USD', cupPerUnit: null, status: 'UNAVAILABLE', source: null, isMock: false, isFallback: false }] });
+    expect(missing).toEqual({ kind: 'unavailable', codes: ['USD'], rates: [{ code: 'USD', cupPerUnit: null, status: 'UNAVAILABLE', ageSeconds: null, source: null, isMock: false, isFallback: false }] });
   });
 
   it('an extra in an unavailable currency blocks the price too; switching currency recalculates', () => {

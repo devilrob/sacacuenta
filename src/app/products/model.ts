@@ -1,7 +1,7 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import { parseDecimal, toNumberForDisplay } from '../../domain/calc';
 import type { Dictionary } from '../../i18n';
-import { rateAttribution, type RateAttribution } from '../../ui/rates/model';
+import { fallbackNote, formatAge, rateAttribution, type RateAttribution } from '../../ui/rates/model';
 
 /**
  * Product screens: reading the EXISTING product API (representation + `valuation`, ARC-ENT-11)
@@ -19,7 +19,7 @@ export type CurrentStatus = 'OK' | 'RATES_EXPIRED' | 'RATES_UNAVAILABLE' | 'PRIC
 /* API shape (the accepted representation; only the fields the screens read)                                          */
 /* ------------------------------------------------------------------------------------------------------------------ */
 
-export type ApiRate = { code: string; cupPerUnit: string | null; status: RateStatus; source: string | null; isMock: boolean; isFallback: boolean };
+export type ApiRate = { code: string; cupPerUnit: string | null; status: RateStatus; ageSeconds: number | null; source: string | null; isMock: boolean; isFallback: boolean };
 export type ApiMoney = { amount: string; currency: string };
 export type ApiBreakdownLine = { kind: 'PURCHASE' | 'ADDITIONAL'; label?: string; basis: AmountBasis; amount: ApiMoney; nativeTotal: ApiMoney; totalCup: string };
 export type ApiHistorical = {
@@ -292,7 +292,7 @@ export function toCurrentView(current: ApiCurrent, d: Dictionary): CurrentView {
       value: rate.cupPerUnit,
       status: rate.status,
       statusLabel: d.rateStatus[rate.status],
-      notes: [...(rate.source === null || rateAttribution(rate.source, rate.isMock, d) !== null ? [] : [sourceLabel(rate.source, rate.isMock, d)]), ...(rate.isFallback ? [d.rates.fallback] : [])],
+      notes: [...(rate.source === null || rateAttribution(rate.source, rate.isMock, d) !== null ? [] : [sourceLabel(rate.source, rate.isMock, d)]), ...(typeof rate.ageSeconds === 'number' ? [formatAge(rate.ageSeconds, d.rates)] : []), ...(rate.isFallback ? [fallbackNote(rate.source, d)] : [])],
       attribution: rateAttribution(rate.source, rate.isMock, d),
     })),
   };

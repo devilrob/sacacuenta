@@ -20,7 +20,7 @@ const CANONICAL_TEXT = 'Fuente: elTOQUE · Tasas referenciales';
 const CANONICAL_URL = 'https://eltoque.com/tasas-de-cambio-cuba';
 const ATTRIBUTION_HTML = `<span class="calc-rate__note calc-rate__attribution">Fuente: <a href="${CANONICAL_URL}" rel="noreferrer">elTOQUE</a> · Tasas referenciales</span>`;
 
-const rate = (patch: Partial<CalculatorRate> & { code: string }): CalculatorRate => ({ cupPerUnit: '710.00', status: 'FRESH', source: 'eltoque', isMock: false, isFallback: false, ...patch });
+const rate = (patch: Partial<CalculatorRate> & { code: string }): CalculatorRate => ({ cupPerUnit: '710.00', status: 'FRESH', ageSeconds: 120, source: 'eltoque', isMock: false, isFallback: false, ...patch });
 
 /** The calculator server-rendered for a purchase in `code` (so that rate is the row shown). */
 const view = (code: string, rates: readonly CalculatorRate[]) =>

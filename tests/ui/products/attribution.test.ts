@@ -44,7 +44,7 @@ function product(snapshot: ApiHistorical['rateSnapshot'], rate: { source: string
   const current: ApiCurrent = {
     status: status === 'EXPIRED' ? 'RATES_EXPIRED' : status === 'UNAVAILABLE' ? 'RATES_UNAVAILABLE' : 'OK',
     rateStatus: status,
-    rates: [{ code: 'USD', cupPerUnit: status === 'UNAVAILABLE' ? null : '710.00', status, source: rate.source, isMock: rate.isMock ?? false, isFallback: rate.isFallback ?? false }],
+    rates: [{ code: 'USD', cupPerUnit: status === 'UNAVAILABLE' ? null : '710.00', status, ageSeconds: status === 'UNAVAILABLE' ? null : 120, source: rate.source, isMock: rate.isMock ?? false, isFallback: rate.isFallback ?? false }],
     comparison: { status: 'UNAVAILABLE' },
   };
   return {

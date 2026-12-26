@@ -11,11 +11,14 @@ import type { RateQuote } from './model';
  *   1. an active manual OVERRIDE;
  *   2. the primary provider result, if FRESH;
  *   3. otherwise the more recent (by `observedAt`) of {last-known snapshot, active manual FALLBACK}; a FALLBACK is used
- *      only if it is strictly newer than the last-known snapshot (ARC-RATE-11), so a tie keeps the snapshot;
+ *      only if it is strictly newer than the last-known snapshot (ARC-RATE-11), so a tie keeps the snapshot, or if that
+ *      snapshot is EXPIRED or missing. A snapshot that is still usable is never replaced by an older manual rate;
  *   4. `UNAVAILABLE`.
  * Status by age (ARC-RATE-9): age ≤ fresh → FRESH; ≤ stale → STALE; older → EXPIRED; boundary values belong to the fresher
  * status. Step-3 values are fallback data (`isFallback: true`), which is never presented as fresh (ARC-RATE-4): an age
  * that would be FRESH is reported as STALE.
+ * Manual rates never expire by age: they are active until revoked or until their own end date (`activeFor`). An old one
+ * is STALE, so its age stays visible, and it still gives a price.
  */
 
 export const RESOLVED_RATE_STATUSES = ['FRESH', 'STALE', 'EXPIRED', 'UNAVAILABLE'] as const;
@@ -98,7 +101,8 @@ function fromQuote(quote: RateQuote): Candidate {
 
 function available(input: RateResolutionInput, candidate: Candidate, isFallback: boolean): AvailableResolvedRate {
   const ageSeconds = ageInSeconds(candidate.observedAt, input.now);
-  const byAge = statusForAge(ageSeconds, input.thresholds);
+  const aged = statusForAge(ageSeconds, input.thresholds);
+  const byAge = aged === 'EXPIRED' && candidate.source === 'manual' ? 'STALE' : aged;
   return {
     code: input.code,
     status: isFallback && byAge === 'FRESH' ? 'STALE' : byAge,
@@ -127,13 +131,14 @@ export function resolveRate(input: RateResolutionInput): ResolvedRate {
     }
   }
 
-  // (3) Otherwise the more recent of the last-known snapshot and the active manual FALLBACK.
+  // (3) Otherwise the more recent of the last-known snapshot and the active manual FALLBACK; an EXPIRED snapshot yields to it.
   const lastKnown = input.lastKnown === null ? null : fromQuote(input.lastKnown);
   const fallback = input.fallback === null ? null : fromManual(input.fallback);
-  if (fallback !== null && (lastKnown === null || Date.parse(fallback.observedAt) > Date.parse(lastKnown.observedAt))) {
+  const snapshot = lastKnown === null ? null : available(input, lastKnown, true);
+  if (fallback !== null && (lastKnown === null || snapshot?.status === 'EXPIRED' || Date.parse(fallback.observedAt) > Date.parse(lastKnown.observedAt))) {
     return available(input, fallback, true);
   }
-  if (lastKnown !== null) return available(input, lastKnown, true);
+  if (snapshot !== null) return snapshot;
 
   // (4) Nothing resolvable.
   return unavailableRate(input.code);

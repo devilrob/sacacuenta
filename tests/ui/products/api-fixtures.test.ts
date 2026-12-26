@@ -198,7 +198,7 @@ describe('Historical block reads historical fields only (ARC-COST-1)', () => {
       acquisition: { purchaseAmount: '999', purchaseCurrency: 'EUR', rateSnapshot: { cupPerUnit: '1.00', source: 'x', isMock: true } },
       valuation: {
         historical: product.valuation!.historical,
-        current: { ...product.valuation!.current, rates: [{ code: 'USD', cupPerUnit: '1.00', status: 'STALE' as const, source: 'x', isMock: true, isFallback: true }], unitCostCup: '1', totalCostCup: '1' },
+        current: { ...product.valuation!.current, rates: [{ code: 'USD', cupPerUnit: '1.00', status: 'STALE' as const, ageSeconds: 7200, source: 'x', isMock: true, isFallback: true }], unitCostCup: '1', totalCostCup: '1' },
       },
     } as ApiProduct;
     expect(toDetailView(scrambled, d).historical).toEqual(before);

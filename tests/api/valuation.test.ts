@@ -41,7 +41,7 @@ const HOURS = (n: number): number => T0 + n * 3_600_000;
 const RATES = { USD: '710.00', EUR: '810.00', MLC: '448.09', CAD: '467.11', MXN: '49.94', ZELLE: '696.83', CLA: '621.90' };
 const VALUATION_KEYS = ['historical', 'current'];
 const HISTORICAL_KEYS = ['purchaseAmount', 'purchaseCurrency', 'amountBasis', 'quantityPurchased', 'purchasedAt', 'rateSnapshot', 'version', 'corrected', 'historicalBasisCup'];
-const RATE_KEYS = ['code', 'cupPerUnit', 'status', 'source', 'isMock', 'isFallback'];
+const RATE_KEYS = ['code', 'cupPerUnit', 'status', 'ageSeconds', 'source', 'isMock', 'isFallback'];
 const NUMERIC_KEYS = ['unitCostCup', 'totalCostCup', 'breakdown', 'suggestedPrice'];
 
 interface Rig {
@@ -122,7 +122,7 @@ describe('Current rate states (ARC-ENT-11, ARC-RATE-4/9, ARC-COST-9)', () => {
     });
     expect(Object.keys(current)).toEqual(['status', 'rateStatus', 'rates', ...NUMERIC_KEYS, 'comparison']);
     expect(current).toMatchObject({ status: 'OK', rateStatus: 'FRESH', unitCostCup: '71000', totalCostCup: '71000' });
-    expect(current.rates).toEqual([{ code: 'USD', cupPerUnit: '710.00', status: 'FRESH', source: 'mock', isMock: true, isFallback: false }]);
+    expect(current.rates).toEqual([{ code: 'USD', cupPerUnit: '710.00', status: 'FRESH', ageSeconds: 0, source: 'mock', isMock: true, isFallback: false }]);
     expect(Object.keys(current.rates[0])).toEqual(RATE_KEYS);
     expect(current.suggestedPrice).toEqual({ rawPrice: '92300', price: '92300', marginCup: '21300', effectiveMarginPercent: '30' });
     expect(current.breakdown).toEqual([{ kind: 'PURCHASE', basis: 'PER_LOT', amount: { amount: '100', currency: 'USD' }, nativeTotal: { amount: '100', currency: 'USD' }, totalCup: '71000' }]);
@@ -159,7 +159,7 @@ describe('Current rate states (ARC-ENT-11, ARC-RATE-4/9, ARC-COST-9)', () => {
     r.rateClock.set(HOURS(7)); // older than 6 h fresh, younger than 48 h stale
     const { current } = await valuationOfBody(await call(r, 'get', product.id, undefined, cookie));
     expect(current).toMatchObject({ status: 'OK', rateStatus: 'STALE', totalCostCup: '71000' });
-    expect(current.rates).toEqual([{ code: 'USD', cupPerUnit: '710.00', status: 'STALE', source: 'mock', isMock: true, isFallback: true }]);
+    expect(current.rates).toEqual([{ code: 'USD', cupPerUnit: '710.00', status: 'STALE', ageSeconds: 25200, source: 'mock', isMock: true, isFallback: true }]);
     expect(current.suggestedPrice.price).toBe('92300');
   });
 
@@ -169,7 +169,7 @@ describe('Current rate states (ARC-ENT-11, ARC-RATE-4/9, ARC-COST-9)', () => {
     r.provider.fail();
     r.rateClock.set(HOURS(72));
     const { historical, current } = await valuationOfBody(await call(r, 'get', product.id, undefined, cookie));
-    expect(current).toEqual({ status: 'RATES_EXPIRED', rateStatus: 'EXPIRED', rates: [{ code: 'USD', cupPerUnit: '710.00', status: 'EXPIRED', source: 'mock', isMock: true, isFallback: true }], comparison: { status: 'UNAVAILABLE' } });
+    expect(current).toEqual({ status: 'RATES_EXPIRED', rateStatus: 'EXPIRED', rates: [{ code: 'USD', cupPerUnit: '710.00', status: 'EXPIRED', ageSeconds: 259200, source: 'mock', isMock: true, isFallback: true }], comparison: { status: 'UNAVAILABLE' } });
     for (const key of NUMERIC_KEYS) expect(current).not.toHaveProperty(key);
     expect(historical).toEqual(product.valuation.historical); // historicalBasisCup '71000' via the public primitive
   });
@@ -178,7 +178,7 @@ describe('Current rate states (ARC-ENT-11, ARC-RATE-4/9, ARC-COST-9)', () => {
     const r = rig('unavailable', null);
     const { product } = await created(r);
     const { historical, current } = product.valuation;
-    expect(current).toEqual({ status: 'RATES_UNAVAILABLE', rateStatus: 'UNAVAILABLE', rates: [{ code: 'USD', cupPerUnit: null, status: 'UNAVAILABLE', source: null, isMock: false, isFallback: false }], comparison: { status: 'UNAVAILABLE' } });
+    expect(current).toEqual({ status: 'RATES_UNAVAILABLE', rateStatus: 'UNAVAILABLE', rates: [{ code: 'USD', cupPerUnit: null, status: 'UNAVAILABLE', ageSeconds: null, source: null, isMock: false, isFallback: false }], comparison: { status: 'UNAVAILABLE' } });
     expect(historical.historicalBasisCup).toBe('71000');
     expect(JSON.stringify(current)).not.toContain('710');
   });
@@ -219,7 +219,7 @@ describe('PRICE_NOT_POSITIVE and invariant errors (ARC-CALC-9/10)', () => {
     const { product, response } = await created(r, body);
     expect(response.status).toBe(201);
     const { historical, current } = product.valuation;
-    expect(current).toEqual({ status: 'PRICE_NOT_POSITIVE', rateStatus: 'FRESH', rates: [{ code: 'USD', cupPerUnit: '710.00', status: 'FRESH', source: 'mock', isMock: true, isFallback: false }], comparison: { status: 'UNAVAILABLE' } });
+    expect(current).toEqual({ status: 'PRICE_NOT_POSITIVE', rateStatus: 'FRESH', rates: [{ code: 'USD', cupPerUnit: '710.00', status: 'FRESH', ageSeconds: 0, source: 'mock', isMock: true, isFallback: false }], comparison: { status: 'UNAVAILABLE' } });
     for (const key of NUMERIC_KEYS) expect(current).not.toHaveProperty(key);
     expect(Object.keys(historical)).toEqual(HISTORICAL_KEYS);
     expect(historical.historicalBasisCup).toBe('71'); // 0.10 USD × 710 at acquisition, through the public purchaseCupTotal

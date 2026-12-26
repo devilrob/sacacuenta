@@ -31,12 +31,12 @@ afterEach(() => {
 });
 
 const RATES: CalculatorRate[] = [
-  { code: 'USD', cupPerUnit: '710.00', status: 'FRESH', source: 'provider-x', isMock: false, isFallback: false },
-  { code: 'EUR', cupPerUnit: '810.00', status: 'STALE', source: 'provider-x', isMock: false, isFallback: true },
-  { code: 'MLC', cupPerUnit: '448.09', status: 'EXPIRED', source: 'provider-x', isMock: false, isFallback: true },
-  { code: 'CAD', cupPerUnit: null, status: 'UNAVAILABLE', source: null, isMock: false, isFallback: false },
-  { code: 'MXN', cupPerUnit: '49.94', status: 'FRESH', source: 'manual', isMock: false, isFallback: false },
-  { code: 'ZELLE', cupPerUnit: '696.83', status: 'FRESH', source: 'mock', isMock: true, isFallback: false },
+  { code: 'USD', cupPerUnit: '710.00', status: 'FRESH', ageSeconds: 120, source: 'provider-x', isMock: false, isFallback: false },
+  { code: 'EUR', cupPerUnit: '810.00', status: 'STALE', ageSeconds: 120, source: 'provider-x', isMock: false, isFallback: true },
+  { code: 'MLC', cupPerUnit: '448.09', status: 'EXPIRED', ageSeconds: 120, source: 'provider-x', isMock: false, isFallback: true },
+  { code: 'CAD', cupPerUnit: null, status: 'UNAVAILABLE', ageSeconds: null, source: null, isMock: false, isFallback: false },
+  { code: 'MXN', cupPerUnit: '49.94', status: 'FRESH', ageSeconds: 120, source: 'manual', isMock: false, isFallback: false },
+  { code: 'ZELLE', cupPerUnit: '696.83', status: 'FRESH', ageSeconds: 120, source: 'mock', isMock: true, isFallback: false },
 ];
 const view = (patch: Partial<CalculatorForm> = {}, rates = RATES) =>
   renderToStaticMarkup(

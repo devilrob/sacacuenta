@@ -25,7 +25,7 @@ const DAY = 86400;
 
 const FRESH: RateView = { code: 'USD', cupPerUnit: '710.00', status: 'FRESH', ageSeconds: 2 * MINUTE + 5, source: 'external', isMock: false, isFallback: false };
 const STALE: RateView = { code: 'EUR', cupPerUnit: '810.00', status: 'STALE', ageSeconds: 7 * HOUR + 5, source: 'external', isMock: false, isFallback: true };
-const EXPIRED: RateView = { code: 'MLC', cupPerUnit: '448.09', status: 'EXPIRED', ageSeconds: 3 * DAY + 5, source: 'manual', isMock: false, isFallback: true };
+const EXPIRED: RateView = { code: 'MLC', cupPerUnit: '448.09', status: 'EXPIRED', ageSeconds: 3 * DAY + 5, source: 'external', isMock: false, isFallback: true };
 const UNAVAILABLE: RateView = { code: 'CAD', cupPerUnit: null, status: 'UNAVAILABLE', ageSeconds: null, source: null, isMock: false, isFallback: false };
 const MANUAL: RateView = { code: 'MXN', cupPerUnit: '49.94', status: 'FRESH', ageSeconds: 30, source: 'manual', isMock: false, isFallback: false };
 const MOCK: RateView = { code: 'ZELLE', cupPerUnit: '696.83', status: 'FRESH', ageSeconds: 0, source: 'mock', isMock: true, isFallback: false };
@@ -63,8 +63,18 @@ describe('Rate states (ARC-RATE-4, ARC-RATE-9, ARC-UX-2)', () => {
     expect(markup).not.toContain(`>${d.rateStatus.FRESH}<`);
     expect(markup).toContain(d.rateStatusHelp.EXPIRED);
     expect(markup).toContain(d.rates.ageDays.replace('{0}', '3'));
-    expect(markup).toContain(d.rateSource.manual);
+    expect(markup).toContain(d.rateSource.provider);
     expect(markup).toContain(d.rates.fallback);
+  });
+
+  it('a manual fallback says it is a manual rate, never the last value of a provider, and shows its age', () => {
+    const markup = card({ ...STALE, source: 'manual', ageSeconds: 30 * DAY });
+    expect(badge(markup)).toEqual(['stale', d.rateStatus.STALE]);
+    expect(markup).toContain(d.rateSource.manual);
+    expect(markup).toContain(d.rateFallback.manual);
+    expect(markup).not.toContain(d.rates.fallback);
+    expect(markup).not.toContain('elTOQUE');
+    expect(markup).toContain(d.rates.ageDays.replace('{0}', '30'));
   });
 
   it('UNAVAILABLE: explicit label and explanation, no value, age or source (unavailable is not zero)', () => {

@@ -52,7 +52,7 @@ function toForm(input: GoldenInput, separator: '.' | ','): CalculatorForm {
 
 const ratesOf = (input: GoldenInput) => (input.rates === 'DEV_FIXTURE' ? golden._meta.devFixtureRates : input.rates);
 const asRows = (input: GoldenInput): CalculatorRate[] =>
-  ratesOf(input).map((rate) => ({ ...rate, status: rate.cupPerUnit === null ? 'UNAVAILABLE' : 'FRESH', source: 'mock', isMock: true, isFallback: false }));
+  ratesOf(input).map((rate) => ({ ...rate, status: rate.cupPerUnit === null ? 'UNAVAILABLE' : 'FRESH', ageSeconds: rate.cupPerUnit === null ? null : 0, source: 'mock', isMock: true, isFallback: false }));
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Json;
 
 /** The calculator's normalization + mapping, then the engine; errors as the golden harness records them. */

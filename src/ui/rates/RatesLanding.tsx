@@ -1,5 +1,5 @@
 /** Author: Roberto Martin — www.getconnection.us */
-import { formatAge, rateAttribution, sourceText, type RateAttribution, type RatesDictionary, type RateView } from './model';
+import { fallbackNote, formatAge, rateAttribution, sourceText, type RateAttribution, type RatesDictionary, type RateView } from './model';
 import './rates.css';
 
 export type RatesLandingProps = {
@@ -67,7 +67,7 @@ export function RateCard({ rate, dictionary }: { rate: RateView; dictionary: Rat
           <ProviderAttribution attribution={attribution} />
         </p>
       )}
-      {rate.isFallback ? <p className="rate-card__meta rate-card__meta--fallback">{dictionary.rates.fallback}</p> : null}
+      {rate.isFallback ? <p className="rate-card__meta rate-card__meta--fallback">{fallbackNote(rate.source, dictionary)}</p> : null}
     </li>
   );
 }

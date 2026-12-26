@@ -418,7 +418,7 @@ For every incident: note the time, the running version and image ID, and the req
 2. Check the configured provider: `RATE_PROVIDER` in `$SC_ENV` (`manual` needs a manually recorded rate; `eltoque` needs `ELTOQUE_API_TOKEN` and outbound HTTPS to the provider).
 3. For `eltoque`: provider outage or quota is the usual cause (ELTOQUE_TESTING.md describes the retry, backoff and last-known behaviour). Look for `error` records in `sc logs --since 1h app`; there is no dedicated provider-failure log record
    (MONITORING.md section 7). Do not paste the token anywhere.
-4. Last-known data stay available as `STALE` until `RATES_STALE_MAX_AGE_SECONDS` (default 172800 s), then `EXPIRED`. Decide with the operator whether to switch the release to `RATE_PROVIDER=manual` (edit `$SC_ENV`, `sc up -d --no-build --pull never`, verify section 2 step 5).
+4. Last-known data stay available as `STALE` until `RATES_STALE_MAX_AGE_SECONDS` (default 172800 s), then `EXPIRED`. That limit is for automatic rates only: a manual rate stays valid until you revoke it or its end date arrives, whatever its age, and is shown with its age. A `FALLBACK` is used when it is newer than the last automatic rate, or when the automatic rate is `EXPIRED` or missing; save it again to confirm it with a new date. An `OVERRIDE` is always used. Decide with the operator whether to switch the release to `RATE_PROVIDER=manual` (edit `$SC_ENV`, `sc up -d --no-build --pull never`, verify section 2 step 5).
 5. Recovery is confirmed when `/api/rates` reports `FRESH` again for the quoted currencies.
 
 ### 7.2 Database not ready (`/ready` 503, `"database":false` or `"migrations":false`)

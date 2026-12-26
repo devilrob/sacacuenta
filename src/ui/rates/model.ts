@@ -39,6 +39,8 @@ export type RatesDictionary = {
   readonly rateStatus: Readonly<Record<RateStatus, string>>;
   readonly rateStatusHelp: Readonly<Record<RateStatus, string>>;
   readonly rateSource: { readonly mock: string; readonly manual: string; readonly provider: string };
+  /** Fallback notes keyed by the recorded source id; any other source uses `rates.fallback`. */
+  readonly rateFallback: Readonly<Record<string, string>>;
   /** Attribution tables keyed by the recorded source id: the line with `{0}` for the name, the name, the link target. */
   readonly rateAttribution: Readonly<Record<string, string>>;
   readonly rateAttributionName: Readonly<Record<string, string>>;
@@ -61,6 +63,11 @@ export function formatAge(ageSeconds: number, copy: RatesDictionary['rates']): s
   const hours = Math.floor(minutes / 60);
   if (hours < 48) return copy.ageHours.replace(PLACEHOLDER, String(hours));
   return copy.ageDays.replace(PLACEHOLDER, String(Math.floor(hours / 24)));
+}
+
+/** The note of a fallback value: a manual rate is not "the last known value" of a provider. */
+export function fallbackNote(source: string | null, copy: Pick<RatesDictionary, 'rates' | 'rateFallback'>): string {
+  return (source !== null && Object.hasOwn(copy.rateFallback, source) ? copy.rateFallback[source] : undefined) ?? copy.rates.fallback;
 }
 
 /**
