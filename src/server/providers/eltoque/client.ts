@@ -3,6 +3,7 @@
 import type { CurrentRatesProvider, ProviderAnswer, ProviderQuota } from '../../../domain/rates/catalog';
 import { ProviderAuthFailed, ProviderInvalidResponse, ProviderRateLimited, ProviderTimeout, ProviderUnavailable } from '../../../domain/rates/errors';
 import { ELTOQUE_DEFAULT_BASE_URL } from '../../config/eltoque';
+import { credentialDetector, readAnswerText } from './json';
 import { parseCurrentRates } from './schema';
 
 /**
@@ -10,14 +11,15 @@ import { parseCurrentRates } from './schema';
  * waits after a limit and storage belong to the synchronization service.
  *
  * - The key travels only here, as `Authorization: Bearer <key>`. It is a parameter of each call, never stored, logged or copied into an
- *   error, and redirects are not followed, so it cannot be forwarded.
+ *   error, and redirects are not followed, so it cannot be forwarded. An answer that repeats it, even a successful one, is refused (`json.ts`).
  * - Failures are the typed provider errors with constant messages; no upstream text reaches them.
  * - Retries (exponential, with jitter) only for no answer, timeouts and 5xx. Never for 401/403/422 (key) or 429 (limit).
  */
 
 const ENDPOINT_PATH = '/v2/tasas';
 const DEFAULTS = Object.freeze({ timeoutMs: 5000, backoffBaseMs: 500, backoffMaxMs: 4000, maxBodyBytes: 1_048_576 });
-const MAX_RETRY_AFTER_SECONDS = 86_400;
+/** About 31 years: only keeps the arithmetic safe. The provider documents whole seconds without a maximum. */
+const MAX_RETRY_AFTER_SECONDS = 999_999_999;
 const QUOTA_VALUE = /^-?[0-9]{1,12}$/;
 
 export interface EltoqueClientOptions {
@@ -25,6 +27,8 @@ export interface EltoqueClientOptions {
   readonly fetch: typeof fetch;
   /** Absolute https base URL; defaults to the documented host. */
   readonly baseUrl?: string;
+  /** The base URL is a simulated API: every answer is marked as invented data. */
+  readonly simulated?: boolean;
   /** Per-attempt timeout, covering the headers and the body. */
   readonly timeoutMs?: number;
   readonly backoffBaseMs?: number;
@@ -78,17 +82,18 @@ const defaultSleep = (ms: number, signal: AbortSignal): Promise<void> =>
   });
 
 /**
- * `Retry-After` in whole seconds, at most a day. Zero, a negative number, a date or anything else is "unknown" (`undefined`), never guessed:
+ * `Retry-After` in whole seconds, respected whatever its length. Zero, a negative number, a date or anything else is "unknown" (`undefined`), never guessed:
  * this provider has been seen sending negative values.
  */
 export function parseRetryAfter(header: string | null): number | undefined {
-  if (header === null || !/^[0-9]{1,9}$/.test(header) || Number(header) === 0) return undefined;
+  if (header === null || !/^[0-9]+$/.test(header) || Number(header) === 0) return undefined;
   return Math.min(Number(header), MAX_RETRY_AFTER_SECONDS);
 }
 
 export class EltoqueClient implements CurrentRatesProvider {
   readonly id = 'eltoque-v2';
   readonly apiVersion = 'v2';
+  readonly #simulated: boolean;
   readonly #fetch: typeof fetch;
   readonly #url: string;
   readonly #timeoutMs: number;
@@ -103,6 +108,7 @@ export class EltoqueClient implements CurrentRatesProvider {
   constructor(options: EltoqueClientOptions) {
     if (typeof options.fetch !== 'function') throw new TypeError('elTOQUE client requires an injected fetch');
     this.#fetch = options.fetch;
+    this.#simulated = options.simulated ?? false;
     this.#url = `${checkedBaseUrl(options.baseUrl ?? ELTOQUE_DEFAULT_BASE_URL)}${ENDPOINT_PATH}`;
     this.#timeoutMs = positiveInteger('timeoutMs', options.timeoutMs ?? DEFAULTS.timeoutMs, 60_000);
     this.#backoffBaseMs = positiveInteger('backoffBaseMs', options.backoffBaseMs ?? DEFAULTS.backoffBaseMs, 60_000);
@@ -111,6 +117,10 @@ export class EltoqueClient implements CurrentRatesProvider {
     this.#random = options.random ?? Math.random;
     this.#sleep = options.sleep ?? defaultSleep;
     this.#clock = options.clock ?? (() => new Date());
+  }
+
+  get simulated(): boolean {
+    return this.#simulated;
   }
 
   quota(): ProviderQuota | null {
@@ -150,7 +160,7 @@ export class EltoqueClient implements CurrentRatesProvider {
         cache: 'no-store',
         signal: controller.signal,
       });
-      return await this.#interpret(response);
+      return await this.#interpret(response, credentialDetector(token));
     } catch (error) {
       if (error instanceof ProviderUnavailable || error instanceof ProviderInvalidResponse || error instanceof ProviderAuthFailed || error instanceof ProviderRateLimited) throw error;
       if (timedOut) throw new ProviderTimeout();
@@ -161,19 +171,14 @@ export class EltoqueClient implements CurrentRatesProvider {
     }
   }
 
-  async #interpret(response: Response): Promise<ProviderAnswer> {
-    this.#readQuota(response.headers);
+  async #interpret(response: Response, carriesCredential: (text: string) => boolean): Promise<ProviderAnswer> {
+    this.#readQuota(response.headers, carriesCredential);
     const { status } = response;
     if (status === 200) {
       const text = await this.#readBody(response);
       const receivedAt = this.#clock();
-      let body: unknown;
-      try {
-        body = JSON.parse(text) as unknown;
-      } catch {
-        throw new ProviderInvalidResponse();
-      }
-      return parseCurrentRates(body, receivedAt);
+      const answer = parseCurrentRates(readAnswerText(text, carriesCredential), receivedAt);
+      return this.#simulated ? { ...answer, isMock: true } : answer;
     }
     discard(response);
     if (status === 429) throw new ProviderRateLimited(parseRetryAfter(response.headers.get('Retry-After')));
@@ -182,10 +187,10 @@ export class EltoqueClient implements CurrentRatesProvider {
     throw new ProviderInvalidResponse();
   }
 
-  #readQuota(headers: Headers): void {
+  #readQuota(headers: Headers, carriesCredential: (text: string) => boolean): void {
     const read = (name: string): string | null => {
       const value = headers.get(name);
-      return value !== null && QUOTA_VALUE.test(value) ? value : null;
+      return value !== null && QUOTA_VALUE.test(value) && !carriesCredential(value) ? value : null;
     };
     const [limit, remaining, reset] = [read('X-RateLimit-Limit'), read('X-RateLimit-Remaining'), read('X-RateLimit-Reset')];
     if (limit !== null || remaining !== null || reset !== null) this.#quota = { limit, remaining, reset, readAt: this.#clock().toISOString() };

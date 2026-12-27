@@ -74,6 +74,10 @@ function rateView(rate: ResolvedRate) {
     code: rate.code,
     status: rate.status,
     ageSeconds: rate.ageSeconds,
+    freshness: rate.freshness,
+    notPublished: rate.notPublished ?? false,
+    hidden: rate.hidden ?? false,
+    eligible: rate.ineligible !== true,
     source: rate.source,
     observedAt: rate.observedAt,
     cupPerUnit: rate.cupPerUnit,
@@ -247,8 +251,8 @@ export async function handleAdminManualRateCreate(request: Request, options: Adm
   try {
     const deps = options.deps ?? defaultDeps();
     const now = deps.clock.now();
-    // The built-in codes are always accepted; the resolved list adds the instruments an administrator activated.
-    const known = new Set<string>(deps.rates.snapshotRates().map((rate) => rate.code));
+    // The built-in codes are always accepted; the resolved list adds the instruments an administrator activated, while they may have a price.
+    const known = new Set<string>(deps.rates.snapshotRates().filter((rate) => rate.ineligible !== true).map((rate) => rate.code));
     const created = deps.unitOfWork.transaction((tx) => {
       // The rate id is fixed first, so the audit row can name the entity it records (target = the rate id).
       const rateId = deps.ids.newId();

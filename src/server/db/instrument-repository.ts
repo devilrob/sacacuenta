@@ -4,6 +4,7 @@ import {
   RATE_CALCULATIONS,
   isUsableInstrument,
   isVisibleOnDiscovery,
+  isWantedVisible,
   type AppliedAnswer,
   type InstrumentKind,
   type InstrumentRepository,
@@ -14,7 +15,7 @@ import {
 import { migrationExecutor, type Database, type SqlRow } from './connection';
 
 /**
- * SQLite adapter of the `InstrumentRepository` port over `migrations/0011_provider_instruments.sql`, on the one managed connection. A
+ * SQLite adapter of the `InstrumentRepository` port over `migrations/0011_provider_instruments.sql` and `0012`, on the one managed connection. A
  * history row goes to `rate_snapshots` only when a value changes or its last row is a day old, so asking every few minutes does not grow
  * the database; how recent the current value is comes from `provider_instruments.observed_at`.
  */
@@ -36,37 +37,37 @@ export function createInstrumentRepository(db: Database): InstrumentRepository {
         const changes: { code: string; from: string; to: string }[] = [];
         const discovered: string[] = [];
         const unpublished: string[] = [];
+        const isMock = answer.isMock === true ? 1 : 0;
 
         for (const { code, name, kind, calculation, cupPerUnit } of answer.instruments) {
           const previous = before.get(code);
           if (previous === undefined) discovered.push(code);
           else if (previous.cupPerUnit !== null && cupPerUnit !== null && previous.cupPerUnit !== cupPerUnit) changes.push({ code, from: previous.cupPerUnit, to: cupPerUnit });
-          const activatedAt = previous?.activatedAt ?? null;
-          // An instrument that had no value before (new, or of an unknown type for a while) starts from the default; otherwise the administrator's choice stays.
-          const offered = previous !== undefined && previous.cupPerUnit !== null ? previous.visible : isVisibleOnDiscovery(code) || activatedAt !== null;
+          // The administrator's decision is a column of its own that no answer writes: it holds through any change of type.
+          const wanted = isWantedVisible({ code, ownerVisible: previous?.ownerVisible ?? null });
           sql.run(
-            `INSERT INTO provider_instruments (provider, code, name, kind, calculation, cup_per_unit, published, visible, activated_at, first_seen_at, observed_at, fetched_at, unpublished_at)
-             VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, NULL)
+            `INSERT INTO provider_instruments (provider, code, name, kind, calculation, cup_per_unit, published, visible, first_seen_at, observed_at, fetched_at, unpublished_at, is_mock)
+             VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, NULL, ?)
              ON CONFLICT (provider, code) DO UPDATE SET name = excluded.name, kind = excluded.kind, calculation = excluded.calculation, cup_per_unit = excluded.cup_per_unit,
-               published = 1, visible = excluded.visible, activated_at = excluded.activated_at, observed_at = excluded.observed_at, fetched_at = excluded.fetched_at, unpublished_at = NULL`,
+               published = 1, visible = excluded.visible, observed_at = excluded.observed_at, fetched_at = excluded.fetched_at, unpublished_at = NULL, is_mock = excluded.is_mock`,
             PROVIDER,
             code,
             name,
             kind,
             calculation,
             cupPerUnit,
-            cupPerUnit !== null && offered ? 1 : 0,
-            activatedAt,
+            cupPerUnit !== null && wanted ? 1 : 0,
             previous?.firstSeenAt ?? answer.receivedAt,
             answer.observedAt,
             answer.receivedAt,
+            isMock,
           );
           if (cupPerUnit === null) continue;
-          const last = sql.all('SELECT cup_per_unit, created_at FROM rate_snapshots WHERE code = ? AND source = ? ORDER BY observed_at DESC, fetched_at DESC LIMIT 1', code, PROVIDER)[0];
-          if (last === undefined || last['cup_per_unit'] !== cupPerUnit || Date.parse(answer.receivedAt) - Date.parse(String(last['created_at'])) >= DAY_MS) {
+          const last = sql.all('SELECT cup_per_unit, created_at, is_mock FROM rate_snapshots WHERE code = ? AND source = ? ORDER BY observed_at DESC, fetched_at DESC LIMIT 1', code, PROVIDER)[0];
+          if (last === undefined || last['cup_per_unit'] !== cupPerUnit || last['is_mock'] !== isMock || Date.parse(answer.receivedAt) - Date.parse(String(last['created_at'])) >= DAY_MS) {
             sql.run(
               `INSERT INTO rate_snapshots (id, set_id, code, cup_per_unit, observed_at, fetched_at, source, source_ref, is_mock, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 0, ?)`,
+               VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
               newId(),
               setId,
               code,
@@ -74,6 +75,7 @@ export function createInstrumentRepository(db: Database): InstrumentRepository {
               answer.observedAt,
               answer.receivedAt,
               PROVIDER,
+              isMock,
               answer.receivedAt,
             );
           }
@@ -96,9 +98,9 @@ export function createInstrumentRepository(db: Database): InstrumentRepository {
     setVisible(code, visible, at, within) {
       return sql.transaction(() => {
         const instrument = list().find((candidate) => candidate.code === code);
-        if (instrument === undefined || !isUsableInstrument(instrument.kind, code) || instrument.visible === visible) return false;
+        if (instrument === undefined || !isUsableInstrument(instrument.kind, code) || isWantedVisible(instrument) === visible) return false;
         const activatedAt = instrument.activatedAt ?? (visible && !isVisibleOnDiscovery(code) ? at : null);
-        sql.run('UPDATE provider_instruments SET visible = ?, activated_at = ? WHERE provider = ? AND code = ?', visible ? 1 : 0, activatedAt, PROVIDER, code);
+        sql.run('UPDATE provider_instruments SET visible = ?, owner_visible = ?, activated_at = ? WHERE provider = ? AND code = ?', visible ? 1 : 0, visible ? 1 : 0, activatedAt, PROVIDER, code);
         within?.();
         return true;
       });
@@ -126,6 +128,8 @@ function toInstrument(row: SqlRow): StoredInstrument {
     cupPerUnit: optional('cup_per_unit'),
     published: row['published'] === 1,
     visible: row['visible'] === 1,
+    ownerVisible: row['owner_visible'] === null ? null : row['owner_visible'] === 1,
+    isMock: row['is_mock'] === 1,
     activatedAt: optional('activated_at'),
     firstSeenAt: text('first_seen_at'),
     observedAt: text('observed_at'),

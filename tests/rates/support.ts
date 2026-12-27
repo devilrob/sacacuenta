@@ -43,6 +43,8 @@ export function environment() {
   const db = openDatabase({ dataDir });
   runMigrations(db);
   let current = T0;
+  /** Time that has really passed: moving the server's clock back does not undo it. */
+  let elapsed = 0;
   const clock = { now: () => new Date(current) };
   const ids = { newId: () => randomUUID() };
   const instruments = createInstrumentRepository(db);
@@ -69,12 +71,17 @@ export function environment() {
   };
   const key = { current: { status: 'CONFIGURED', token: 'test-only-key-a', source: 'file' } as EltoqueCredential };
   const errors: unknown[] = [];
-  const newSync = () => createProviderSync({ provider, credential: () => key.current, instruments, health, clock, newId: ids.newId, intervalSeconds: INTERVAL, random: () => 0, onError: (error) => errors.push(error) });
-  const rates = createStoredRateService({ providerId: provider.id, instruments, snapshots, manualRates: manual, health, config: { freshMaxAgeSeconds: 21_600, staleMaxAgeSeconds: 172_800 }, clock });
+  const newSync = () => createProviderSync({ provider, credential: () => key.current, instruments, health, clock, newId: ids.newId, intervalSeconds: INTERVAL, monotonic: () => elapsed, random: () => 0, onError: (error) => errors.push(error) });
+  const rates = createStoredRateService({ providerId: provider.id, instruments, snapshots, manualRates: manual, health, config: { freshMaxAgeSeconds: 21_600, staleMaxAgeSeconds: 172_800 }, clock, syncIntervalSeconds: INTERVAL });
   return {
     dataDir, db, clock, ids, instruments, snapshots, health, manual, manualRepository, provider, key, errors, newSync, rates,
     sync: newSync(),
-    advance: (seconds: number) => void (current += seconds * 1000),
+    advance: (seconds: number) => {
+      current += seconds * 1000;
+      if (seconds > 0) elapsed += seconds * 1000;
+    },
+    /** The server's clock is corrected; no time passes. */
+    adjustClock: (seconds: number) => void (current += seconds * 1000),
     fail: (error: Error) => void (provider.next = () => Promise.reject(error)),
     recover: () => void (provider.next = null),
     rate: (code: string) => {

@@ -2,7 +2,8 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import { useCallback, useEffect, useState } from 'react';
 import { leaveIfSignedOut } from '../session-expired';
-import { CALCULATION, ERROR, KIND, SITE, STATUS_URL, actionUrl, ago, duration, instrumentUrl, pending, postRequest, resultMessage, stateMessage, value, type ActionResult, type EltoqueStatus, type Message } from './logic';
+import { CALCULATION, KIND, SITE, STATUS_URL, actionUrl, ago, instrumentUrl, manualRateUrl, pending, postRequest, resultMessage, stateMessage, type ActionResult, type EltoqueStatus, type Message } from './logic';
+import { ERROR, duration, value } from '../words';
 
 const FAILED: Message = { tone: 'bad', title: 'No se pudo completar.', text: 'Inténtalo de nuevo.' };
 const REFRESH_MS = 15_000;
@@ -77,6 +78,11 @@ export function EltoqueAdmin() {
 
   return (
     <>
+      {status.simulated ? (
+        <p className="eltoque__note eltoque__note--warn" role="note" data-testid="simulated">
+          <strong>Simulación.</strong> Las tasas de elTOQUE en este servidor son inventadas. No vienen del servicio real y no sirven para calcular precios.
+        </p>
+      ) : null}
       {connection === null ? null : (
         <div className="eltoque__actions">
           <button type="button" disabled={busy !== null} aria-busy={busy === 'test'} onClick={() => void act('test')}>
@@ -173,11 +179,10 @@ export function EltoqueAdmin() {
                       {gone ? (instrument.cupPerUnit === null ? '—' : `— (último: ${value(instrument.cupPerUnit)})`) : value(instrument.cupPerUnit)}
                     </td>
                     <td data-label="Cálculo">{gone ? '—' : (CALCULATION[instrument.calculation ?? ''] ?? 'Sin indicar')}</td>
-                    <td data-label="En el sitio">{SITE[instrument.site]}{instrument.unpublishedAt === null ? null : <span className="eltoque__muted">, desde {ago(instrument.unpublishedAt, now).toLowerCase()}</span>}</td>
+                    <td data-label="En el sitio">{SITE[instrument.site]}{gone && instrument.hidden ? ' y oculta' : ''}{instrument.unpublishedAt === null ? null : <span className="eltoque__muted">, desde {ago(instrument.unpublishedAt, now).toLowerCase()}</span>}</td>
                     <td>
-                      {gone ? (
-                        <a href="/admin/rates" aria-label={`Poner tasa manual de ${instrument.code}`}>Tasa manual</a>
-                      ) : (
+                      {gone ? <a href={manualRateUrl(instrument.code)} aria-label={`Poner tasa manual de ${instrument.code}`}>Tasa manual</a> : null}
+                      {gone && !instrument.hidden ? null : (
                         <button type="button" disabled={busy !== null} aria-label={`${on ? 'Desactivar' : 'Activar'} ${instrument.code}`} onClick={() => void setVisible(instrument.code, !on)}>
                           {on ? 'Desactivar' : 'Activar'}
                         </button>

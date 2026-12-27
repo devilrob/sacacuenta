@@ -1,7 +1,8 @@
 /** Author: Roberto Martin — www.getconnection.us */
-import type { InstrumentRepository } from '../../domain/rates/catalog';
+import { isEligible, isUsableInstrument, isWantedVisible, type InstrumentRepository, type StoredInstrument } from '../../domain/rates/catalog';
 import { CURRENCIES, isCurrencyCode, isQuotableCurrency } from '../../domain/rates/currencies';
 import type { QuotableCurrencyCode } from '../../domain/rates/manual';
+import type { RateQuote } from '../../domain/rates/model';
 import { readRuntimeConfig } from '../config';
 import { openDatabase } from '../db';
 import { createInstrumentRepository } from '../db/instrument-repository';
@@ -21,9 +22,53 @@ export function quotableCodes(catalog: Catalog): readonly QuotableCurrencyCode[]
   return activated.length === 0 ? BUILT_IN : [...BUILT_IN, ...activated.map((instrument) => instrument.code as QuotableCurrencyCode)];
 }
 
-/** Codes the administrator took off the public site. */
+/** Codes that can have a rate and the public site does not offer: hidden by the administrator, whatever their value or type is now, or not eligible for a price. */
 export function hiddenCodes(catalog: Catalog): ReadonlySet<string> {
-  return new Set(catalog.list().filter((instrument) => instrument.cupPerUnit !== null && !instrument.visible).map((instrument) => instrument.code));
+  const known = new Set<string>(quotableCodes(catalog));
+  return new Set(catalog.list().filter((instrument) => known.has(instrument.code) && (!isEligible(instrument) || !isWantedVisible(instrument))).map((instrument) => instrument.code));
+}
+
+/** What the catalog says about one code. Every composition of the rate service follows it, whichever provider is configured now. */
+export interface CatalogRule {
+  readonly instrument: StoredInstrument | undefined;
+  readonly hidden: boolean;
+  readonly ineligible: boolean;
+  /** The last automatic value that may still be used, or `null`. */
+  readonly lastKnown: RateQuote | null;
+}
+
+/**
+ * The rules of the catalog as it is now. Once a valid answer exists, elTOQUE's value of a code is the one in the catalog and only while it is published:
+ * a history row of a withdrawn currency is never a price again. Before the first answer (`null` here) the history is all there is.
+ */
+export function catalogRules(catalog: Catalog): ((code: string, latestSnapshot: () => RateQuote | null) => CatalogRule) | null {
+  const instruments = catalog.list();
+  if (instruments.length === 0) return null;
+  const stored = new Map(instruments.map((instrument) => [instrument.code, instrument]));
+  const hidden = hiddenCodes({ list: () => instruments });
+  return (code, latestSnapshot) => {
+    const instrument = stored.get(code);
+    const snapshot = latestSnapshot();
+    return {
+      instrument,
+      hidden: hidden.has(code),
+      ineligible: instrument !== undefined && !isEligible(instrument),
+      lastKnown: snapshot !== null && snapshot.source !== 'eltoque' ? snapshot : publishedQuote(instrument),
+    };
+  };
+}
+
+/** The value of a published, usable instrument as a quote; otherwise `null`. */
+function publishedQuote(instrument: StoredInstrument | undefined): RateQuote | null {
+  if (instrument === undefined || !instrument.published || instrument.cupPerUnit === null || !isUsableInstrument(instrument.kind, instrument.code)) return null;
+  return {
+    code: instrument.code as QuotableCurrencyCode,
+    cupPerUnit: instrument.cupPerUnit,
+    observedAt: instrument.observedAt,
+    fetchedAt: instrument.fetchedAt,
+    source: 'eltoque',
+    isMock: instrument.isMock,
+  };
 }
 
 const defaultCatalog = (): Catalog => createInstrumentRepository(openDatabase({ dataDir: readRuntimeConfig().dataDir }));

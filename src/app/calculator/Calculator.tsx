@@ -4,7 +4,7 @@
 import { useId, useReducer, type ChangeEvent } from 'react';
 import type { Dictionary } from '../../i18n';
 import { RatesUsedList, ResultFigures, ResultMessage, type RateUsedRow } from '../../ui/calculator';
-import { fallbackNote, formatAge, rateAttribution } from '../../ui/rates/model';
+import { fallbackNote, formatAge, rateAttribution, shownStatus } from '../../ui/rates/model';
 import { serializeDecimal } from '../../domain/calc';
 import {
   calculate,
@@ -47,9 +47,9 @@ function rowsFor(rates: readonly CalculatorRate[], d: Dictionary): RateUsedRow[]
   return rates.map((rate) => ({
     code: rate.code,
     value: rate.status === 'UNAVAILABLE' ? null : rate.cupPerUnit,
-    status: rate.status,
-    statusLabel: d.rateStatus[rate.status],
-    statusHelp: d.rateStatusHelp[rate.status],
+    status: shownStatus(rate, d),
+    statusLabel: d.rateStatus[shownStatus(rate, d)],
+    statusHelp: d.rateStatusHelp[shownStatus(rate, d)],
     notes: notesFor(rate, d, attribution(rate, d) !== null),
     attribution: attribution(rate, d),
   }));

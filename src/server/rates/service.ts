@@ -1,4 +1,5 @@
 /** Author: Roberto Martin — www.getconnection.us */
+import type { InstrumentRepository } from '../../domain/rates/catalog';
 import { CURRENCIES } from '../../domain/rates/currencies';
 import { ProviderError, ProviderRateLimited } from '../../domain/rates/errors';
 import type { ManualRateService, QuotableCurrencyCode } from '../../domain/rates/manual';
@@ -6,8 +7,9 @@ import { RateValidationError, validateRateSet, type RateQuote, type RateSet } fr
 import type { ExchangeRateProvider } from '../../domain/rates/provider';
 import type { ProviderHealthRepository } from '../../domain/rates/provider-health';
 import type { RateSnapshotRepository } from '../../domain/rates/repository';
-import { resolveRate, type ResolvedRate } from '../../domain/rates/resolver';
+import { resolveRate, unavailableRate, type ResolvedRate } from '../../domain/rates/resolver';
 import type { RatesConfig } from '../config/rates';
+import { catalogRules } from './currencies';
 
 /**
  * Rate refresh orchestration and resolution (ARC-RATE-4/6/9/10/11, ARC-STACK-3). No background scheduler:
@@ -67,6 +69,11 @@ export interface RateServiceDependencies {
   readonly health?: ProviderHealthRepository;
   /** Every code that can have a rate. Default: the built-in list. */
   readonly codes?: () => readonly QuotableCurrencyCode[];
+  /**
+   * The instruments elTOQUE announced while it was the provider. Its publication, visibility and eligibility rules hold after changing to this
+   * service: a withdrawn automatic value does not come back from the history, and a hidden currency stays hidden.
+   */
+  readonly catalog?: Pick<InstrumentRepository, 'list'>;
 }
 
 export interface RateService {
@@ -116,7 +123,7 @@ function assertRateSetShape(result: unknown): asserts result is RateSet {
 }
 
 export function createRateService(deps: RateServiceDependencies): ObservableRateService {
-  const { provider, snapshots, manualRates, config, clock, ids, health, codes = () => QUOTABLE_CODES } = deps;
+  const { provider, snapshots, manualRates, config, clock, ids, health, codes = () => QUOTABLE_CODES, catalog } = deps;
   if (provider !== null && provider.kind === 'manual') {
     throw new TypeError('The primary rate provider must be a fetched provider; manual rates are resolved from manual entries');
   }
@@ -194,36 +201,43 @@ export function createRateService(deps: RateServiceDependencies): ObservableRate
     return inFlight;
   }
 
-  function resolve(code: QuotableCurrencyCode, now: Date): ResolvedRate {
+  function resolve(code: QuotableCurrencyCode, now: Date, rules: ReturnType<typeof catalogRules>): ResolvedRate {
+    const rule = rules?.(code, () => snapshots.latest(code));
+    if (rule?.ineligible === true) return { ...unavailableRate(code), hidden: true, ineligible: true };
     const active = manualRates.activeFor(code, now);
-    return resolveRate({
+    const rate = resolveRate({
       code,
       now,
       thresholds: config,
       override: active.OVERRIDE,
       providerQuote: providerQuotes?.get(code) ?? null,
-      lastKnown: snapshots.latest(code),
+      lastKnown: rule === undefined ? snapshots.latest(code) : rule.lastKnown,
       fallback: active.FALLBACK,
     });
+    return rule === undefined ? rate : { ...rate, hidden: rule.hidden };
+  }
+
+  const currentRules = (): ReturnType<typeof catalogRules> => (catalog === undefined ? null : catalogRules(catalog));
+
+  function resolveAll(): readonly ResolvedRate[] {
+    const now = clock.now();
+    const rules = currentRules();
+    return codes().map((code) => resolve(code, now, rules));
   }
 
   return {
     async getRates() {
       await refreshIfDue();
-      const now = clock.now();
-      return codes().map((code) => resolve(code, now));
+      return resolveAll();
     },
     async getRate(code: QuotableCurrencyCode) {
       if (!codes().includes(code)) throw new TypeError('Rate code must be a quotable registry code');
       await refreshIfDue();
-      return resolve(code, clock.now());
+      return resolve(code, clock.now(), currentRules());
     },
     lastRefresh() {
       return record;
     },
-    snapshotRates() {
-      const now = clock.now();
-      return codes().map((code) => resolve(code, now));
-    },
+    snapshotRates: resolveAll,
   };
 }

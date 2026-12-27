@@ -14,6 +14,9 @@ import { providerErrorCategory } from './service';
  *   two requests never run at the same time.
  * - After a 429 nobody asks before the time the provider gave, or, without one, 1 minute, doubling up to 30.
  * - After a rejected key the automatic calls stop until the key changes, or a test or manual synchronization works.
+ * - Waits inside the process are measured on a monotonic clock, so adjusting the server's clock neither shortens nor stretches them.
+ * - Waits and the rejected key live in memory. After a restart: a success keeps its interval; a 429 counts as one full interval from that attempt,
+ *   because the exact time the provider asked for is no longer known; any other failure is tried at once, a rejected key one single time.
  * - A failure never removes or changes a stored rate.
  */
 
@@ -35,7 +38,9 @@ export interface SyncResult {
   readonly outcome: SyncOutcome;
   /** For `RATE_LIMITED` and `WAIT`. */
   readonly retryInSeconds: number | null;
-  /** Usable rates in the answer, for `OK`. */
+  /** Entries in the answer, of any kind, for `OK`. */
+  readonly received: number | null;
+  /** Accepted: entries with a value that can be used as a rate, for `OK`. Says nothing about their age or whether the site shows them. */
   readonly rates: number | null;
   /** Entries the answer carried malformed, for `OK`. */
   readonly rejected: number | null;
@@ -58,10 +63,15 @@ export interface SyncStatus {
 }
 
 export interface ProviderSync {
+  /** The provider is a simulation. */
+  readonly simulated: boolean;
   /** Synchronizes if it is due. Never rejects. */
   tick(): Promise<void>;
-  /** `within` runs in the transaction that stores the answer. */
-  syncNow(within?: () => void): Promise<SyncResult>;
+  /**
+   * `within(false)` runs in the transaction that stores the answer this call asked for. When the call joined a synchronization that was already running
+   * and it worked, `within(true)` runs once instead, after it: this call changed nothing itself.
+   */
+  syncNow(within?: (joined: boolean) => void): Promise<SyncResult>;
   testConnection(): Promise<SyncResult>;
   status(): SyncStatus;
 }
@@ -72,6 +82,8 @@ export interface ProviderSyncDependencies {
   readonly instruments: Pick<InstrumentRepository, 'applyAnswer'>;
   readonly health: ProviderHealthRepository;
   readonly clock: { now(): Date };
+  /** Milliseconds that only go forward. Default: the process's monotonic clock. */
+  readonly monotonic?: () => number;
   readonly newId: () => string;
   readonly intervalSeconds: number;
   readonly random?: () => number;
@@ -85,16 +97,16 @@ const MAX_UNKNOWN_WAIT_MS = 1_800_000;
 const AUTOMATIC_RETRIES = 2;
 
 type Kind = 'sync' | 'test';
-const plain = (outcome: SyncOutcome, retryInSeconds: number | null = null): SyncResult => ({ outcome, retryInSeconds, rates: null, rejected: null, applied: null });
+const plain = (outcome: SyncOutcome, retryInSeconds: number | null = null): SyncResult => ({ outcome, retryInSeconds, received: null, rates: null, rejected: null, applied: null });
 
 export function createProviderSync(deps: ProviderSyncDependencies): ProviderSync {
-  const { provider, credential, instruments, health, clock, newId, intervalSeconds, random = Math.random, onError } = deps;
+  const { provider, credential, instruments, health, clock, newId, intervalSeconds, random = Math.random, onError, monotonic = () => performance.now() } = deps;
   const intervalMs = intervalSeconds * 1000;
-  const nowMs = (): number => clock.now().getTime();
 
   const running = new Map<Kind, Promise<SyncResult>>();
   let queue: Promise<unknown> = Promise.resolve();
   const lastManual = new Map<Kind, { readonly at: number; readonly key: string }>();
+  // Every instant below is on the monotonic clock.
   let waitUntil: number | null = null;
   let unknownWaits = 0;
   /** Digest of the key the provider rejected, so that a new key is recognized without keeping the old one. */
@@ -104,19 +116,18 @@ export function createProviderSync(deps: ProviderSyncDependencies): ProviderSync
   let nextAt: number | null = null;
 
   const digest = (key: EltoqueCredential): string => (key.status === 'CONFIGURED' ? createHash('sha256').update(key.token).digest('hex') : key.status);
-  const secondsUntil = (at: number): number => Math.max(1, Math.ceil((at - nowMs()) / 1000));
-  /** A wait set before the server's clock was moved back must not last for days. */
-  const waiting = (): number | null => (waitUntil !== null && waitUntil > nowMs() && waitUntil - nowMs() <= 86_400_000 ? waitUntil : null);
+  const secondsUntil = (at: number): number => Math.max(1, Math.ceil((at - monotonic()) / 1000));
+  const waiting = (): number | null => (waitUntil !== null && waitUntil > monotonic() ? waitUntil : null);
 
   function dueAt(): number {
     if (nextAt === null) {
-      // After a restart: respect the interval if the last synchronization worked, and try at once otherwise.
       const { lastSuccess, lastFailure } = health.summary(provider.id);
       const worked = lastSuccess !== null && (lastFailure === null || lastSuccess.at >= lastFailure.at);
-      nextAt = worked ? Date.parse(lastSuccess.at) + intervalMs : nowMs();
+      const spaced = worked ? lastSuccess : lastFailure?.errorCategory === 'ProviderRateLimited' ? lastFailure : null;
+      // The only wait measured on the server's clock, the one that survives a restart: never more than one interval, wherever that clock is.
+      const remaining = spaced === null ? 0 : Date.parse(spaced.at) + intervalMs - clock.now().getTime();
+      nextAt = monotonic() + Math.min(Math.max(remaining, 0), intervalMs);
     }
-    // If the server's clock was moved back, wait one interval from now, not until the old date.
-    nextAt = Math.min(nextAt, nowMs() + Math.ceil(intervalMs * 1.1));
     return nextAt;
   }
 
@@ -131,7 +142,7 @@ export function createProviderSync(deps: ProviderSyncDependencies): ProviderSync
     if (error instanceof ProviderRateLimited) {
       const wait = error.retryAfter === undefined ? Math.min(UNKNOWN_WAIT_MS * 2 ** unknownWaits, MAX_UNKNOWN_WAIT_MS) : error.retryAfter * 1000;
       unknownWaits = error.retryAfter === undefined ? unknownWaits + 1 : 0;
-      waitUntil = nowMs() + wait;
+      waitUntil = monotonic() + wait;
       return plain('RATE_LIMITED', secondsUntil(waitUntil));
     }
     if (error instanceof ProviderInvalidResponse) return plain(error.reason === 'CLOCK' ? 'CLOCK_SKEW' : 'INVALID_RESPONSE');
@@ -161,7 +172,7 @@ export function createProviderSync(deps: ProviderSyncDependencies): ProviderSync
       const result = failed(error, digest(current));
       if (kind === 'sync') {
         lastOutcome = result.outcome;
-        nextAt = nowMs() + intervalMs * (1 + random() * 0.1);
+        nextAt = monotonic() + intervalMs * (1 + random() * 0.1);
         log(startedAt, error);
       }
       return result;
@@ -169,13 +180,18 @@ export function createProviderSync(deps: ProviderSyncDependencies): ProviderSync
     waitUntil = null;
     unknownWaits = 0;
     rejectedKey = null;
-    const result = { ...plain('OK'), rates: answer.instruments.filter((instrument) => instrument.cupPerUnit !== null).length, rejected: answer.rejectedCodes.length + answer.unidentified };
+    const result = {
+      ...plain('OK'),
+      received: answer.received ?? answer.instruments.length + answer.rejectedCodes.length + answer.unidentified,
+      rates: answer.instruments.filter((instrument) => instrument.cupPerUnit !== null).length,
+      rejected: answer.rejectedCodes.length + answer.unidentified,
+    };
     if (kind === 'test') {
       // The connection works again: do not make the rates wait for the next cycle.
-      if (lastOutcome !== null && lastOutcome !== 'OK') nextAt = nowMs();
+      if (lastOutcome !== null && lastOutcome !== 'OK') nextAt = monotonic();
       return result;
     }
-    nextAt = nowMs() + intervalMs * (1 + random() * 0.1);
+    nextAt = monotonic() + intervalMs * (1 + random() * 0.1);
     const applied = instruments.applyAnswer(answer, newId, within);
     lastOutcome = 'OK';
     log(startedAt, null);
@@ -192,29 +208,35 @@ export function createProviderSync(deps: ProviderSyncDependencies): ProviderSync
     return task;
   }
 
-  function manual(kind: Kind, within?: () => void): Promise<SyncResult> {
+  function manual(kind: Kind, within?: (joined: boolean) => void): Promise<SyncResult> {
     const active = running.get(kind);
-    if (active !== undefined) return active;
+    if (active !== undefined) {
+      return active.then((result) => {
+        if (result.outcome === 'OK') within?.(true);
+        return result;
+      });
+    }
     const current = credential();
     if (current.status !== 'CONFIGURED') return Promise.resolve(plain('NOT_CONFIGURED'));
     const limited = waiting();
     if (limited !== null) return Promise.resolve(plain('RATE_LIMITED', secondsUntil(limited)));
     const last = lastManual.get(kind);
     const key = digest(current);
-    const elapsed = last === undefined ? MANUAL_GAP_MS : nowMs() - last.at;
+    const elapsed = last === undefined ? MANUAL_GAP_MS : monotonic() - last.at;
     // Someone who has just changed the key can try it at once.
-    if (last?.key === key && elapsed >= 0 && elapsed < MANUAL_GAP_MS) return Promise.resolve(plain('WAIT', secondsUntil(last.at + MANUAL_GAP_MS)));
-    lastManual.set(kind, { at: nowMs(), key });
-    return run(kind, 0, within);
+    if (last?.key === key && elapsed < MANUAL_GAP_MS) return Promise.resolve(plain('WAIT', secondsUntil(last.at + MANUAL_GAP_MS)));
+    lastManual.set(kind, { at: monotonic(), key });
+    return run(kind, 0, () => within?.(false));
   }
 
   return {
+    simulated: provider.simulated ?? false,
     async tick() {
       try {
         const current = credential();
         if (current.status !== 'CONFIGURED' || digest(current) === rejectedKey || waiting() !== null) return;
         // A new key after a rejected one is tried at once.
-        if (rejectedKey === null && nowMs() < dueAt()) return;
+        if (rejectedKey === null && dueAt() > monotonic()) return;
         await run('sync', AUTOMATIC_RETRIES);
       } catch (error) {
         onError?.(error);
@@ -249,7 +271,7 @@ export function createProviderSync(deps: ProviderSyncDependencies): ProviderSync
         key: current.status,
         lastSuccessAt: lastSuccess?.at ?? null,
         lastFailureAt: lastFailure?.at ?? null,
-        nextSyncAt: !configured || rejected ? null : new Date(Math.max(rejectedKey === null ? dueAt() : nowMs(), limited ?? 0, nowMs())).toISOString(),
+        nextSyncAt: !configured || rejected ? null : new Date(clock.now().getTime() + Math.max(rejectedKey === null ? dueAt() : 0, limited ?? 0, monotonic()) - monotonic()).toISOString(),
         intervalSeconds,
         quota: provider.quota(),
       };

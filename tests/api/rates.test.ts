@@ -35,7 +35,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const CODES = ['USD', 'EUR', 'MLC', 'CAD', 'MXN', 'ZELLE', 'CLA'];
-const RATE_KEYS = ['code', 'cupPerUnit', 'status', 'ageSeconds', 'observedAt', 'source', 'isMock', 'isFallback', 'calculation', 'notPublished'];
+const RATE_KEYS = ['code', 'cupPerUnit', 'status', 'ageSeconds', 'freshness', 'observedAt', 'source', 'isMock', 'isFallback', 'calculation', 'notPublished'];
 const REQUEST_ID = /^req_[0-9a-f]{32}$/;
 const ISO_MS_Z = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const CONFIG = { freshMaxAgeSeconds: 21600, staleMaxAgeSeconds: 172800, refreshMinIntervalSeconds: 300 };
@@ -163,7 +163,7 @@ describe('provider failure is data, not an HTTP error (ARC-RATE-10, ARC-RATE-4)'
     const h = composed(provider);
     const body = await expectContractShape(await h.get());
     for (const rate of body.data.rates) {
-      expect(rate).toEqual({ code: rate.code, cupPerUnit: null, status: 'UNAVAILABLE', ageSeconds: null, observedAt: null, source: null, isMock: false, isFallback: false, calculation: null, notPublished: false });
+      expect(rate).toEqual({ code: rate.code, cupPerUnit: null, status: 'UNAVAILABLE', ageSeconds: null, freshness: null, observedAt: null, source: null, isMock: false, isFallback: false, calculation: null, notPublished: false });
     }
     expect(body.meta).toEqual({ providerStatus: 'UNAVAILABLE', generatedAt: new Date(T0).toISOString(), anyMock: false });
   });
@@ -193,7 +193,7 @@ describe('manual mode: no external provider (RATE_PROVIDER=manual → null)', ()
     });
     const body = await expectContractShape(await h.get());
     const [usd, ...others] = body.data.rates;
-    expect(usd).toEqual({ code: 'USD', cupPerUnit: '715.50', status: 'FRESH', ageSeconds: 0, observedAt: new Date(T0).toISOString(), source: 'manual', isMock: false, isFallback: false, calculation: null, notPublished: false });
+    expect(usd).toEqual({ code: 'USD', cupPerUnit: '715.50', status: 'FRESH', ageSeconds: 0, freshness: 'FRESH', observedAt: new Date(T0).toISOString(), source: 'manual', isMock: false, isFallback: false, calculation: null, notPublished: false });
     expect(others.every((rate) => rate.status === 'UNAVAILABLE')).toBe(true);
     expect(body.meta).toMatchObject({ providerStatus: 'DEGRADED', anyMock: false });
     expect(h.service.lastRefresh()).toBeNull();

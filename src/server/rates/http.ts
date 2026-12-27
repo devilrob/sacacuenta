@@ -87,6 +87,7 @@ export function composeRates(input: RateCompositionInput): { readonly service: O
       health: createProviderHealthRepository(db),
       config: input.config,
       clock,
+      syncIntervalSeconds: readEltoqueConfig().syncIntervalSeconds,
     });
     return { service, provider: { id: ELTOQUE_ID, kind: 'eltoque' } };
   }
@@ -101,6 +102,7 @@ export function composeRates(input: RateCompositionInput): { readonly service: O
     // Each provider observation also bumps exactly one refresh counter, best-effort.
     health: withRefreshCounters(createProviderHealthRepository(db), metricsCounterFor(db, () => clock.now())),
     codes: () => quotableCodes(instruments),
+    catalog: instruments,
   });
   return { service, provider: provider === null ? null : { id: provider.id, kind: provider.kind } };
 }
@@ -155,9 +157,9 @@ export function defaultProviderSync(): ProviderSync | null {
   const db = openDatabase({ dataDir });
   const slot = syncSlot();
   if (slot.current?.db === db) return slot.current.sync;
-  const { baseUrl, syncIntervalSeconds } = readEltoqueConfig();
+  const { baseUrl, syncIntervalSeconds, simulated } = readEltoqueConfig();
   const sync = createProviderSync({
-    provider: new EltoqueClient({ baseUrl, fetch: (input, init) => globalThis.fetch(input, init) }),
+    provider: new EltoqueClient({ baseUrl, simulated, fetch: (input, init) => globalThis.fetch(input, init) }),
     credential: () => readEltoqueCredential(),
     instruments: createInstrumentRepository(db),
     health: withRefreshCounters(createProviderHealthRepository(db), metricsCounterFor(db)),
@@ -199,6 +201,8 @@ export interface ApiRate {
   readonly cupPerUnit: string | null;
   readonly status: ResolvedRate['status'];
   readonly ageSeconds: number | null;
+  /** By age alone: `FRESH` or `STALE`; `null` when UNAVAILABLE. `isFallback` and `source` say the rest. */
+  readonly freshness: ResolvedRate['freshness'];
   readonly observedAt: string | null;
   readonly source: string | null;
   readonly isMock: boolean;
@@ -215,6 +219,7 @@ function toApiRate(rate: ResolvedRate): ApiRate {
     cupPerUnit: rate.cupPerUnit,
     status: rate.status,
     ageSeconds: rate.ageSeconds,
+    freshness: rate.freshness,
     observedAt: rate.observedAt,
     source: rate.source,
     isMock: rate.isMock,

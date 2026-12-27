@@ -56,6 +56,7 @@ export type ProviderEnv = {
   readonly ELTOQUE_API_TOKEN?: string;
   readonly ELTOQUE_API_TOKEN_FILE?: string;
   readonly ELTOQUE_BASE_URL: string;
+  readonly ELTOQUE_SIMULATED?: 'true';
   /** The throwaway certificate of the simulated elTOQUE (tests/support/eltoque-simulator.mjs). */
   readonly NODE_EXTRA_CA_CERTS?: string;
 };

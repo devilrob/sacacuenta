@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ProviderAuthFailed, ProviderInvalidResponse, ProviderRateLimited, ProviderTimeout, ProviderUnavailable } from '../../../src/domain/rates/errors';
 import { EltoqueClient } from '../../../src/server/providers/eltoque';
+import { composeRates } from '../../../src/server/rates/http';
 import { createProviderSync } from '../../../src/server/rates/sync';
 import { cleanUp, environment } from '../../rates/support';
 import { json, loopbackFetch, startStub, STUB_BASE_URL, syntheticBody, type Stub, type StubHandler } from './stub';
@@ -59,6 +60,27 @@ describe('real HTTP exchange', () => {
     expect(down.sleeps).toEqual([375, 750]);
     const recovering = await setup((_request, response, call) => (call === 1 ? json(response, 500, '{}') : json(response, 200, syntheticBody())));
     expect((await recovering.get(2)).instruments).toHaveLength(3);
+  });
+
+  it('end to end: with last-known data a failing upstream is served as STALE fallback, never FRESH, and yields to a newer backup', async () => {
+    const { client, stub } = await setup((_request, response, call) => (call === 1 ? json(response, 200, syntheticBody()) : json(response, 503, '{}')));
+    const env = environment();
+    // The stub dates its answers in July 2026; the rate service reads them ten minutes after the answer, still inside the fresh limit.
+    let now = Date.parse('2026-07-20T21:00:00Z');
+    let elapsed = 0;
+    const clock = { now: () => new Date(now) };
+    const sync = createProviderSync({ provider: client, credential: () => ({ status: 'CONFIGURED', token: TOKEN, source: 'env' }), instruments: env.instruments, health: env.health, clock, monotonic: () => elapsed, newId: env.ids.newId, intervalSeconds: 600, random: () => 0 });
+    const usd = () => composeRates({ dataDir: env.dataDir, rateProvider: 'eltoque', config: { freshMaxAgeSeconds: 21_600, staleMaxAgeSeconds: 172_800, refreshMinIntervalSeconds: 300 }, clock }).service.snapshotRates()[0];
+    await sync.tick();
+    expect(usd()).toMatchObject({ code: 'USD', status: 'FRESH', isFallback: false, cupPerUnit: '111', source: 'eltoque' });
+    now += 600_000;
+    elapsed += 600_000;
+    await sync.tick();
+    expect(stub.requests).toHaveLength(4); // the first, and three attempts of the second
+    expect(usd()).toMatchObject({ status: 'STALE', isFallback: true, cupPerUnit: '111', source: 'eltoque' });
+    expect(env.health.summary('eltoque-v2').lastFailure?.errorCategory).toBe('ProviderUnavailable');
+    env.manualRepository.insert({ id: env.ids.newId(), code: 'USD', cupPerUnit: '120', mode: 'FALLBACK', reason: 'prueba', createdBy: 'admin:prueba', createdAt: new Date(now).toISOString(), expiresAt: null, revokedAt: null });
+    expect(usd()).toMatchObject({ cupPerUnit: '120', source: 'manual', isFallback: true });
   });
 
   it('a dropped connection is retried', async () => {

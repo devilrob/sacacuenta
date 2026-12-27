@@ -1,4 +1,5 @@
 /** Author: Roberto Martin — www.getconnection.us */
+import { PROVIDER, SOURCE } from '../words';
 
 /** The admin rates API (all guarded server-side; the page itself carries no data). */
 export const STATUS_URL = '/api/admin/rates';
@@ -7,7 +8,17 @@ export const revokeUrl = (id: string): string => `/api/admin/rates/manual/${enco
 
 export interface StatusView {
   readonly provider: { readonly id: string; readonly kind: string } | null;
-  readonly rates: readonly { readonly code: string; readonly status: string; readonly ageSeconds: number | null; readonly source: string | null; readonly cupPerUnit: string | null }[];
+  readonly rates: readonly {
+    readonly code: string;
+    readonly status: string;
+    readonly ageSeconds: number | null;
+    readonly freshness: 'FRESH' | 'STALE' | null;
+    readonly source: string | null;
+    readonly cupPerUnit: string | null;
+    readonly isMock: boolean;
+    readonly isFallback: boolean;
+    readonly eligible: boolean;
+  }[];
   readonly health: { readonly lastSuccessAt: string | null; readonly lastFailureAt: string | null; readonly lastFailureCategory: string | null };
   readonly manualRates: readonly { readonly id: string; readonly code: string; readonly mode: string; readonly cupPerUnit: string; readonly reason: string; readonly expiresAt: string | null }[];
   readonly anyMock: boolean;
@@ -33,3 +44,30 @@ export function createRequest(values: { code: string; mode: string; cupPerUnit: 
 }
 
 export const revokeRequest = (): RequestInit => ({ method: 'POST', headers: JSON_HEADERS, credentials: 'same-origin', body: '{}' });
+
+/** Words for what the API reports as codes. Each fact of a rate has its own column: how recent, whether it may be used, where it comes from, backup or not. */
+type RateRow = StatusView['rates'][number];
+
+export const MODE: Readonly<Record<string, string>> = { OVERRIDE: 'Prioritaria', FALLBACK: 'Respaldo' };
+
+export const freshnessLabel = ({ freshness }: Pick<RateRow, 'freshness'>): string => (freshness === null ? '—' : freshness === 'FRESH' ? 'Reciente' : 'No reciente');
+
+export function validityLabel({ status, eligible }: Pick<RateRow, 'status' | 'eligible'>): string {
+  if (!eligible) return 'No se usa: el proveedor ya no la publica como moneda';
+  return status === 'UNAVAILABLE' ? 'Sin tasa' : status === 'EXPIRED' ? 'Vencida' : 'Vigente';
+}
+
+export function originLabel({ source, isMock }: Pick<RateRow, 'source' | 'isMock'>): string {
+  if (source === null) return '—';
+  return isMock ? 'Datos simulados' : (SOURCE[source] ?? 'Otra');
+}
+
+export const fallbackLabel = ({ isFallback, source }: Pick<RateRow, 'isFallback' | 'source'>): string => (!isFallback ? 'No' : source === 'manual' ? 'Respaldo manual' : 'Último dato conocido');
+
+export const providerLabel = (provider: StatusView['provider']): string => (provider === null ? 'ninguno (solo tasas manuales)' : (PROVIDER[provider.kind] ?? 'otro'));
+
+/** The currency a link asks to preselect (`?code=MLC`), only if a manual rate can be created for it. */
+export function requestedCode(search: string, rates: readonly Pick<RateRow, 'code' | 'eligible'>[]): string | null {
+  const code = new URLSearchParams(search).get('code');
+  return rates.some((rate) => rate.eligible && rate.code === code) ? code : null;
+}

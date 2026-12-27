@@ -393,7 +393,7 @@ describe('GET /api/admin/rates status', () => {
     expect(data.anyMock).toBe(true);
     expect(data.health).toEqual({ lastSuccessAt: iso(T0), lastFailureAt: null, lastFailureCategory: null });
     const usdRate = data.rates.find((r: { code: string }) => r.code === 'USD');
-    expect(usdRate).toEqual({ code: 'USD', status: 'FRESH', ageSeconds: 120, source: 'mock', observedAt: iso(T0), cupPerUnit: '710.00', isMock: true, isFallback: false });
+    expect(usdRate).toEqual({ code: 'USD', status: 'FRESH', ageSeconds: 120, source: 'mock', observedAt: iso(T0), cupPerUnit: '710.00', isMock: true, isFallback: false, freshness: 'FRESH', notPublished: false, hidden: false, eligible: true });
     expect(data.rates.length).toBeGreaterThan(1);
   });
 

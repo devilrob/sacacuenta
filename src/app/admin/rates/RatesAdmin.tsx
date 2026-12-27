@@ -1,7 +1,9 @@
 'use client';
 /** Author: Roberto Martin — www.getconnection.us */
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { CREATE_URL, STATUS_URL, createRequest, outcomeOf, revokeRequest, revokeUrl, type RatesOutcome, type StatusView } from './logic';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { havanaDate } from '../../../i18n/havana-date';
+import { ERROR, duration, value } from '../words';
+import { CREATE_URL, MODE, STATUS_URL, createRequest, fallbackLabel, freshnessLabel, originLabel, outcomeOf, providerLabel, requestedCode, revokeRequest, revokeUrl, validityLabel, type RatesOutcome, type StatusView } from './logic';
 import { leaveIfSignedOut } from '../session-expired';
 
 const MESSAGES: Record<RatesOutcome, string> = {
@@ -10,6 +12,12 @@ const MESSAGES: Record<RatesOutcome, string> = {
   invalid: 'Los datos enviados no son válidos.',
   notFound: 'La tasa no existe o ya fue revocada.',
   error: 'No se pudo completar la solicitud. Inténtalo de nuevo.',
+};
+
+const when = (instant: string | null): string => {
+  if (instant === null) return 'nunca';
+  const { date, time } = havanaDate(instant);
+  return `${date}, ${time}`;
 };
 
 /**
@@ -21,6 +29,8 @@ export function RatesAdmin() {
   const [status, setStatus] = useState<StatusView | null>(null);
   const [outcome, setOutcome] = useState<RatesOutcome | null>(null);
   const [busy, setBusy] = useState(false);
+  const codeInput = useRef<HTMLInputElement>(null);
+  const valueInput = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async (): Promise<void> => {
     try {
@@ -41,8 +51,16 @@ export function RatesAdmin() {
     const controller = new AbortController();
     fetch(STATUS_URL, { credentials: 'same-origin', cache: 'no-store', signal: controller.signal })
       .then(async (response) => {
-        if (response.ok) setStatus(((await response.json()) as { data: StatusView }).data);
-        else {
+        if (response.ok) {
+          const { data } = (await response.json()) as { data: StatusView };
+          setStatus(data);
+          // Opened from a link of one currency: it is already written, and the next thing to write is its value.
+          const code = requestedCode(window.location.search, data.rates);
+          if (code !== null && codeInput.current?.value === '') {
+            codeInput.current.value = code;
+            requestAnimationFrame(() => valueInput.current?.focus());
+          }
+        } else {
           leaveIfSignedOut(response.status);
           setOutcome(outcomeOf(response.status));
         }
@@ -104,30 +122,35 @@ export function RatesAdmin() {
       {status !== null && (
         <>
           <p>
-            Proveedor: {status.provider === null ? 'ninguno (solo tasas manuales)' : `${status.provider.id} (${status.provider.kind})`}
-            {status.anyMock ? ' · datos de prueba' : ''}
+            Proveedor: {providerLabel(status.provider)}
+            {status.anyMock ? ' · datos simulados: las tasas automáticas son inventadas' : ''}
           </p>
           <p>
-            Último éxito: {status.health.lastSuccessAt ?? '—'} · Último fallo: {status.health.lastFailureAt ?? '—'} ({status.health.lastFailureCategory ?? '—'})
+            Última respuesta correcta: {when(status.health.lastSuccessAt)} · Último fallo: {when(status.health.lastFailureAt)}
+            {status.health.lastFailureCategory === null ? '' : ` (${ERROR[status.health.lastFailureCategory] ?? 'Error'})`} · Hora de La Habana
           </p>
           <table className="admin-rates__table">
             <thead>
               <tr>
-                <th>Código</th>
-                <th>Estado</th>
-                <th>Edad (s)</th>
-                <th>Fuente</th>
-                <th>CUP</th>
+                <th scope="col">Moneda</th>
+                <th scope="col">CUP por unidad</th>
+                <th scope="col">Antigüedad</th>
+                <th scope="col">Actualidad</th>
+                <th scope="col">Validez</th>
+                <th scope="col">Origen</th>
+                <th scope="col">Respaldo</th>
               </tr>
             </thead>
             <tbody>
               {status.rates.map((rate) => (
-                <tr key={rate.code}>
-                  <td>{rate.code}</td>
-                  <td>{rate.status}</td>
-                  <td>{rate.ageSeconds ?? '—'}</td>
-                  <td>{rate.source ?? '—'}</td>
-                  <td>{rate.cupPerUnit ?? '—'}</td>
+                <tr key={rate.code} data-code={rate.code}>
+                  <th scope="row">{rate.code}</th>
+                  <td data-label="CUP por unidad">{value(rate.cupPerUnit)}</td>
+                  <td data-label="Antigüedad">{rate.ageSeconds === null ? '—' : duration(rate.ageSeconds)}</td>
+                  <td data-label="Actualidad">{freshnessLabel(rate)}</td>
+                  <td data-label="Validez">{validityLabel(rate)}</td>
+                  <td data-label="Origen">{originLabel(rate)}</td>
+                  <td data-label="Respaldo">{fallbackLabel(rate)}</td>
                 </tr>
               ))}
             </tbody>
@@ -136,7 +159,8 @@ export function RatesAdmin() {
           <ul className="admin-rates__list">
             {status.manualRates.map((rate) => (
               <li key={rate.id}>
-                {rate.code} · {rate.mode} · {rate.cupPerUnit} · {rate.reason}
+                {rate.code} · {MODE[rate.mode] ?? rate.mode} · {rate.cupPerUnit} · {rate.reason}
+                {rate.expiresAt === null ? ' · sin fecha de fin' : ` · hasta ${when(rate.expiresAt)}`}
                 <button className="admin-rates__button" type="button" onClick={() => void revoke(rate.id)} disabled={busy}>
                   Revocar
                 </button>
@@ -148,14 +172,14 @@ export function RatesAdmin() {
       <h2 className="admin-rates__subtitle">Nueva tasa manual</h2>
       <form className="admin-rates__form" onSubmit={(event) => void create(event)}>
         <label htmlFor="rate-code">Código</label>
-        <input className="admin-rates__input" id="rate-code" name="code" type="text" required maxLength={8} />
+        <input ref={codeInput} className="admin-rates__input" id="rate-code" name="code" type="text" required maxLength={8} />
         <label htmlFor="rate-mode">Modo</label>
         <select className="admin-rates__input" id="rate-mode" name="mode" required defaultValue="OVERRIDE">
-          <option value="OVERRIDE">OVERRIDE</option>
-          <option value="FALLBACK">FALLBACK</option>
+          <option value="OVERRIDE">Prioritaria: se usa siempre</option>
+          <option value="FALLBACK">Respaldo: si la automática falta o falla</option>
         </select>
         <label htmlFor="rate-value">CUP por unidad</label>
-        <input className="admin-rates__input" id="rate-value" name="cupPerUnit" type="text" inputMode="decimal" required maxLength={16} />
+        <input ref={valueInput} className="admin-rates__input" id="rate-value" name="cupPerUnit" type="text" inputMode="decimal" required maxLength={16} />
         <label htmlFor="rate-reason">Motivo</label>
         <input className="admin-rates__input" id="rate-reason" name="reason" type="text" required maxLength={500} />
         <label htmlFor="rate-expires">Vence (opcional)</label>

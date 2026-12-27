@@ -2,7 +2,8 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { pending, resultMessage, stateMessage, duration, ago, value, type ActionResult, type EltoqueStatus } from '../../src/app/admin/eltoque/logic';
+import { pending, resultMessage, stateMessage, ago, type ActionResult, type EltoqueStatus } from '../../src/app/admin/eltoque/logic';
+import { duration, value } from '../../src/app/admin/words';
 import AdminEltoquePage from '../../src/app/admin/eltoque/page';
 import { ProviderAuthFailed, ProviderUnavailable } from '../../src/domain/rates/errors';
 import { createAdminAuditRepository } from '../../src/server/db/admin-audit-repository';
@@ -129,6 +130,60 @@ describe('showing and hiding currencies', () => {
   });
 });
 
+describe('what a synchronization did, in numbers that mean one thing (F4)', () => {
+  it('received, accepted and published are different counts', async () => {
+    const env = setup();
+    env.instruments.applyAnswer({ observedAt: iso(T0), receivedAt: iso(T0), instruments: [instrument('CAD', '349')], rejectedCodes: [], unidentified: 0 }, env.ids.newId);
+    env.instruments.setVisible('CAD', false, iso(T0));
+    env.provider.extra = { unidentified: 1 };
+    const { result } = await dataOf(await handleEltoqueAction(env.request(), 'sync', env.options));
+    // USD, CAD, GBP, BTC and one unreadable entry; BTC is never a rate; CAD is hidden and GBP is not activated.
+    expect(result).toMatchObject({ outcome: 'OK', received: 5, rates: 3, published: 1 });
+  });
+
+  it('three-day-old data are accepted but not published as valid, and the message says so', async () => {
+    const env = setup();
+    env.provider.published = [instrument('USD', '500')];
+    env.provider.extra = { observedAt: iso(T0 - 3 * 86_400_000) };
+    const { result } = await dataOf(await handleEltoqueAction(env.request(), 'sync', env.options));
+    expect(env.rate('USD').status).toBe('EXPIRED');
+    expect(result).toMatchObject({ received: 1, rates: 1, published: 0 });
+    const message = resultMessage('sync', result);
+    expect(message.tone).toBe('warn');
+    expect(message.text).toContain('Aceptadas: 1 tasa. Publicadas en el sitio: 0 tasas vigentes. 1 aceptada no se ve');
+    expect(`${message.title} ${message.text}`).not.toContain('al día');
+  });
+
+  it('a click that joins an automatic synchronization is traceable by its own request (A1)', async () => {
+    const env = setup();
+    const [, response] = await Promise.all([env.sync.tick(), handleEltoqueAction(env.request(), 'sync', env.options), handleEltoqueAction(env.request(), 'sync', env.options)]);
+    expect(response.status).toBe(200);
+    expect(env.provider.calls).toHaveLength(1);
+    expect(env.audit()).toEqual([['rates_sync_join', null], ['rates_sync_join', null]]);
+    const ids = migrationExecutor(env.db).all('SELECT DISTINCT request_id FROM admin_audit');
+    expect(ids).toHaveLength(2);
+    expect(ids.map((row) => row['request_id'])).toContain(response.headers.get('x-request-id'));
+  });
+});
+
+describe('a simulated elTOQUE is always labelled (F5)', () => {
+  it('its values are test data everywhere, and stay so until a real answer replaces them', async () => {
+    const env = setup();
+    expect(env.status().simulated).toBe(false);
+    env.provider.extra = { isMock: true };
+    await env.sync.syncNow();
+    expect(env.rate('USD')).toMatchObject({ cupPerUnit: '500', isMock: true });
+    expect(env.snapshots.latest('USD')?.isMock).toBe(true);
+    expect(env.status().simulated).toBe(true);
+    env.provider.extra = {};
+    env.advance(60);
+    await env.sync.syncNow();
+    expect(env.rate('USD').isMock).toBe(false);
+    expect(env.snapshots.latest('USD')?.isMock).toBe(false); // the same value, but a new row: the history says which one was real
+    expect(env.status().simulated).toBe(false);
+  });
+});
+
 describe('the page', () => {
   it('renders no data on the server and does not exist while admin is disabled', () => {
     vi.stubEnv('ADMIN_USERNAME', 'operator');
@@ -150,10 +205,11 @@ describe('the page', () => {
     expect(new Set(titles).size).toBe(states.length);
     expect(stateMessage({ ...status, connection: null }).title).toBe('Apagado');
     const outcomes = ['OK', 'NOT_CONFIGURED', 'AUTH_REJECTED', 'RATE_LIMITED', 'NO_CONNECTION', 'INVALID_RESPONSE', 'CLOCK_SKEW', 'WAIT', 'DISABLED'] as const;
-    for (const outcome of outcomes) expect(resultMessage('test', { outcome, retryInSeconds: 90, rates: 3, rejected: 0, applied: null }).title).not.toBe('');
-    expect(resultMessage('sync', { outcome: 'RATE_LIMITED', retryInSeconds: 90, rates: null, rejected: null, applied: null }).text).toBe('Prueba otra vez en 2 min.');
-    expect(resultMessage('sync', { outcome: 'OK', retryInSeconds: null, rates: 3, rejected: 1, applied: { changes: [{ code: 'USD', from: '500', to: '512.5' }], discovered: ['GBP'], unpublished: ['CAD'] } })).toEqual({
-      tone: 'warn', title: '3 tasas al día.', text: 'USD: 500 → 512,5. Aparecen por primera vez: GBP. Ya no se publican: CAD. 1 dato llegó dañado y se ignoró.',
+    for (const outcome of outcomes) expect(resultMessage('test', { outcome, retryInSeconds: 90, received: 4, rates: 3, rejected: 0, published: 3, applied: null }).title).not.toBe('');
+    expect(resultMessage('sync', { outcome: 'RATE_LIMITED', retryInSeconds: 90, received: null, rates: null, rejected: null, published: null, applied: null }).text).toBe('Prueba otra vez en 2 min.');
+    expect(resultMessage('sync', { outcome: 'OK', retryInSeconds: null, received: 5, rates: 3, rejected: 1, published: 2, applied: { changes: [{ code: 'USD', from: '500', to: '512.5' }], discovered: ['GBP'], unpublished: ['CAD'] } })).toEqual({
+      tone: 'warn', title: 'Sincronización terminada.',
+      text: 'Recibidos: 5 datos. Aceptadas: 3 tasas. Publicadas en el sitio: 2 tasas vigentes. 1 aceptada no se ve con el valor de elTOQUE: por antigüedad, por estar sin activar u oculta, o porque manda una tasa manual. USD: 500 → 512,5. Aparecen por primera vez: GBP. Ya no se publican: CAD. 1 dato llegó dañado y se ignoró.',
     });
     expect(pending(status)).toEqual(['Sin tasa: EUR, MLC, MXN, ZELLE, CLA. Puedes poner una a mano.', 'elTOQUE publica una moneda nueva: GBP, Nombre GBP. No es pública todavía.']);
   });

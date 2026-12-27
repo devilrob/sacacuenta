@@ -4,8 +4,8 @@ import type { ConfigIssue, EnvSource } from './load-config';
 import { RESERVED_LITERALS } from './secret-redaction';
 
 /**
- * elTOQUE provider configuration (`ELTOQUE_API_TOKEN` or `ELTOQUE_API_TOKEN_FILE`, `ELTOQUE_BASE_URL`, `ELTOQUE_SYNC_INTERVAL_SECONDS`;
- * cross rules CFG-X4 and CFG-X8).
+ * elTOQUE provider configuration (`ELTOQUE_API_TOKEN` or `ELTOQUE_API_TOKEN_FILE`, `ELTOQUE_BASE_URL`, `ELTOQUE_SYNC_INTERVAL_SECONDS`,
+ * `ELTOQUE_SIMULATED`; cross rules CFG-X4, CFG-X8 and CFG-X9).
  * Same design as `rates.ts` and `admin.ts`: `loadConfig` validates both variables at startup through `parseEltoqueConfig`
  * (format only; issues name a variable and a rule, never a value), and server code reads the already-validated values
  * through `readEltoqueConfig`. The general `Config` and `RuntimeConfig` shapes are unchanged. Pure: the env object is passed in.
@@ -31,6 +31,8 @@ export interface EltoqueConfig {
   readonly apiTokenFile: string | undefined;
   /** Time between two automatic synchronizations. */
   readonly syncIntervalSeconds: number;
+  /** The base URL is a simulated API with invented values: everything it gives is labelled as test data. */
+  readonly simulated: boolean;
 }
 
 /** `ELTOQUE_SYNC_INTERVAL_SECONDS`: default and range. elTOQUE recalculates at most once a minute. */
@@ -41,7 +43,7 @@ export interface ParsedEltoqueConfig {
   /** Per-variable issues (E≡U: unset and empty both mean "not supplied"). */
   readonly issues: readonly ConfigIssue[];
   /**
-   * CFG-X8 (the key comes from the variable or from the file, never both) and CFG-X4 (`RATE_PROVIDER=eltoque` requires one of them),
+   * CFG-X9 (a simulation has its own `ELTOQUE_BASE_URL`: the real service is never labelled as simulated), CFG-X8 (the key comes from the variable or from the file, never both) and CFG-X4 (`RATE_PROVIDER=eltoque` requires one of them),
    * evaluated only when every per-variable rule passed; `null` when they hold. A configured file that does not exist yet is not an error: the
    * owner can add it later without a restart.
    */
@@ -115,12 +117,17 @@ export function parseEltoqueConfig(env: EnvSource): ParsedEltoqueConfig {
     else issues.push({ variable: 'ELTOQUE_BASE_URL', rule: 'ELTOQUE_BASE_URL_FORMAT' });
   }
 
+  const rawSimulated = env['ELTOQUE_SIMULATED'];
+  if (supplied(rawSimulated) && rawSimulated !== 'true' && rawSimulated !== 'false') issues.push({ variable: 'ELTOQUE_SIMULATED', rule: 'ELTOQUE_SIMULATED_BOOLEAN' });
+  const simulated = rawSimulated === 'true';
+
   let crossIssue: ConfigIssue | null = null;
   if (issues.length === 0) {
-    if (apiToken !== undefined && apiTokenFile !== undefined) crossIssue = { variable: 'ELTOQUE_API_TOKEN_FILE', rule: 'CFG-X8' };
+    if (simulated && new URL(baseUrl).hostname === new URL(ELTOQUE_DEFAULT_BASE_URL).hostname) crossIssue = { variable: 'ELTOQUE_SIMULATED', rule: 'CFG-X9' };
+    else if (apiToken !== undefined && apiTokenFile !== undefined) crossIssue = { variable: 'ELTOQUE_API_TOKEN_FILE', rule: 'CFG-X8' };
     else if (env['RATE_PROVIDER'] === 'eltoque' && apiToken === undefined && apiTokenFile === undefined) crossIssue = { variable: 'ELTOQUE_API_TOKEN', rule: 'CFG-X4' };
   }
-  return { value: Object.freeze({ apiToken, baseUrl, apiTokenFile, syncIntervalSeconds }), issues, crossIssue };
+  return { value: Object.freeze({ apiToken, baseUrl, apiTokenFile, syncIntervalSeconds, simulated }), issues, crossIssue };
 }
 
 /**

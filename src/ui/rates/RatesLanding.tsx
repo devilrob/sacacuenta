@@ -1,5 +1,5 @@
 /** Author: Roberto Martin — www.getconnection.us */
-import { fallbackNote, formatAge, formatObservedAt, rateAttribution, sourceText, type RateAttribution, type RatesDictionary, type RateView } from './model';
+import { fallbackNote, formatAge, formatObservedAt, rateAttribution, shownStatus, sourceText, type RateAttribution, type RatesDictionary, type RateView } from './model';
 import './rates.css';
 
 export type RatesLandingProps = {
@@ -43,11 +43,12 @@ export function ProviderAttribution({ attribution }: { attribution: RateAttribut
 export function RateCard({ rate, dictionary }: { rate: RateView; dictionary: RatesDictionary }) {
   const attribution = rateAttribution(rate.source, rate.isMock, dictionary);
   const source = attribution === null ? sourceText(rate, dictionary.rateSource) : null;
+  const status = shownStatus(rate, dictionary);
   return (
-    <li className={`rate-card rate-card--${rate.status.toLowerCase()}`}>
+    <li className={`rate-card rate-card--${status.toLowerCase()}`}>
       <div className="rate-card__head">
         <h2 className="rate-card__code">{rate.code}</h2>
-        <RateStatusBadge status={rate.status} dictionary={dictionary} />
+        <RateStatusBadge status={status} dictionary={dictionary} />
       </div>
       {rate.cupPerUnit === null ? (
         <p className="rate-card__value rate-card__value--none">{dictionary.rates.noValue}</p>
@@ -59,7 +60,7 @@ export function RateCard({ rate, dictionary }: { rate: RateView; dictionary: Rat
           <span className="rate-card__unit">{dictionary.rates.unit}</span>
         </p>
       )}
-      <p className="rate-card__help">{dictionary.rateStatusHelp[rate.status]}</p>
+      <p className="rate-card__help">{dictionary.rateStatusHelp[status]}</p>
       {rate.ageSeconds === null ? null : <p className="rate-card__meta">{formatAge(rate.ageSeconds, dictionary.rates)}</p>}
       {rate.observedAt ? (
         <p className="rate-card__meta">

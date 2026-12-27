@@ -22,6 +22,7 @@ export const ADMIN_AUDIT_SUMMARIES = {
   manual_rate_create: 'Manual rate created.',
   manual_rate_revoke: 'Manual rate revoked.',
   rates_sync: 'Rates synchronized by the administrator.',
+  rates_sync_join: 'Administrator joined a rate synchronization that was already running.',
   instrument_show: 'Currency shown on the site.',
   instrument_hide: 'Currency hidden from the site.',
   // One fixed text per action; no name, URL, content, token or request body is ever copied in.

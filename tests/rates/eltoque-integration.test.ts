@@ -189,7 +189,7 @@ describe('composition in the application', () => {
     env.instruments.setVisible('CAD', false, now.toISOString());
     const { data } = (await (await handleRatesRequest()).json()) as { data: { provider: unknown; rates: Record<string, unknown>[] } };
     expect(data.rates.map((rate) => rate['code'])).toEqual(['USD', 'EUR', 'MLC', 'MXN', 'ZELLE', 'CLA']);
-    expect(data.rates[0]).toEqual({ code: 'USD', status: 'FRESH', cupPerUnit: '111', observedAt: expect.any(String), ageSeconds: expect.any(Number), source: 'eltoque', isMock: false, isFallback: false, calculation: 'MEDIAN', notPublished: false });
+    expect(data.rates[0]).toEqual({ code: 'USD', status: 'FRESH', cupPerUnit: '111', observedAt: expect.any(String), ageSeconds: expect.any(Number), freshness: 'FRESH', source: 'eltoque', isMock: false, isFallback: false, calculation: 'MEDIAN', notPublished: false });
     expect(data.rates.find((rate) => rate['code'] === 'MLC')).toMatchObject({ status: 'UNAVAILABLE', notPublished: true });
     expect(offeredCurrencies()).not.toContain('CAD');
     expect(offeredCurrencies('all')).toContain('CAD');

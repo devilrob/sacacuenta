@@ -71,11 +71,12 @@ describe('automatic synchronization', () => {
     await run(env, 2 * INTERVAL);
     expect(env.provider.calls).toHaveLength(3);
     expect(env.sync.status().state).toBe('NO_CONNECTION');
-    expect(env.rate('USD')).toMatchObject({ status: 'FRESH', cupPerUnit: '500', isFallback: false, ageSeconds: 2 * INTERVAL });
+    // The rule of 1.0.2: after a failure the stored value is the last known one, a fallback, never FRESH.
+    expect(env.rate('USD')).toMatchObject({ status: 'STALE', cupPerUnit: '500', isFallback: true, ageSeconds: 2 * INTERVAL });
     env.recover();
     await run(env, INTERVAL);
     expect(env.sync.status().state).toBe('OK');
-    expect(env.rate('USD').ageSeconds).toBe(0);
+    expect(env.rate('USD')).toMatchObject({ status: 'FRESH', isFallback: false, ageSeconds: 0 });
     expect(env.health.recentFailures('eltoque-v2', 5).map((entry) => entry.errorCategory)).toEqual(['ProviderTimeout', 'ProviderTimeout']);
   });
 

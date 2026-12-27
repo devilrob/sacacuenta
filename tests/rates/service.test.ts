@@ -106,7 +106,7 @@ describe('refresh on demand and persistence (ARC-RATE-6)', () => {
     expect(h.provider.calls).toHaveLength(1);
     expect(h.provider.calls[0]!.now.toISOString()).toBe(T0);
     expect(byCode(rates, 'USD')).toEqual({
-      code: 'USD', status: 'FRESH', cupPerUnit: '710.00', observedAt: T0, ageSeconds: 0, source: 'mock', isMock: true, isFallback: false,
+      code: 'USD', status: 'FRESH', cupPerUnit: '710.00', observedAt: T0, ageSeconds: 0, freshness: 'FRESH', source: 'mock', isMock: true, isFallback: false,
     });
     expect(byCode(rates, 'EUR')?.status).toBe('UNAVAILABLE');
     const stored = h.snapshots.latestSet();
@@ -266,7 +266,7 @@ describe('provider failure degrades, never throws (ARC-RATE-4/10)', () => {
     h.advance(600);
     h.provider.next = async () => ({ quotes: [null] }) as unknown as RateSet;
     expect(byCode(await h.service.getRates(), 'USD')).toEqual({
-      code: 'USD', status: 'STALE', cupPerUnit: '710.00', observedAt: T0, ageSeconds: 600, source: 'mock', isMock: true, isFallback: true,
+      code: 'USD', status: 'STALE', cupPerUnit: '710.00', observedAt: T0, ageSeconds: 600, freshness: 'FRESH', source: 'mock', isMock: true, isFallback: true,
     });
     expect(h.service.lastRefresh()).toEqual({ attemptedAt: '2026-09-23T12:10:00.000Z', outcome: 'FAILURE', errorCategory: 'ProviderInvalidResponse' });
     expect(h.snapshots.history('USD').map((row) => row.cupPerUnit)).toEqual(['710.00']);
@@ -304,7 +304,7 @@ describe('provider failure degrades, never throws (ARC-RATE-4/10)', () => {
     h.provider.next = async () => { throw new ProviderTimeout(); };
     const usdRate = byCode(await h.service.getRates(), 'USD');
     expect(usdRate).toEqual({
-      code: 'USD', status: 'STALE', cupPerUnit: '710.00', observedAt: T0, ageSeconds: 600, source: 'mock', isMock: true, isFallback: true,
+      code: 'USD', status: 'STALE', cupPerUnit: '710.00', observedAt: T0, ageSeconds: 600, freshness: 'FRESH', source: 'mock', isMock: true, isFallback: true,
     });
     expect(h.service.lastRefresh()).toEqual({ attemptedAt: '2026-09-23T12:10:00.000Z', outcome: 'FAILURE', errorCategory: 'ProviderTimeout' });
     h.advance(3 * 86400);
@@ -343,7 +343,7 @@ describe('manual OVERRIDE / FALLBACK integration (ARC-RATE-11 activeFor)', () =>
     const h = harness();
     const entry = h.manual.create({ code: 'USD', cupPerUnit: '800.00', mode: 'OVERRIDE', reason: 'Owner price', createdBy: 'admin:owner' });
     expect(byCode(await h.service.getRates(), 'USD')).toEqual({
-      code: 'USD', status: 'FRESH', cupPerUnit: '800.00', observedAt: T0, ageSeconds: 0, source: 'manual', isMock: false, isFallback: false,
+      code: 'USD', status: 'FRESH', cupPerUnit: '800.00', observedAt: T0, ageSeconds: 0, freshness: 'FRESH', source: 'manual', isMock: false, isFallback: false,
     });
     h.manual.revoke(entry.id);
     expect(byCode(await h.service.getRates(), 'USD')).toMatchObject({ cupPerUnit: '710.00', source: 'mock' });
@@ -370,7 +370,7 @@ describe('manual OVERRIDE / FALLBACK integration (ARC-RATE-11 activeFor)', () =>
     const fallback = h.manual.create({ code: 'USD', cupPerUnit: '690.00', mode: 'FALLBACK', reason: 'newer floor', createdBy: 'admin:owner' });
     h.provider.next = async () => { throw new ProviderUnavailable(); };
     expect(byCode(await h.service.getRates(), 'USD')).toEqual({
-      code: 'USD', status: 'STALE', cupPerUnit: '690.00', observedAt: fallback.createdAt, ageSeconds: 0, source: 'manual', isMock: false, isFallback: true,
+      code: 'USD', status: 'STALE', cupPerUnit: '690.00', observedAt: fallback.createdAt, ageSeconds: 0, freshness: 'FRESH', source: 'manual', isMock: false, isFallback: true,
     });
     h.manual.revoke(fallback.id);
     expect(byCode(await h.service.getRates(), 'USD')).toMatchObject({ cupPerUnit: '710.00', source: 'mock', isFallback: true });

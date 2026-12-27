@@ -165,7 +165,7 @@ describe('Scope and hygiene', () => {
   it('the migration and the connection manager belong to no identity file: no new migration, the DB layer inventory is exactly the accepted files plus the repository', () => {
     // `0002_rate_snapshots.sql` and `rate-repository.ts` belong to the rates feature; this still asserts the exact
     // repository-level inventory (no silent addition sneaks past it), not that identity and rates may couple.
-    expect(readdirSync(join(root, 'migrations'))).toEqual(['0001_identity.sql', '0002_rate_snapshots.sql', '0003_manual_rates.sql', '0004_inventory.sql', '0005_ads.sql', '0006_ad_tracking_uses.sql', '0007_admin_sessions.sql', '0008_admin_audit.sql', '0009_provider_health.sql', '0010_daily_counters.sql', '0011_provider_instruments.sql']);
+    expect(readdirSync(join(root, 'migrations'))).toEqual(['0001_identity.sql', '0002_rate_snapshots.sql', '0003_manual_rates.sql', '0004_inventory.sql', '0005_ads.sql', '0006_ad_tracking_uses.sql', '0007_admin_sessions.sql', '0008_admin_audit.sql', '0009_provider_health.sql', '0010_daily_counters.sql', '0011_provider_instruments.sql', '0012_instrument_decisions.sql']);
     expect(readdirSync(DB_DIR).sort()).toEqual(['ad-repository.ts', 'admin-audit-repository.ts', 'admin-session-repository.ts', 'connection.ts', 'identity-repository.ts', 'index.ts', 'instrument-repository.ts', 'inventory-repository.ts', 'manual-rate-repository.ts', 'metrics-repository.ts', 'migrate.ts', 'provider-health-repository.ts', 'rate-repository.ts']);
   });
 });

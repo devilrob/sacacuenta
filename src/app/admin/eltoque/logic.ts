@@ -1,11 +1,12 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import type { EltoqueStatus } from '../../../server/admin/eltoque-service';
 import type { SyncResult, SyncState } from '../../../server/rates/sync';
+import { duration, value } from '../words';
 
 /** Texts and requests of the elTOQUE page. Pure, so the wording of every state is tested without a browser. */
 
 export type { EltoqueStatus };
-export type ActionResult = Omit<SyncResult, 'outcome'> & { readonly outcome: SyncResult['outcome'] | 'DISABLED' };
+export type ActionResult = Omit<SyncResult, 'outcome'> & { readonly outcome: SyncResult['outcome'] | 'DISABLED'; readonly published: number | null };
 export type Tone = 'ok' | 'warn' | 'bad';
 export interface Message {
   readonly tone: Tone;
@@ -16,6 +17,7 @@ export interface Message {
 const BASE = '/api/admin/eltoque';
 export const STATUS_URL = BASE;
 export const actionUrl = (action: 'test' | 'sync'): string => `${BASE}/${action}`;
+export const manualRateUrl = (code: string): string => `/admin/rates?code=${encodeURIComponent(code)}`;
 export const instrumentUrl = (code: string): string => `${BASE}/instruments/${encodeURIComponent(code)}`;
 export const postRequest = (body: Readonly<Record<string, unknown>> = {}): RequestInit => ({
   method: 'POST',
@@ -24,21 +26,11 @@ export const postRequest = (body: Readonly<Record<string, unknown>> = {}): Reque
   body: JSON.stringify(body),
 });
 
-export function duration(seconds: number): string {
-  if (seconds < 60) return `${Math.max(1, Math.round(seconds))} s`;
-  if (seconds < 5400) return `${Math.round(seconds / 60)} min`;
-  if (seconds < 129_600) return `${Math.round(seconds / 3600)} h`;
-  return `${Math.round(seconds / 86_400)} días`;
-}
-
 export const ago = (at: string | null, now: number): string => {
   if (at === null) return 'Nunca';
   const seconds = (now - Date.parse(at)) / 1000;
   return seconds < 5 ? 'Ahora mismo' : `Hace ${duration(seconds)}`;
 };
-
-/** The published number with a decimal comma and nothing else changed. */
-export const value = (cupPerUnit: string | null): string => (cupPerUnit === null ? '—' : cupPerUnit.replace('.', ','));
 
 export const KIND: Readonly<Record<string, string>> = { CURRENCY: 'Divisa', PAYMENT_METHOD: 'Forma de pago', CRYPTO: 'Criptomoneda', OTHER: 'Tipo desconocido' };
 export const CALCULATION: Readonly<Record<string, string>> = { MEDIAN: 'Mediana', EMA: 'Promedio móvil' };
@@ -49,19 +41,12 @@ export const SITE: Readonly<Record<EltoqueStatus['instruments'][number]['site'],
   NOT_PUBLISHED: 'No publicada',
   NOT_USABLE: 'No se usa',
 };
-export const ERROR: Readonly<Record<string, string>> = {
-  ProviderUnavailable: 'elTOQUE no respondió.',
-  ProviderTimeout: 'elTOQUE tardó demasiado en responder.',
-  ProviderAuthFailed: 'Clave rechazada. Se pararon las peticiones automáticas.',
-  ProviderRateLimited: 'Límite de peticiones alcanzado.',
-  ProviderInvalidResponse: 'La respuesta no era válida.',
-};
 
 export function stateMessage(status: EltoqueStatus): Message {
   const { connection } = status;
   if (connection === null) return { tone: 'warn', title: 'Apagado', text: 'Este servidor no usa elTOQUE (RATE_PROVIDER). Las tasas manuales funcionan igual.' };
   const messages: Record<SyncState, Message> = {
-    OK: { tone: 'ok', title: 'Conectado', text: 'La última sincronización funcionó.' },
+    OK: { tone: 'ok', title: 'Conectado', text: 'elTOQUE respondió bien la última vez. La antigüedad de cada tasa se ve en el sitio.' },
     PENDING: { tone: 'warn', title: 'Sin sincronizar todavía', text: 'La primera sincronización empieza sola en unos segundos.' },
     NOT_CONFIGURED:
       connection.key === 'INVALID'
@@ -84,14 +69,23 @@ export function resultMessage(action: 'test' | 'sync', result: ActionResult): Me
     case 'OK': {
       const rejected = (result.rejected ?? 0) === 0 ? '' : ` ${plural(result.rejected ?? 0, 'dato llegó dañado y se ignoró', 'datos llegaron dañados y se ignoraron')}.`;
       const tone = rejected === '' ? 'ok' : 'warn';
-      if (action === 'test') return { tone, title: 'Conexión correcta.', text: `elTOQUE aceptó la clave y envió ${plural(result.rates ?? 0, 'tasa', 'tasas')}. Las publicadas no cambiaron.${rejected}` };
+      const accepted = result.rates ?? 0;
+      const counts = `Recibidos: ${plural(result.received ?? 0, 'dato', 'datos')}. Aceptadas: ${plural(accepted, 'tasa', 'tasas')}.`;
+      if (action === 'test') return { tone, title: 'Conexión correcta.', text: `elTOQUE aceptó la clave. ${counts}${rejected} Es una prueba: no se guardó ni se publicó nada.` };
       const { changes = [], discovered = [], unpublished = [] } = result.applied ?? {};
       const news = [
         ...changes.map((change) => `${change.code}: ${value(change.from)} → ${value(change.to)}`),
         ...(discovered.length > 0 ? [`Aparecen por primera vez: ${discovered.join(', ')}`] : []),
         ...(unpublished.length > 0 ? [`Ya no se publican: ${unpublished.join(', ')}`] : []),
       ];
-      return { tone, title: `${plural(result.rates ?? 0, 'tasa al día', 'tasas al día')}.`, text: `${news.length === 0 ? 'Sin cambios.' : `${news.join('. ')}.`}${rejected}` };
+      const published = result.published ?? 0;
+      const rest = accepted - published;
+      const unseen = rest <= 0 ? '' : ` ${plural(rest, 'aceptada no se ve', 'aceptadas no se ven')} con el valor de elTOQUE: por antigüedad, por estar sin activar u oculta, o porque manda una tasa manual.`;
+      return {
+        tone: published === 0 ? 'warn' : tone,
+        title: 'Sincronización terminada.',
+        text: `${counts} Publicadas en el sitio: ${plural(published, 'tasa vigente', 'tasas vigentes')}.${unseen} ${news.length === 0 ? 'Ningún valor cambió.' : `${news.join('. ')}.`}${rejected}`,
+      };
     }
     case 'NOT_CONFIGURED':
       return { tone: 'warn', title: 'Falta la clave.', text: 'Guárdala en el servidor y prueba otra vez.' };

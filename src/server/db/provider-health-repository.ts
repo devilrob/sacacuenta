@@ -37,6 +37,12 @@ export function createProviderHealthRepository(db: Database): ProviderHealthLog 
       return { lastSuccess: newest(providerId, 'SUCCESS'), lastFailure: newest(providerId, 'FAILURE') };
     },
 
+    latest(providerId) {
+      // Rows are only ever appended, so `rowid` is the order of writing. The unary `+` keeps SQLite from sorting the whole index of the provider.
+      const row = sql.all('SELECT id, provider_id, at, outcome, error_category FROM provider_health WHERE +provider_id = ? ORDER BY rowid DESC LIMIT 1', providerId)[0];
+      return row === undefined ? null : toRecord(row);
+    },
+
     recentFailures(providerId, limit) {
       return sql
         .all("SELECT id, provider_id, at, outcome, error_category FROM provider_health WHERE provider_id = ? AND outcome = 'FAILURE' ORDER BY at DESC, id DESC LIMIT ?", providerId, limit)

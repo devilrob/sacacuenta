@@ -73,6 +73,15 @@ describe('configuration rules', () => {
     expect(rules({ ELTOQUE_API_TOKEN_FILE: SECRET_PATH.slice(1) })).toEqual(['ELTOQUE_API_TOKEN_FILE_ABSOLUTE']);
   });
 
+  it('a simulation is declared, and never over the real service', () => {
+    const base = { RATE_PROVIDER: 'eltoque', ELTOQUE_API_TOKEN: KEY_A };
+    expect(parseEltoqueConfig(base).value.simulated).toBe(false);
+    expect(parseEltoqueConfig({ ...base, ELTOQUE_SIMULATED: 'true', ELTOQUE_BASE_URL: 'https://127.0.0.1:41443' })).toMatchObject({ value: { simulated: true }, issues: [], crossIssue: null });
+    expect(rules({ ...base, ELTOQUE_SIMULATED: 'true' })).toEqual(['CFG-X9']);
+    expect(rules({ ...base, ELTOQUE_SIMULATED: 'true', ELTOQUE_BASE_URL: 'https://TASAS.eltoque.com/x' })).toEqual(['CFG-X9']);
+    expect(rules({ ...base, ELTOQUE_SIMULATED: 'yes' })).toEqual(['ELTOQUE_SIMULATED_BOOLEAN']);
+  });
+
   it('the interval has a default and a range', () => {
     expect(parseEltoqueConfig({}).value.syncIntervalSeconds).toBe(600);
     expect(parseEltoqueConfig({ ELTOQUE_SYNC_INTERVAL_SECONDS: '60' }).value.syncIntervalSeconds).toBe(60);

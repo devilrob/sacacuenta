@@ -960,7 +960,7 @@ describe('restore.sh accepts only a SacaCuenta database compatible with this rel
     await expectRefused(renamed, /different name/);
 
     const future = mutableCopy(backupFile);
-    withDatabase(future, (db) => db.prepare('INSERT INTO schema_migrations VALUES (12, ?, ?, ?)').run('future_feature', FABRICATED_CHECKSUM, '2026-10-06T00:00:00.000Z'));
+    withDatabase(future, (db) => db.prepare('INSERT INTO schema_migrations VALUES (13, ?, ?, ?)').run('future_feature', FABRICATED_CHECKSUM, '2026-10-06T00:00:00.000Z'));
     await expectRefused(future, /does not have/);
 
     const farFuture = mutableCopy(backupFile);
@@ -1026,7 +1026,7 @@ describe('restore.sh accepts only a SacaCuenta database compatible with this rel
     expect(restored.code, restored.stderr).toBe(0);
     expect(areMigrationsCurrent(fresh, { migrationsDir: MIGRATIONS_DIR })).toBe(false); // behind, not incompatible
     const reopened = openDatabase({ dataDir: fresh });
-    expect(runMigrations(reopened, { migrationsDir: MIGRATIONS_DIR, now: () => FIXED_NOW }).applied).toEqual([4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(runMigrations(reopened, { migrationsDir: MIGRATIONS_DIR, now: () => FIXED_NOW }).applied).toEqual([4, 5, 6, 7, 8, 9, 10, 11, 12]);
     reopened.close();
     closeDatabase();
   });

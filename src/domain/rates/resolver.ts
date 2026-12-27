@@ -18,12 +18,17 @@ import type { RateQuote } from './model';
  * Status by age (ARC-RATE-9): age ≤ fresh → FRESH; ≤ stale → STALE; older → EXPIRED; boundary values belong to the fresher
  * status. Step-3 values are fallback data (`isFallback: true`), which is never presented as fresh (ARC-RATE-4): an age
  * that would be FRESH is reported as STALE.
+ * `freshness` is the age alone, apart from everything else: whether the value may still be used (`status`), where it comes from (`source`) and whether
+ * it is a backup (`isFallback`). A backup entered a minute ago is therefore FRESH and a backup, while `status` keeps its 1.0.2 meaning.
  * Manual rates never expire by age: they are active until revoked or until their own end date (`activeFor`). An old one
  * is STALE, so its age stays visible, and it still gives a price.
  */
 
 export const RESOLVED_RATE_STATUSES = ['FRESH', 'STALE', 'EXPIRED', 'UNAVAILABLE'] as const;
 export type ResolvedRateStatus = (typeof RESOLVED_RATE_STATUSES)[number];
+
+/** By age alone: within the fresh limit or not. */
+export type RateFreshness = 'FRESH' | 'STALE';
 
 /** What a source that announces its own instruments adds to a resolved rate; absent for the others. */
 export interface RateProvenance {
@@ -33,6 +38,8 @@ export interface RateProvenance {
   readonly notPublished?: boolean;
   /** Not offered on the public site; it still values the products that already use it. */
   readonly hidden?: boolean;
+  /** The provider now classifies this instrument as something that is never priced, so no source gives it a rate. */
+  readonly ineligible?: boolean;
 }
 
 export interface AvailableResolvedRate extends RateProvenance {
@@ -43,6 +50,7 @@ export interface AvailableResolvedRate extends RateProvenance {
   readonly observedAt: string;
   /** Integer ≥ 0: `now − observedAt`, truncated to whole seconds. */
   readonly ageSeconds: number;
+  readonly freshness: RateFreshness;
   readonly source: string;
   readonly isMock: boolean;
   readonly isFallback: boolean;
@@ -54,6 +62,7 @@ export interface UnavailableResolvedRate extends RateProvenance {
   readonly cupPerUnit: null;
   readonly observedAt: null;
   readonly ageSeconds: null;
+  readonly freshness: null;
   readonly source: null;
   readonly isMock: false;
   readonly isFallback: false;
@@ -120,6 +129,7 @@ function available(input: RateResolutionInput, candidate: Candidate, isFallback:
     cupPerUnit: candidate.cupPerUnit,
     observedAt: candidate.observedAt,
     ageSeconds,
+    freshness: aged === 'FRESH' ? 'FRESH' : 'STALE',
     source: candidate.source,
     isMock: candidate.isMock,
     isFallback,
@@ -127,7 +137,7 @@ function available(input: RateResolutionInput, candidate: Candidate, isFallback:
 }
 
 export function unavailableRate(code: QuotableCurrencyCode): UnavailableResolvedRate {
-  return { code, status: 'UNAVAILABLE', cupPerUnit: null, observedAt: null, ageSeconds: null, source: null, isMock: false, isFallback: false };
+  return { code, status: 'UNAVAILABLE', cupPerUnit: null, observedAt: null, ageSeconds: null, freshness: null, source: null, isMock: false, isFallback: false };
 }
 
 export function resolveRate(input: RateResolutionInput): ResolvedRate {

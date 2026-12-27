@@ -1,7 +1,12 @@
 /* Author: Roberto Martin — www.getconnection.us */
 /* /admin/rates: mobile-first single column (ARC-UX-1: 320 px without horizontal scroll, 44 px touch targets). */
+/* The table needs more than the reading width of the rest of the site. */
+:root:has(.admin-rates) {
+  --content-max-width: 52rem;
+}
+
 .admin-rates {
-  max-width: 40rem;
+  max-width: 52rem;
   margin: 0 auto;
   padding: 1rem;
 }
@@ -17,6 +22,7 @@
 }
 
 .admin-rates__form {
+  max-width: 36rem;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
@@ -36,11 +42,66 @@
   font-size: 1rem;
 }
 
-.admin-rates__table {
-  width: 100%;
-  border-collapse: collapse;
-  overflow-x: auto;
+.admin-rates__table,
+.admin-rates__table tbody,
+.admin-rates__table tr,
+.admin-rates__table th,
+.admin-rates__table td {
   display: block;
+  text-align: left;
+}
+
+/* On a phone each cell carries its own label, so the header row is only for screen readers. */
+.admin-rates__table thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.admin-rates__table tr {
+  padding: 0.5rem 0;
+}
+
+.admin-rates__table td[data-label]::before {
+  content: attr(data-label) ': ';
+}
+
+@media (min-width: 48rem) {
+  .admin-rates__table {
+    display: table;
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .admin-rates__table thead {
+    position: static;
+    display: table-header-group;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+
+  .admin-rates__table tbody {
+    display: table-row-group;
+  }
+
+  .admin-rates__table tr {
+    display: table-row;
+  }
+
+  .admin-rates__table th,
+  .admin-rates__table td {
+    display: table-cell;
+    padding: 0.25rem 0.5rem 0.25rem 0;
+    vertical-align: top;
+    overflow-wrap: normal;
+  }
+
+  .admin-rates__table td[data-label]::before {
+    content: none;
+  }
 }
 
 .admin-rates__list {

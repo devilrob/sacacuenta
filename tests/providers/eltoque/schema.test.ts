@@ -1,10 +1,11 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import { describe, expect, it } from 'vitest';
 import { ProviderInvalidResponse } from '../../../src/domain/rates/errors';
-import { decimalStringFromNumber, parseCurrentRates } from '../../../src/server/providers/eltoque';
+import { JsonNumber, exactRate, parseCurrentRates, readAnswerText } from '../../../src/server/providers/eltoque';
 import { NOW, answer, fixtureJson, rate } from './helpers';
 
-const parse = (body: unknown, receivedAt = NOW) => parseCurrentRates(body, receivedAt);
+/** As in the client: always from the text of the answer. */
+const parse = (body: unknown, receivedAt = NOW) => parseCurrentRates(readAnswerText(JSON.stringify(body), () => false), receivedAt);
 const values = (body: unknown) => Object.fromEntries(parse(body).instruments.map((instrument) => [instrument.code, instrument.cupPerUnit]));
 
 /** An answer given at a Havana civil time, received at `receivedAt`. */
@@ -91,8 +92,11 @@ describe('reading of GET /v2/tasas', () => {
   });
 
   it('converts JSON numbers to decimal text exactly, or not at all', () => {
-    expect([501, 0.1, 350.25, 0.000001, 123456789.123456].map(decimalStringFromNumber)).toEqual(['501', '0.1', '350.25', '0.000001', '123456789.123456']);
-    for (const value of [NaN, Infinity, -0, '5', null, 1e21, 0.1 + 0.2, 1e-7]) expect(decimalStringFromNumber(value)).toBeNull();
+    const exact = (source: string) => exactRate(new JsonNumber(source));
+    expect(['501', '0.1', '350.25', '0.000001', '123456789.123456'].map(exact)).toEqual(['501', '0.1', '350.25', '0.000001', '123456789.123456']);
+    expect(['500.0', '500.00000000', '5e2', '5E+2', '50000e-2', '0.5e3', '1e-6', '350.2500'].map(exact)).toEqual(['500', '500', '500', '500', '500', '500', '0.000001', '350.25']); // the same exact value
+    for (const source of ['500.00000000000001', '499.99999999999999999', '0.30000000000000004', '1e-7', '1.0000001', '1e21', '1234567890', '123456789.1234567', '0', '0.0', '-0', '-5', '1e999999999', '1e-999999999', '']) expect(exact(source), source).toBeNull();
+    for (const value of [501, NaN, '5', null, undefined]) expect(exactRate(value)).toBeNull(); // a number already parsed has lost its digits
   });
 });
 

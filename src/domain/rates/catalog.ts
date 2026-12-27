@@ -43,6 +43,10 @@ export interface ProviderAnswer {
   readonly rejectedCodes: readonly string[];
   /** Malformed entries without a readable code: it is then unknown which instrument they were. */
   readonly unidentified: number;
+  /** Entries the answer carried, of any kind. When absent it is the sum of the three lists above. */
+  readonly received?: number;
+  /** The values are invented: they come from a simulated source. */
+  readonly isMock?: boolean;
 }
 
 /** The request limits the source reports, exactly as sent; their unit is not interpreted. */
@@ -57,6 +61,8 @@ export interface ProviderQuota {
 export interface CurrentRatesProvider {
   readonly id: string;
   readonly apiVersion: string;
+  /** Configured as a simulation: every value it gives is invented. */
+  readonly simulated?: boolean;
   /** `retries` are extra attempts, only for no answer, timeouts and server errors. */
   fetchCurrent(request: { readonly token: string; readonly retries: number; readonly signal: AbortSignal }): Promise<ProviderAnswer>;
   /** The limits read from the most recent response, or `null`. */
@@ -67,8 +73,12 @@ export interface CurrentRatesProvider {
 export interface StoredInstrument extends PublishedInstrument {
   /** Was it in the last valid answer? */
   readonly published: boolean;
-  /** Is it offered on the public site? */
+  /** Is it offered on the public site now? Never while its type is not usable. */
   readonly visible: boolean;
+  /** The administrator's last decision, kept whatever the provider does with the instrument; `null` when there has been none. */
+  readonly ownerVisible: boolean | null;
+  /** The value is simulated. */
+  readonly isMock: boolean;
   /** First time an administrator offered an instrument outside the built-in list; from then on products may use it. */
   readonly activatedAt: string | null;
   readonly firstSeenAt: string;
@@ -96,3 +106,13 @@ export interface InstrumentRepository {
 
 /** Built-in instruments are offered as soon as they are published; any other waits for the administrator. */
 export const isVisibleOnDiscovery = (code: string): boolean => isQuotableCurrency(code);
+
+/**
+ * May this stored instrument have a price NOW, from any source? Activation is history; this is the current answer. The built-in currencies are
+ * SacaCuenta's own list, so a provider that reclassifies one only takes away its automatic value. Any other code is known only through the
+ * provider: while it is announced as a cryptocurrency or an unknown type, not even a manual rate prices it.
+ */
+export const isEligible = ({ kind, code }: Pick<StoredInstrument, 'kind' | 'code'>): boolean => isUsableInstrument(kind, code) || isQuotableCurrency(code);
+
+/** The administrator's decision or, without one, the default of the code. Says nothing about eligibility. */
+export const isWantedVisible = ({ ownerVisible, code }: Pick<StoredInstrument, 'ownerVisible' | 'code'>): boolean => ownerVisible ?? isVisibleOnDiscovery(code);

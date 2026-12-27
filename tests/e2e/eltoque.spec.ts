@@ -81,9 +81,9 @@ test('without a key it says what is missing and asks elTOQUE nothing; a rejected
 test('the right key works without a restart: the test changes nothing, the synchronization brings the rates', async () => {
   writeFileSync(keyFile, `${KEY}\n`, { mode: 0o600 });
   await button('Probar conexión').click();
-  await expect(result()).toContainText('envió 6 tasas');
+  await expect(result()).toContainText('Aceptadas: 6 tasas. Es una prueba: no se guardó ni se publicó nada.');
   await button('Actualizar ahora').click();
-  await expect(result()).toContainText('6 tasas al día');
+  await expect(result()).toContainText('Recibidos: 8 datos. Aceptadas: 6 tasas. Publicadas en el sitio: 6 tasas vigentes.');
   await expect(state()).toContainText('Conectado');
   await expect(row('USD')).toContainText('501');
   await expect(row('CAD')).toContainText('350,25');
@@ -149,8 +149,9 @@ test('a currency elTOQUE stops publishing uses the manual backup', async () => {
   await restart();
   await button('Actualizar ahora').click();
   await expect(result()).toContainText('Ya no se publican: CAD');
-  await open('/admin/rates');
-  await page.getByLabel('Código').fill('CAD');
+  await page.getByRole('link', { name: 'Poner tasa manual de CAD' }).click();
+  await expect(page.getByLabel('Código')).toHaveValue('CAD');
+  await expect(page.getByLabel('CUP por unidad')).toBeFocused();
   await page.getByLabel('CUP por unidad').fill('345');
   await page.getByLabel('Modo').selectOption('FALLBACK');
   await page.getByLabel('Motivo').fill('prueba');
@@ -179,23 +180,55 @@ for (const [scenario, words, outcome] of [
     await expect(state()).toContainText(words);
     await open('/');
     await expect(card('USD')).toContainText('512.5');
-    await expect(card('USD').locator('.rate-badge')).toHaveText('Reciente');
+    // The accepted rule of 1.0.2: after a failure it is the last known value, a fallback, never shown as recent.
+    await expect(card('USD').locator('.rate-badge')).toHaveText('Desactualizada');
+    await expect(card('USD')).toContainText('es el último dato conocido');
   });
 }
 
-test('axe finds nothing serious and nothing scrolls sideways, at 320 and 1280 px', async () => {
-  for (const width of [320, 1280]) {
+test('axe finds nothing serious and nothing scrolls sideways, from 320 to 1280 px', async () => {
+  for (const width of [320, 640, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
-    for (const path of ['/admin/eltoque', '/']) {
+    for (const path of ['/admin/eltoque', '/admin/rates', '/']) {
       await open(path);
       await expect(path === '/' ? card('USD') : row('USD')).toBeVisible();
       // No label is broken inside a word: every button is one line high.
       if (path !== '/') for (const box of await page.locator('.eltoque button').all()) expect((await box.boundingBox())?.height).toBeLessThanOrEqual(48);
+      if (path === '/admin/rates') {
+        const broken = await page.locator('.admin-rates__table').evaluate((table, cells) =>
+          [...table.querySelectorAll(cells)].flatMap((cell) => {
+            const text = cell.firstChild as Text;
+            return [...text.data.matchAll(/\S+/g)].filter((word) => {
+              const range = document.createRange();
+              range.setStart(text, word.index);
+              range.setEnd(text, word.index + word[0].length);
+              return range.getClientRects().length > 1;
+            }).map((word) => word[0]);
+          }), width < 768 ? 'tbody th, tbody td' : 'th, td'); // on a phone the header row is only for screen readers
+        expect(broken, `words broken at ${width}`).toEqual([]);
+      }
       const { violations } = await new AxeBuilder({ page }).analyze();
       expect(violations.filter((violation) => violation.impact === 'serious' || violation.impact === 'critical').map((violation) => violation.id)).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${path} at ${width}`).toBeLessThanOrEqual(0);
     }
   }
+});
+
+test('a server declared as a simulation says so to the owner and to visitors, and attributes nothing to elTOQUE', async () => {
+  await expect(page.getByTestId('simulated')).toHaveCount(0);
+  provider = { ...provider, ELTOQUE_SIMULATED: 'true' };
+  expect(server.validateConfig({}, provider)).toBe(0);
+  simulator.state.scenario = 'ok';
+  await restart();
+  await expect(page.getByTestId('simulated')).toContainText('son inventadas');
+  await button('Actualizar ahora').click();
+  await expect(result()).toContainText('Sincronización terminada.');
+  await open('/admin/rates');
+  await expect(page.locator('tr[data-code="USD"]')).toContainText('Datos simulados');
+  await open('/');
+  await expect(page.getByText('Estás viendo datos de prueba')).toBeVisible();
+  await expect(card('USD')).toContainText('Fuente: datos de prueba');
+  await expect(card('USD')).not.toContainText('Fuente: elTOQUE');
 });
 
 test('the key reached no page, answer, log or database, and nothing left this computer', async () => {

@@ -67,8 +67,8 @@ describe('answers that are never retried', () => {
     expect(await failure(makeClient(scriptedFetch(success()).fetchImpl, { maxBodyBytes: 100 }).get())).toBeInstanceOf(ProviderInvalidResponse);
   });
 
-  it('Retry-After: positive seconds up to a day; zero, negative, dates and text are unknown', async () => {
-    expect(['1', '30', '86400', '999999999'].map(parseRetryAfter)).toEqual([1, 30, 86400, 86400]);
+  it('Retry-After: positive seconds, however long; zero, negative, dates and text are unknown', async () => {
+    expect(['1', '30', '86400', '172800', '999999999', '99999999999999'].map(parseRetryAfter)).toEqual([1, 30, 86400, 172_800, 999_999_999, 999_999_999]);
     for (const header of [null, '', '0', '-3', '1.5', 'soon', 'Wed, 21 Oct 2026 07:28:00 GMT']) expect(parseRetryAfter(header)).toBeUndefined();
     expect(await failure(makeClient(scriptedFetch(status(429, { 'Retry-After': '30' })).fetchImpl).get())).toMatchObject({ retryAfter: 30 });
     expect(await failure(makeClient(scriptedFetch(status(429, { 'Retry-After': '-3' })).fetchImpl).get())).toMatchObject({ retryAfter: undefined });
@@ -124,6 +124,13 @@ describe('controlled retries: no answer, timeouts and 5xx', () => {
     expect(await failure(makeClient(fetchImpl).get(2, CANARY_TOKEN, controller.signal))).toBeInstanceOf(ProviderUnavailable);
     expect(await failure(makeClient(fetchImpl).get(2, CANARY_TOKEN, controller.signal))).toBeInstanceOf(ProviderUnavailable);
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe('a simulated API', () => {
+  it('marks its answers as invented; the real one never does', async () => {
+    expect((await makeClient(scriptedFetch(success()).fetchImpl, { simulated: true, baseUrl: 'https://127.0.0.1:41443' }).get()).isMock).toBe(true);
+    expect((await makeClient(scriptedFetch(success()).fetchImpl).get()).isMock).toBeUndefined();
   });
 });
 

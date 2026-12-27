@@ -37,6 +37,8 @@ export type CalculatorRate = {
   readonly cupPerUnit: string | null;
   readonly status: RateStatus;
   readonly ageSeconds: number | null;
+  /** By age alone; absent in older answers. */
+  readonly freshness?: 'FRESH' | 'STALE' | null;
   readonly source: string | null;
   readonly isMock: boolean;
   readonly isFallback: boolean;

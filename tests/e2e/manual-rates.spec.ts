@@ -1,4 +1,5 @@
 /** Author: Roberto Martin — www.getconnection.us */
+import { MODE } from '../../src/app/admin/rates/logic';
 import { randomBytes, randomUUID, scryptSync } from 'node:crypto';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -91,7 +92,7 @@ async function addManual(code: string, mode: string, value: string): Promise<voi
   await admin.getByLabel('CUP por unidad').fill(value);
   await admin.getByLabel('Motivo').fill('e2e');
   await admin.getByRole('button', { name: 'Crear' }).click();
-  await expect(admin.locator('.admin-rates__list li', { hasText: `${code} · ${mode} · ${value}` })).toHaveCount(1);
+  await expect(admin.locator('.admin-rates__list li', { hasText: `${code} · ${MODE[mode]} · ${value}` })).toHaveCount(1);
 }
 
 test('prepare: one product per currency, and rates with past dates', async () => {
@@ -142,9 +143,11 @@ test('admin page: a fallback saved now replaces an old elTOQUE rate; revoking ta
   await expect(admin.locator('#rate-expires')).toHaveAttribute('aria-describedby', 'rate-expires-help');
 
   await addManual('USD', 'FALLBACK', '695');
-  await expectEverywhere('USD', { status: 'STALE', value: '695', age: 'Última actualización: hace', manual: true, fallback: true, price: '90.350,00' });
+  // F1: entered now, so its own age is what the page says; the note says that it is a backup.
+  await expect(admin.locator('tr[data-code="USD"]')).toContainText(/Reciente\s*Vigente\s*Manual\s*Respaldo manual/);
+  await expectEverywhere('USD', { status: 'FRESH', value: '695', age: 'Última actualización: hace', manual: true, fallback: true, price: '90.350,00' });
 
-  const old = admin.locator('.admin-rates__list li', { hasText: 'EUR · FALLBACK · 790.00' });
+  const old = admin.locator('.admin-rates__list li', { hasText: 'EUR · Respaldo · 790.00' });
   await old.getByRole('button', { name: 'Revocar' }).click();
   await expect(old).toHaveCount(0);
   await expectEverywhere('EUR', { status: 'EXPIRED', value: '810.00', age: 'hace 3 d', manual: false, fallback: true, price: null });

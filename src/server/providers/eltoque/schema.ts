@@ -3,15 +3,16 @@
 import { isUsableInstrument, type InstrumentKind, type ProviderAnswer, type PublishedInstrument, type RateCalculation } from '../../../domain/rates/catalog';
 import { ProviderInvalidResponse } from '../../../domain/rates/errors';
 import { CUP_PER_UNIT_PATTERN } from '../../../domain/rates/model';
+import { JsonNumber } from './json';
 
 /**
- * Reading of the `GET /v2/tasas` answer (official OpenAPI document, version 2.0.0). Pure: untrusted JSON goes in, a `ProviderAnswer` or a
+ * Reading of the `GET /v2/tasas` answer (official OpenAPI document, version 2.0.0). Pure: untrusted JSON read by `json.ts` goes in, a `ProviderAnswer` or a
  * `ProviderInvalidResponse` comes out. Error messages are constants: no upstream text is ever echoed.
  *
  * Tolerant where the provider may grow (unknown fields, types and codes are accepted), strict where a price depends on it:
  * - one malformed entry is reported and skipped, and the others are kept;
  * - an answer without a usable date, or without a single usable rate, is rejected whole;
- * - published numbers are never rounded or adjusted.
+ * - published numbers are never rounded or adjusted: one with more precision than a rate can hold is a malformed entry.
  */
 
 /** How far ahead of this server's clock an answer may be dated. */
@@ -108,14 +109,25 @@ function observedAt(body: Record<string, unknown>, answered: number): number {
   return Math.max(...instants);
 }
 
+/** Far beyond any price, and small enough to write out in full. */
+const MAX_EXPONENT = 30;
+
 /**
- * A JSON number as its shortest decimal text, which is exact for the rate grammar (at most 9 integer and 6 fractional digits). `null` for
- * anything else: never rounded.
+ * A JSON number as an exact decimal string of the rate grammar (at most 9 integer and 6 fractional digits), or `null`. It works on the digits that were
+ * sent and never on a floating-point value, so nothing is rounded: `500.00000000000001` is refused, while `500.0` and `5e2` are exactly 500.
  */
-export function decimalStringFromNumber(value: unknown): string | null {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return null;
-  const text = String(value);
-  return CUP_PER_UNIT_PATTERN.test(text) ? text : null;
+export function exactRate(value: unknown): string | null {
+  const parts = value instanceof JsonNumber ? /^([0-9]+)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?$/.exec(value.source) : null;
+  if (parts === null) return null;
+  const [, whole = '', fraction = '', power = '0'] = parts;
+  const exponent = Number(power);
+  if (Math.abs(exponent) > MAX_EXPONENT) return null;
+  const digits = '0'.repeat(MAX_EXPONENT) + whole + fraction + '0'.repeat(MAX_EXPONENT);
+  const point = MAX_EXPONENT + whole.length + exponent;
+  const integer = digits.slice(0, point).replace(/^0+(?=[0-9])/, '');
+  const decimals = digits.slice(point).replace(/0+$/, '');
+  const text = decimals === '' ? integer : `${integer}.${decimals}`;
+  return CUP_PER_UNIT_PATTERN.test(text) && /[1-9]/.test(text) ? text : null;
 }
 
 function nameOf(value: unknown, code: string): string {
@@ -149,10 +161,10 @@ export function parseCurrentRates(body: unknown, receivedAt: Date): ProviderAnsw
     seen.add(code);
     const kind = KINDS.get(entry['tipo']) ?? 'OTHER';
     const usable = isUsableInstrument(kind, code);
-    const cupPerUnit = usable ? decimalStringFromNumber(entry['valor']) : null;
+    const cupPerUnit = usable ? exactRate(entry['valor']) : null;
     if (usable && cupPerUnit === null) rejected.add(code);
     else instruments.set(code, { code, name: nameOf(entry['nombre'], code), kind, calculation: CALCULATIONS.get(entry['calculo']) ?? null, cupPerUnit });
   }
   if (![...instruments.values()].some((instrument) => instrument.cupPerUnit !== null)) throw invalid();
-  return { observedAt: new Date(observed).toISOString(), receivedAt: receivedAt.toISOString(), instruments: [...instruments.values()], rejectedCodes: [...rejected], unidentified };
+  return { observedAt: new Date(observed).toISOString(), receivedAt: receivedAt.toISOString(), instruments: [...instruments.values()], rejectedCodes: [...rejected], unidentified, received: entries.length };
 }

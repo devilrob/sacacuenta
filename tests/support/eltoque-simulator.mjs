@@ -10,7 +10,8 @@ import { join, resolve } from 'node:path';
  *   node tests/support/eltoque-simulator.mjs --port 41443 --dir /tmp/simulated-eltoque --key simulated-key
  *
  * It creates a throwaway self-signed certificate in `--dir`, unless one is there. Start SacaCuenta with `NODE_EXTRA_CA_CERTS=<dir>/cert.pem` and
- * `ELTOQUE_BASE_URL=https://127.0.0.1:<port>`: the application still accepts only https.
+ * `ELTOQUE_BASE_URL=https://127.0.0.1:<port>`: the application still accepts only https. Add `ELTOQUE_SIMULATED=true`, so that every page says the
+ * rates are invented. `ELTOQUE_SYNC_INTERVAL_SECONDS=60` shows changes sooner than the default of 600, which production keeps.
  *
  * Scenario: `POST /_scenario` with one of `SCENARIOS`. Counters: `GET /_requests`.
  */

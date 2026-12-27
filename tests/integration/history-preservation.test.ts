@@ -86,7 +86,7 @@ describe('History preservation (ARC-COST-1/3/4/9, ARC-ENT-11)', () => {
     const listed = (await (await s.call('list', null, undefined, cookie)).json()).data[0];
     for (const view of [read, listed]) {
       expect(view.valuation.current).toMatchObject({ status: 'OK', rateStatus: 'FRESH', totalCostCup: '73005', unitCostCup: '73005' });
-      expect(view.valuation.current.rates).toEqual([{ code: 'USD', cupPerUnit: '730.00', status: 'FRESH', ageSeconds: 0, source: 'mock', isMock: true, isFallback: false }]);
+      expect(view.valuation.current.rates).toEqual([{ code: 'USD', cupPerUnit: '730.00', status: 'FRESH', ageSeconds: 0, freshness: 'FRESH', source: 'mock', isMock: true, isFallback: false }]);
       expect(view.valuation.current.comparison).toEqual({ status: 'OK', deltaCup: '2000', deltaPercent: '2.8169' }); // purchase-only (ARC-COST-9)
       expect(view.valuation.historical).toEqual(product.valuation.historical);
       expect(view.acquisition).toEqual(product.acquisition);

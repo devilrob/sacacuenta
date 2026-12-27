@@ -15,6 +15,8 @@ export type RateView = {
   readonly cupPerUnit: string | null;
   readonly status: RateStatus;
   readonly ageSeconds: number | null;
+  /** By age alone; absent in older answers. */
+  readonly freshness?: 'FRESH' | 'STALE' | null;
   readonly source: string | null;
   readonly isMock: boolean;
   readonly isFallback: boolean;
@@ -79,6 +81,15 @@ export function formatAge(ageSeconds: number, copy: RatesDictionary['rates']): s
 export function formatObservedAt(observedAt: string, copy: Pick<RatesDictionary['rates'], 'observedAt'>): string {
   const { date, time } = havanaDate(observedAt);
   return copy.observedAt.replace('{0}', date).replace('{1}', time);
+}
+
+/**
+ * The status label to show. A backup with a note of its own (a manual one) is described by its age, and that note says that it is a backup: one entered
+ * a minute ago is not "outdated". An automatic value that is only the last known one is never shown as recent.
+ */
+export function shownStatus(rate: Pick<RateView, 'status' | 'source' | 'isFallback' | 'freshness'>, copy: Pick<RatesDictionary, 'rateFallback'>): RateStatus {
+  const ownBackup = rate.isFallback && rate.source !== null && Object.hasOwn(copy.rateFallback, rate.source);
+  return ownBackup && rate.freshness ? rate.freshness : rate.status;
 }
 
 /** The note of a fallback value: a manual rate is not "the last known value" of a provider. */

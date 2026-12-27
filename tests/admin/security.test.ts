@@ -37,6 +37,7 @@ import {
 import { ADMIN_SHELL_PAGES, ADMIN_UNAUTHENTICATED_INGRESS, requireAdmin } from '../../src/server/admin/guard';
 import { formatScryptPhc, parseScryptPhc } from '../../src/server/config/admin';
 import { closeDatabase, openDatabase } from '../../src/server/db';
+import { defaultProviderSync } from '../../src/server/rates/http';
 import { DATABASE_FILE_NAME } from '../../src/server/db/connection';
 import { createAdminSessionRepository } from '../../src/server/db/admin-session-repository';
 import { SECURE_COOKIE_NAME as USER_SECURE_COOKIE_NAME, PLAIN_COOKIE_NAME as USER_PLAIN_COOKIE_NAME } from '../../src/server/identity/http';
@@ -411,7 +412,7 @@ const MUTATION_REGISTRY: Record<string, { csrfProbeBody: unknown; actions: strin
   'DELETE /api/admin/session': { csrfProbeBody: {}, actions: ['logout'] },
   'POST /api/admin/rates/manual': { csrfProbeBody: { code: 'USD', mode: 'OVERRIDE', cupPerUnit: '500.00', reason: 'sec' }, actions: ['manual_rate_create'] },
   'POST /api/admin/eltoque/test': { csrfProbeBody: {}, actions: [] }, // stores nothing, so it leaves no audit row
-  'POST /api/admin/eltoque/sync': { csrfProbeBody: {}, actions: ['rates_sync'] },
+  'POST /api/admin/eltoque/sync': { csrfProbeBody: {}, actions: ['rates_sync', 'rates_sync_join'] },
   'POST /api/admin/eltoque/instruments/[code]': { csrfProbeBody: { visible: true }, actions: ['instrument_show', 'instrument_hide'] },
   'POST /api/admin/rates/manual/[id]/revoke': { csrfProbeBody: {}, actions: ['manual_rate_revoke'] },
   'POST /api/admin/ads/[entity]': { csrfProbeBody: { name: 'x' }, actions: ['advertiser_create', 'ad_slot_create', 'campaign_create', 'creative_create'] },
@@ -886,6 +887,18 @@ describe('6. audit completeness', () => {
     await step('manual_rate_revoke', () => post('/api/admin/rates/manual/[id]/revoke', cookie, {}, { id: rateId }), 200, 'id');
     expect(auditRows(env).at(-1)?.target).toBe(rateId);
     useSimulatedEltoque();
+    // A click while the automatic synchronization is waiting for the answer: it joins it, and its row is the only one.
+    const answer = globalThis.fetch;
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    vi.stubGlobal('fetch', async (...args: Parameters<typeof fetch>) => { await held; return answer(...args); });
+    await step('rates_sync_join', async () => {
+      const automatic = defaultProviderSync()?.tick();
+      const click = post('/api/admin/eltoque/sync', cookie, {});
+      setTimeout(release, 100);
+      await automatic;
+      return click;
+    }, 200, 'null');
     await step('rates_sync', () => post('/api/admin/eltoque/sync', cookie, {}), 200, 'null');
     await step('instrument_show', () => post('/api/admin/eltoque/instruments/[code]', cookie, { visible: true }, { code: 'GBP' }), 200, 'code');
     await step('instrument_hide', () => post('/api/admin/eltoque/instruments/[code]', cookie, { visible: false }, { code: 'GBP' }), 200, 'code');

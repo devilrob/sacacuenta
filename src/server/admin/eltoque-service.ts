@@ -4,6 +4,7 @@ import type { AdminAuditRepository } from '../../domain/admin/repository';
 import { isUsableInstrument, type InstrumentRepository, type StoredInstrument } from '../../domain/rates/catalog';
 import { isManualRateActive, type ManualRateRepository, type QuotableCurrencyCode } from '../../domain/rates/manual';
 import type { ProviderHealthLog } from '../../domain/rates/provider-health';
+import type { ResolvedRate } from '../../domain/rates/resolver';
 import { readRuntimeConfig, readTrustProxy } from '../config';
 import { openDatabase } from '../db';
 import { createAdminAuditRepository } from '../db/admin-audit-repository';
@@ -21,7 +22,8 @@ import { adminApiError, adminCheckCsrf, adminCredentialsOf, adminCsrfFailureResp
  *
  * - `GET /api/admin/eltoque`: read-only and local. It never contacts elTOQUE and never contains the key or any part of it.
  * - `POST …/test`: asks elTOQUE once and stores nothing.
- * - `POST …/sync`: synchronizes now; the new rates and the audit row are one transaction.
+ * - `POST …/sync`: synchronizes now; the new rates and the audit row are one transaction. If a synchronization was already running, the click joins it
+ *   and leaves a `rates_sync_join` row with its own request id.
  * - `POST …/instruments/{code}` with `{"visible": boolean}`: shows or hides a published currency, with its audit row.
  */
 
@@ -80,6 +82,8 @@ export function eltoqueStatus(deps: AdminEltoqueDeps) {
   const priced = usable.filter((rate) => rate.status === 'FRESH' || rate.status === 'STALE');
   return {
     active: deps.sync !== null,
+    /** Invented values: the server is configured with a simulated elTOQUE, or some of its values are still stored. */
+    simulated: deps.sync?.simulated === true || stored.some((instrument) => instrument.isMock),
     connection: deps.sync?.status() ?? null,
     recentErrors: deps.health.recentFailures(PROVIDER_ID, RECENT_ERRORS).map(({ at, errorCategory }) => ({ at, category: errorCategory })),
     instruments: [
@@ -92,8 +96,10 @@ export function eltoqueStatus(deps: AdminEltoqueDeps) {
         observedAt: instrument.observedAt,
         unpublishedAt: instrument.unpublishedAt,
         site: siteState(instrument, known.has(instrument.code)),
+        /** Hidden by the administrator; also said of one that is no longer published, so that it can be shown again with a manual rate. */
+        hidden: instrument.ownerVisible === false,
       })),
-      ...neverPublished.map(({ code }) => ({ code, name: code, kind: null, calculation: null, cupPerUnit: null, observedAt: null, unpublishedAt: null, site: 'NOT_PUBLISHED' as const })),
+      ...neverPublished.map(({ code }) => ({ code, name: code, kind: null, calculation: null, cupPerUnit: null, observedAt: null, unpublishedAt: null, site: 'NOT_PUBLISHED' as const, hidden: false })),
     ],
     summary: {
       offered: usable.length,
@@ -138,6 +144,10 @@ async function readChange(request: Request, requestId: string, options: AdminElt
 
 const invalidBody = (requestId: string): Response => adminJson({ error: { code: 'VALIDATION_FAILED', message: 'The request is invalid.', requestId } }, 400, requestId);
 
+/** Rates a visitor sees now with a value of elTOQUE that is still valid: not hidden, not expired and not replaced by a manual one. */
+const publishedFromProvider = (rates: readonly ResolvedRate[]): number =>
+  rates.filter((rate) => rate.hidden !== true && rate.source === 'eltoque' && (rate.status === 'FRESH' || rate.status === 'STALE')).length;
+
 /** `POST …/test` and `POST …/sync`. The outcome is data (`200`): a provider failure is not a failure of this request. */
 export async function handleEltoqueAction(request: Request, action: 'test' | 'sync', options: AdminEltoqueOptions = {}): Promise<Response> {
   const requestId = (options.requestId ?? newAdminRequestId)();
@@ -146,9 +156,11 @@ export async function handleEltoqueAction(request: Request, action: 'test' | 'sy
   if (Object.keys(body).length > 0) return invalidBody(requestId);
   try {
     const deps = options.deps ?? defaultDeps();
-    const audit = (): void => deps.audit.append(adminAuditRecord('rates_sync', { id: deps.newId(), at: deps.clock.now().toISOString(), requestId }));
+    const audit = (joined: boolean): void => deps.audit.append(adminAuditRecord(joined ? 'rates_sync_join' : 'rates_sync', { id: deps.newId(), at: deps.clock.now().toISOString(), requestId }));
     const result: SyncResult | null = deps.sync === null ? null : action === 'test' ? await deps.sync.testConnection() : await deps.sync.syncNow(audit);
-    return adminJson({ data: { result: result ?? { outcome: 'DISABLED', retryInSeconds: null, rates: null, rejected: null, applied: null }, status: eltoqueStatus(deps) } }, 200, requestId, { 'Cache-Control': 'no-store' });
+    const published = action === 'sync' && result?.outcome === 'OK' ? publishedFromProvider(deps.rates.snapshotRates()) : null;
+    const answer = result ?? { outcome: 'DISABLED', retryInSeconds: null, received: null, rates: null, rejected: null, applied: null };
+    return adminJson({ data: { result: { ...answer, published }, status: eltoqueStatus(deps) } }, 200, requestId, { 'Cache-Control': 'no-store' });
   } catch (error) {
     return adminFailure(error, requestId, options);
   }

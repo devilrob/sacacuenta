@@ -1,7 +1,7 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import { parseDecimal, toNumberForDisplay } from '../../domain/calc';
 import type { Dictionary } from '../../i18n';
-import { fallbackNote, formatAge, rateAttribution, type RateAttribution } from '../../ui/rates/model';
+import { fallbackNote, formatAge, rateAttribution, shownStatus, type RateAttribution } from '../../ui/rates/model';
 
 /**
  * Product screens: reading the EXISTING product API (representation + `valuation`, ARC-ENT-11)
@@ -19,7 +19,7 @@ export type CurrentStatus = 'OK' | 'RATES_EXPIRED' | 'RATES_UNAVAILABLE' | 'PRIC
 /* API shape (the accepted representation; only the fields the screens read)                                          */
 /* ------------------------------------------------------------------------------------------------------------------ */
 
-export type ApiRate = { code: string; cupPerUnit: string | null; status: RateStatus; ageSeconds: number | null; source: string | null; isMock: boolean; isFallback: boolean };
+export type ApiRate = { code: string; cupPerUnit: string | null; status: RateStatus; ageSeconds: number | null; freshness?: 'FRESH' | 'STALE' | null; source: string | null; isMock: boolean; isFallback: boolean };
 export type ApiMoney = { amount: string; currency: string };
 export type ApiBreakdownLine = { kind: 'PURCHASE' | 'ADDITIONAL'; label?: string; basis: AmountBasis; amount: ApiMoney; nativeTotal: ApiMoney; totalCup: string };
 export type ApiHistorical = {
@@ -217,9 +217,13 @@ export type DetailView = {
   additionalCosts: AdditionalCostView[];
 };
 
+const LEAST_FRESH_FIRST: readonly RateStatus[] = ['UNAVAILABLE', 'EXPIRED', 'STALE', 'FRESH'];
+
 function chipOf(current: ApiCurrent | undefined, d: Dictionary): RateChipView {
   if (current === undefined) return { status: null, label: d.products.noValue, mock: null, fallback: null };
-  const status = current.rateStatus ?? null;
+  // The least fresh of the labels its rates show; `rateStatus` is absent when only CUP is used.
+  const shown = current.rates.map((rate) => shownStatus(rate, d));
+  const status = current.rateStatus === undefined ? null : (LEAST_FRESH_FIRST.find((candidate) => shown.includes(candidate)) ?? current.rateStatus);
   return {
     status,
     label: status === null ? d.products.onlyCup : d.rateStatus[status],
@@ -290,8 +294,8 @@ export function toCurrentView(current: ApiCurrent, d: Dictionary): CurrentView {
     rates: current.rates.map((rate) => ({
       code: rate.code,
       value: rate.cupPerUnit,
-      status: rate.status,
-      statusLabel: d.rateStatus[rate.status],
+      status: shownStatus(rate, d),
+      statusLabel: d.rateStatus[shownStatus(rate, d)],
       notes: [...(rate.source === null || rateAttribution(rate.source, rate.isMock, d) !== null ? [] : [sourceLabel(rate.source, rate.isMock, d)]), ...(typeof rate.ageSeconds === 'number' ? [formatAge(rate.ageSeconds, d.rates)] : []), ...(rate.isFallback ? [fallbackNote(rate.source, d)] : [])],
       attribution: rateAttribution(rate.source, rate.isMock, d),
     })),

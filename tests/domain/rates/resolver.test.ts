@@ -95,6 +95,7 @@ describe('resolveRate order per code (s, ARC-RATE-9/11)', () => {
       cupPerUnit: '710.10',
       observedAt: '2026-09-23T11:58:29.001Z',
       ageSeconds: 90,
+      freshness: 'FRESH',
       source: 'mock',
       isMock: true,
       isFallback: false,
@@ -103,7 +104,7 @@ describe('resolveRate order per code (s, ARC-RATE-9/11)', () => {
 
   it('UNAVAILABLE carries the four null fields and false flags (ARC-RATE-9)', () => {
     expect(resolveRate(input({ code: 'EUR' }))).toEqual({
-      code: 'EUR', status: 'UNAVAILABLE', cupPerUnit: null, observedAt: null, ageSeconds: null, source: null, isMock: false, isFallback: false,
+      code: 'EUR', status: 'UNAVAILABLE', cupPerUnit: null, observedAt: null, ageSeconds: null, freshness: null, source: null, isMock: false, isFallback: false,
     });
   });
 });

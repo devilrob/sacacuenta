@@ -43,6 +43,8 @@ export interface ProviderHealthRepository {
 
 /** The same log with its recent failures, for the owner's dashboard. */
 export interface ProviderHealthLog extends ProviderHealthRepository {
+  /** The attempt recorded last, by order of writing: a server clock that was moved does not change which one it is. */
+  latest(providerId: string): ProviderHealthRecord | null;
   /** Newest first. */
   recentFailures(providerId: string, limit: number): readonly ProviderHealthRecord[];
 }
