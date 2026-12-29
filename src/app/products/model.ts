@@ -172,13 +172,12 @@ function formatDate(date: string): string {
 
 
 /**
- * Provenance of the ACQUISITION snapshot. The snapshot records `user` when the rate was typed by the
- * user (the only source the product API writes), otherwise the source of a resolved rate. Only what the record itself proves is
- * stated: mock data, a manual rate and a personal one (saved by the user with this product) have their labels; any other source gets no provenance
- * text, never a rate-provider claim. The snapshot value itself is always shown.
+ * Provenance of the ACQUISITION snapshot. Only what the record itself proves is stated: mock data and a manual rate keep their labels, and a
+ * provider's rate has its attribution. The product API writes `user` for every rate saved with a purchase, typed by the user or brought from the
+ * calculator, so `user` does not prove a personal rate: it gets the neutral label, as any other source does, never a personal or rate-provider claim. The snapshot value itself is always shown.
  */
 const snapshotSourceLabel = (source: string, isMock: boolean, d: Dictionary): string | null =>
-  isMock ? d.rateSource.mock : source === 'manual' ? d.rateSource.manual : source === 'user' ? d.rateSource.user : null;
+  isMock ? d.rateSource.mock : source === 'manual' ? d.rateSource.manual : rateAttribution(source, isMock, d) === null ? d.products.snapshotRecorded : null;
 
 /* ------------------------------------------------------------------------------------------------------------------ */
 /* View models                                                                                                         */
@@ -284,7 +283,7 @@ export function toCardView(product: ApiProduct, d: Dictionary): CardView {
   };
 }
 
-/** The recorded snapshot value (every digit, ARC-NUM-8), with its provenance only when the record proves it. */
+/** The recorded snapshot value (every digit, ARC-NUM-8), with its provenance when the record proves it and a neutral label when it does not. */
 function snapshotText(snapshot: NonNullable<ApiHistorical['rateSnapshot']>, d: Dictionary): string {
   const provenance = snapshotSourceLabel(snapshot.source, snapshot.isMock, d);
   const value = `${formatDecimalText(snapshot.cupPerUnit)} ${d.rates.unit}`;

@@ -129,7 +129,7 @@ describe('Detail (Deliverables: two separated blocks with the prescribed titles,
       purchase: `50 USD ${d.productBasis.PER_UNIT}`,
       quantityPurchased: '3',
       purchasedAt: '10 ene 2030',
-      snapshot: `690 CUP · ${d.rateSource.user}`, // source `user`: the typed value with no provenance claim
+      snapshot: `690 CUP · ${p.snapshotRecorded}`, // source `user`: the typed value with no provenance claim
       snapshotAttribution: null, // The canonical attribution only for a recorded `eltoque` snapshot
       basis: '103.500 CUP',
       basisValue: '103500',
@@ -214,22 +214,23 @@ describe('Acquisition-snapshot provenance is truthful (CR-4, ARC-COST-2)', () =>
   const historical = PRODUCT.valuation!.historical;
   const snapshotOf = (source: string, isMock: boolean) => toHistoricalView({ ...historical, rateSnapshot: { cupPerUnit: '690.00', source, isMock } }, d).snapshot;
 
-  it('a user-typed snapshot (source "user") keeps its value and is told as personal, NOT attributed to a rate provider', () => {
+  it('a user-typed snapshot (source "user") keeps its value and gets the neutral label: NOT personal, NOT attributed to a rate provider', () => {
     expect(historical.rateSnapshot).toEqual({ cupPerUnit: '690.00', source: 'user', isMock: false });
     const text = snapshotOf('user', false);
-    expect(text).toBe(`690 CUP · ${d.rateSource.user}`);
+    expect(text).toBe(`690 CUP · ${p.snapshotRecorded}`);
     expect(text).not.toContain(d.rateSource.provider);
+    expect(text).not.toContain(d.rateSource.user);
     expect(text).not.toMatch(/proveedor|Fuente/);
     const html = render(createElement(ProductDetailBody, { result: { kind: 'ok', product: PRODUCT }, dictionary: d }));
     const hist = html.slice(html.indexOf('product-block--historical'), html.indexOf('product-block--current'));
-    expect(hist).toContain(`<dt>${p.snapshotLabel}</dt><dd>690 CUP · ${d.rateSource.user}</dd>`);
+    expect(hist).toContain(`<dt>${p.snapshotLabel}</dt><dd>690 CUP · ${p.snapshotRecorded}</dd>`);
     expect(hist).not.toContain('proveedor');
   });
 
-  it('mock and manual snapshots keep their labels; any other source gets no provenance claim, value kept', () => {
+  it('mock and manual snapshots keep their labels; any other source gets the neutral label, value kept', () => {
     expect(snapshotOf('mock', true)).toBe(`690 CUP · ${d.rateSource.mock}`);
     expect(snapshotOf('manual', false)).toBe(`690 CUP · ${d.rateSource.manual}`);
-    expect(snapshotOf('something-new', false)).toBe('690 CUP');
+    expect(snapshotOf('something-new', false)).toBe(`690 CUP · ${p.snapshotRecorded}`);
     expect(snapshotOf('eltoque', false)).toBe('690 CUP');
   });
 

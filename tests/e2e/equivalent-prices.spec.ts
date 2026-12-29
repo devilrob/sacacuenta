@@ -115,7 +115,8 @@ test('a personal rate stays in its calculation and its product: public rates, ot
   await page.getByLabel(f.quantityPurchasedLabel).fill('1');
   await page.getByRole('button', { name: f.submitCreate }).click();
   await page.waitForURL(/\/products\/[0-9a-f-]{36}$/);
-  await expect(page.locator('section.product-block--historical')).toContainText('25 CUP · Tasa personal');
+  await expect(page.locator('section.product-block--historical')).toContainText('25 CUP · Tasa registrada en la compra');
+  await expect(page.locator('.product-detail')).not.toContainText(d.rateSource.user);
   // It is the rate of the purchase: today's price still needs a rate of the site.
   await expect(page.locator('section.product-block--current')).toContainText(d.products.statusUnavailable.replace('{0}', 'MXN'));
   await expect(page.locator('.equivalents')).toHaveCount(0);
@@ -132,6 +133,21 @@ test('a personal rate stays in its calculation and its product: public rates, ot
   await page.getByLabel(c.currencyLabel).selectOption('MXN');
   await expect(page.getByLabel(c.ownRateLabel.replace('{0}', 'MXN'))).toHaveValue('');
   await context.close();
+});
+
+test('a rate of the site saved from the calculator is not told as personal, nor as anybody else\'s', async ({ page }) => {
+  await open(page, '/');
+  await page.getByLabel(c.amountLabel).fill('12,50');
+  await page.getByRole('button', { name: c.save }).click();
+  await expect(page.getByLabel(f.snapshotLabel)).toHaveValue(/^500/);
+  await page.getByLabel(f.nameLabel).fill('Con tasa del sitio');
+  await page.getByLabel(f.quantityOnHandLabel).fill('1');
+  await page.getByLabel(f.quantityPurchasedLabel).fill('1');
+  await page.getByRole('button', { name: f.submitCreate }).click();
+  await page.waitForURL(/\/products\/[0-9a-f-]{36}$/);
+  const purchase = page.locator('section.product-block--historical');
+  await expect(purchase).toContainText('500 CUP · Tasa registrada en la compra');
+  await expect(purchase).not.toContainText(/Tasa personal|Tasa manual|elTOQUE/);
 });
 
 test('copies the prices with what must be known of each rate, and says so; a new price can be copied again', async ({ browser }) => {

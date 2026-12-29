@@ -15,7 +15,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - Failures, waits, the last success and new currencies are told in the administration in the name of the source they came from, real or simulated, whatever is configured now. Those recorded before this was stored name nobody.
 - New public interface. The first page is the calculator: cost, profit and the selling price at once, with the sum written out. On a phone the price stays in sight while typing.
 - Currency converter, in the same page as the calculator.
-- When the site has no usable rate for a currency, the calculator accepts the reader's own rate, only for that calculation. It is told as "Tasa personal", also in the copied prices and in the product it is saved with. It never replaces a usable rate of the site, nor becomes one.
+- When the site has no usable rate for a currency, the calculator accepts the reader's own rate, only for that calculation. It is told as "Tasa personal", also in the copied prices. It never replaces a usable rate of the site, nor becomes one.
 - "Precio en otras monedas", under the suggested price of the calculator and of each product: the same price in every currency and payment method the site offers with a usable rate, with the value, source, state and age of each rate. Currencies without a usable rate are named and get no figure. "Copiar precios" copies them as text, with old and manual rates marked.
 - `GET /api/products/{id}` adds `meta.rates`: the public rates, as in `GET /api/rates`, from the same moment as the valuation.
 - "Guardar como producto" takes the calculation to the form of a new product.
@@ -24,6 +24,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - The result of a synchronization counts apart the entries received, the rates accepted, and the entries discarded because they were damaged or their currency came more than once.
 
 ### Changed
+- The rate saved with a purchase is told as "Tasa registrada en la compra" when its origin was not recorded.
 - `/` was the list of rates, which is now at `/rates`. `/calculator` still works and shows the same page as `/`.
 - The calculator says "Recargo sobre el costo" and "Margen sobre la venta", with an example of each. It starts with 30 % and rounds to 1 CUP; extras and rounding are folded away.
 - The product list and the product page show what replacing the product costs today, how much that changed since the purchase, and the profit per unit.

@@ -74,12 +74,12 @@ describe('Product detail: the recorded acquisition snapshot', () => {
   });
 
   it.each([
-    ['user (P06T04-B-001)', snap('user'), d.rateSource.user],
+    ['user (P06T04-B-001)', snap('user'), p.snapshotRecorded],
     ['manual', snap('manual'), d.rateSource.manual],
     ['mock', snap('mock', true), d.rateSource.mock],
-    ['another source', snap('something-new'), null],
+    ['another source', snap('something-new'), p.snapshotRecorded],
     ['eltoque flagged mock', snap('eltoque', true), d.rateSource.mock],
-    ['an inherited object key', snap('constructor'), null],
+    ['an inherited object key', snap('constructor'), p.snapshotRecorded],
     ['no snapshot', null, null],
   ] as const)('is not attributed: %s', (_name, snapshot, label) => {
     const view = toHistoricalView(product(snapshot, { source: null, status: 'UNAVAILABLE' }).valuation!.historical, d);
@@ -96,7 +96,7 @@ describe('Product detail: the recorded acquisition snapshot', () => {
     const html = renderDetail(product(snap('user'), { source: 'eltoque' }));
     const hist = block(html, p.historicalTitle);
     expect(hist).not.toMatch(/elTOQUE|Fuente|proveedor|Tasas referenciales/);
-    expect(hist).toContain(`<dt>${p.snapshotLabel}</dt><dd>690 ${d.rates.unit} · ${d.rateSource.user}</dd>`);
+    expect(hist).toContain(`<dt>${p.snapshotLabel}</dt><dd>690 ${d.rates.unit} · ${p.snapshotRecorded}</dd>`);
     expect(block(html, p.currentTitle)).toContain(LINK); // the current rate IS from the provider, in its own block
   });
 });
