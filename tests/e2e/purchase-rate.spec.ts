@@ -22,8 +22,8 @@ test.beforeAll(async () => {
   await server.start({}, provider);
   await server.stop();
   server.seedEltoqueSnapshots([
-    { code: 'USD', cupPerUnit: '500.00', ageSeconds: HOUR },
-    { code: 'EUR', cupPerUnit: '600.00', ageSeconds: HOUR },
+    { code: 'USD', cupPerUnit: '500.00', ageSeconds: 60 },
+    { code: 'EUR', cupPerUnit: '600.00', ageSeconds: 60 },
     { code: 'CAD', cupPerUnit: '350.00', ageSeconds: 72 * HOUR },
   ]);
   await server.start({}, provider);

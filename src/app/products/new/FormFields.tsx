@@ -1,6 +1,8 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import type { ChangeEvent, ReactNode } from 'react';
 import type { Dictionary } from '../../../i18n';
+import { havanaDate } from '../../../i18n/havana-date';
+import { formatDecimalText } from '../../../i18n/number';
 import { ErrorState, Loading } from '../../../ui';
 import { ChoiceGroup, FormField, FormPending, FormProblem, FormSection, type Described } from '../../../ui/products/forms';
 import {
@@ -13,7 +15,6 @@ import {
   fieldId,
   fill,
   issueMessage,
-  siteRateFor,
   type ExtraField,
   type FieldKey,
   type FormAction,
@@ -21,9 +22,10 @@ import {
   type FormState,
   type PurchaseKey,
   type SavedExtra,
-  type SiteRates,
 } from './forms';
 import type { DetailResult } from '../model';
+import { RateSourceLine } from '../../../ui/rates/RateParts';
+import { isOfDay, type PurchaseQuote, type SiteRates } from './purchase-rate';
 
 /**
  * Form sections shared by the create, edit and correction routes. Each control is a labelled native control
@@ -182,7 +184,7 @@ export function PricingFields({ ctx }: { ctx: FieldsContext }) {
 /**
  * The acquisition basis (create and correction): amount, currency, the explicit amount basis (a radio group with
  * NO option checked unless the form's values say so, ARC-COST-7; quantity purchased, date and rate, which is optional unless the currency or
- * the date was changed (`rateNeeded`). `siteRates` are the usable ones of the site: a purchase of their day may take its own from there.
+ * the date was changed (`rateNeeded`). `siteRates` are the ones of the site, and `chooseRate` says what a purchase may do with them.
  */
 export function AcquisitionFields({ ctx, currencies, siteRates }: { ctx: FieldsContext; currencies: readonly string[]; siteRates: SiteRates }) {
   const d = ctx.dictionary;
@@ -191,18 +193,18 @@ export function AcquisitionFields({ ctx, currencies, siteRates }: { ctx: FieldsC
   const hint: Described = { id: `${groupId}-hint`, text: f.amountBasisHelp };
   const error = errorFor(ctx, FIELD.amountBasis, groupId);
   const basis = valueOf(ctx, FIELD.amountBasis);
-  const setPurchase = (key: PurchaseKey) => (value: string) => {
-    const [currency, date] = key === FIELD.purchaseCurrency ? [value, valueOf(ctx, FIELD.purchasedAt)] : [valueOf(ctx, FIELD.purchaseCurrency), value];
-    ctx.dispatch({ type: 'set', key, value, siteRate: siteRateFor(currency, date, siteRates) });
-  };
-  const { rateNeeded = false, rateChangedBy } = ctx.state;
+  const setPurchase = (key: PurchaseKey) => (value: string) => ctx.dispatch({ type: 'set', key, value, rates: { site: siteRates, now: new Date() } });
+  const { rateNeeded = false, rateChangedBy, rateFrom } = ctx.state;
+  /** A rate of another day that the reader confirmed is never told as the one of the purchase; the line under it says what it is. */
+  const ofAnotherDay = rateFrom ? !isOfDay(rateFrom, valueOf(ctx, FIELD.purchasedAt)) : false;
   /** What happened with the rate, next to the field that was changed. */
   const note = (key: PurchaseKey) => {
     const currency = valueOf(ctx, FIELD.purchaseCurrency);
-    const [needed, replaced] = key === FIELD.purchaseCurrency ? [f.currencyRateNeeded, f.currencyRateReplaced] : [f.dateRateNeeded, f.dateRateReplaced];
+    const byCalculation = rateChangedBy === 'calculation' && key === FIELD.purchasedAt;
+    const [needed, replaced] = byCalculation ? [f.calculationRateNeeded, f.calculationRateReplaced] : key === FIELD.purchaseCurrency ? [f.currencyRateNeeded, f.currencyRateReplaced] : [f.dateRateNeeded, f.dateRateReplaced];
     return (
-      <p className="form-status" role="status">
-        {rateNeeded && rateChangedBy === key && currency !== '' ? fill(valueOf(ctx, FIELD.snapshot) === '' ? needed : replaced, currency) : null}
+      <p className="rate-note" role="status">
+        {rateNeeded && !ofAnotherDay && (byCalculation || rateChangedBy === key) && currency !== '' ? fill(valueOf(ctx, FIELD.snapshot) === '' ? needed : replaced, currency) : null}
       </p>
     );
   };
@@ -237,7 +239,50 @@ export function AcquisitionFields({ ctx, currencies, siteRates }: { ctx: FieldsC
       <InputField ctx={ctx} name={FIELD.purchasedAt} label={f.purchasedAtLabel} required kind="date" onChange={setPurchase(FIELD.purchasedAt)} />
       {note(FIELD.purchasedAt)}
       <InputField ctx={ctx} name={FIELD.snapshot} label={f.snapshotLabel} required={rateNeeded} kind="decimal" hint={rateNeeded ? f.snapshotHelpNeeded : f.snapshotHelp} />
+      <RateOrigin ctx={ctx} />
     </FormSection>
+  );
+}
+
+/** An instant in Havana time. */
+function When({ template, instant, dictionary: d }: { template: string; instant: string; dictionary: Dictionary }) {
+  const { date, time } = havanaDate(instant);
+  return <time dateTime={instant}>{fill(template, d.rates.observedAt.replace('{0}', date).replace('{1}', time))}</time>;
+}
+
+/** Who gives a rate and when it is from, the same for the one in the form and for the one offered. */
+function QuoteOrigin({ quote, dictionary: d }: { quote: PurchaseQuote; dictionary: Dictionary }) {
+  return (
+    <>
+      <RateSourceLine rate={quote} dictionary={d} /> <When template={d.productForm.rateDated} instant={quote.observedAt} dictionary={d} />
+    </>
+  );
+}
+
+/** Where the rate in the form comes from, when the reader did not write it, or the one that is offered and only the reader can take. */
+function RateOrigin({ ctx }: { ctx: FieldsContext }) {
+  const d = ctx.dictionary;
+  const f = d.productForm;
+  const { rateFrom, rateOffer, rateNeeded } = ctx.state;
+  if (rateFrom) {
+    return (
+      <p className="field__hint rate-basis">
+        <QuoteOrigin quote={rateFrom} dictionary={d} /> {isOfDay(rateFrom, valueOf(ctx, FIELD.purchasedAt)) ? null : f.rateOtherDay}
+      </p>
+    );
+  }
+  if (!rateNeeded || !rateOffer || valueOf(ctx, FIELD.snapshot).trim() !== '') return null;
+  const value = formatDecimalText(rateOffer.cupPerUnit);
+  return (
+    <div className="notice rate-offer" role="group" aria-label={f.rateOfferLabel}>
+      <p className="notice__message">{f.rateOffer.replace('{0}', rateOffer.code).replace('{1}', value)}</p>
+      <p className="field__hint">
+        <QuoteOrigin quote={rateOffer} dictionary={d} /> {rateOffer.retrievedAt === null ? null : <When template={f.rateRetrieved} instant={rateOffer.retrievedAt} dictionary={d} />}
+      </p>
+      <button type="button" className="button" onClick={() => ctx.dispatch({ type: 'confirmRate' })}>
+        {fill(f.rateOfferUse, value)}
+      </button>
+    </div>
   );
 }
 

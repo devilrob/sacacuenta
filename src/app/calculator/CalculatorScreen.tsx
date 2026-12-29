@@ -16,8 +16,8 @@ export type CalculatorScreenProps = {
   currencies: readonly string[];
   /** Current rates from the public rates layer (ARC-RATE-10). */
   rates: readonly CalculatorRate[];
-  /** The day in Cuba of `rates`. */
-  day: string;
+  /** When the site gave `rates`. */
+  retrievedAt?: string | null;
   serviceUnavailable?: boolean;
   initialForm: CalculatorForm;
   initialMode?: 'price' | 'convert';
@@ -25,7 +25,7 @@ export type CalculatorScreenProps = {
 };
 
 /** The first screen: the selling price or the converter. What was typed in one is still there after looking at the other. */
-export function CalculatorScreen({ currencies, rates, day, serviceUnavailable = false, initialForm, initialMode = 'price', dictionary: d }: CalculatorScreenProps) {
+export function CalculatorScreen({ currencies, rates, retrievedAt = null, serviceUnavailable = false, initialForm, initialMode = 'price', dictionary: d }: CalculatorScreenProps) {
   const router = useRouter();
   const [mode, setMode] = useState(initialMode);
   const [form, dispatch] = useReducer(calculatorReducer, initialForm);
@@ -53,7 +53,7 @@ export function CalculatorScreen({ currencies, rates, day, serviceUnavailable = 
           dispatch={dispatch}
           currencies={currencies}
           rates={rates}
-          day={day}
+          retrievedAt={retrievedAt}
           dictionary={d}
           onSave={(calculation) => {
             carry(calculation);

@@ -100,7 +100,7 @@ describe('Page boundary (ARC-ID-7, ARC-UX-3, ARC-LAYER-2)', () => {
     const specifiers = [...source.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]).sort();
     // The one read of the rates that the pages share.
     const shared = readFileSync(join(__dirname, '../../../src/app/public-rates.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    expect([...shared.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1])).toEqual(['../server/rates/http', '../i18n/havana-date', '../ui/rates/model']);
+    expect([...shared.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1])).toEqual(['../server/rates/http', '../ui/rates/model']);
     expect(shared).not.toMatch(/next\/headers|\bcookies\s*\(|session|server\/config|process\.env|use client/i);
     expect(specifiers).toEqual(['../../domain/calc', '../../i18n', '../../server/ads/service', '../../server/rates/currencies', '../../ui/ads', '../../ui/rates', '../AdImpression', '../public-rates', 'next']); // the one ad slot and its impression trigger
     expect(source).not.toMatch(/next\/headers|\bcookies\s*\(|session|identity|server\/config|process\.env|use client/i);

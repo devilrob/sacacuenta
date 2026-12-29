@@ -6,9 +6,10 @@ import { useEffect, useId, useReducer, useState, type FormEvent } from 'react';
 import type { Dictionary } from '../../../i18n';
 import { FormNote } from '../../../ui/products/forms';
 import { carriedInitialState } from './carried';
+import { NO_SITE_RATES, type SiteRates } from './purchase-rate';
 import { forgetCarried, readCarried } from './handoff';
 import { AcquisitionFields, NewExtrasFields, PricingFields, ProductFields, SubmitArea, type FieldsContext } from './FormFields';
-import { LIST_PAGE, NO_SITE_RATES, createInitialValues, createRequest, createSubmission, formReducer, initialState, lacksRate, productPage, type FormAction, type FormState, type SiteRates } from './forms';
+import { LIST_PAGE, createInitialValues, createRequest, createSubmission, formReducer, initialState, lacksRate, productPage, type FormAction, type FormState } from './forms';
 
 export type CreateProductViewProps = {
   state: FormState;

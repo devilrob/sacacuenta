@@ -1,15 +1,14 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import { havanaDay } from '../../../i18n/havana-date';
-import { FIELD, createInitialValues, formReducer, initialState, siteRateFor, type FormState, type FormValues, type SiteRates } from './forms';
+import { FIELD, createInitialValues, startWithRate, type FormState, type FormValues } from './forms';
+import type { PurchaseQuote, SiteRates } from './purchase-rate';
 
 /** A calculation on its way to the product form, as the reader typed it. */
 export type CarriedCalculation = {
   readonly amount: string;
   readonly currency: string;
-  /** The rate the calculation used, or `null` for a purchase in CUP. */
-  readonly cupPerUnit: string | null;
-  /** The day in Cuba on which the calculator was opened, which is the one of its rates. */
-  readonly day: string;
+  /** The rate the calculation used, with where it comes from and its date, or `null` for a purchase in CUP. */
+  readonly rate: PurchaseQuote | null;
   readonly marginMode: string;
   readonly marginPercent: string;
   readonly roundingMode: string;
@@ -17,8 +16,8 @@ export type CarriedCalculation = {
   readonly extras: readonly { readonly label: string; readonly amount: string; readonly currency: string }[];
 };
 
-/** The form that a calculation starts: the purchase was on the day of the calculator and per unit, which is what the calculator asks. The name and the quantities stay empty. */
-export function carriedInitialValues(carried: CarriedCalculation): FormValues {
+/** The form that a calculation starts: the purchase is of today, by the clock when the form opens, and per unit, which is what the calculator asks. The name and the quantities stay empty, and so does the rate. */
+export function carriedInitialValues(carried: CarriedCalculation, now: Date): FormValues {
   const empty = createInitialValues();
   return {
     ...empty,
@@ -31,15 +30,13 @@ export function carriedInitialValues(carried: CarriedCalculation): FormValues {
       [FIELD.purchaseAmount]: carried.amount,
       [FIELD.purchaseCurrency]: carried.currency,
       [FIELD.amountBasis]: 'PER_UNIT',
-      [FIELD.purchasedAt]: carried.day,
-      [FIELD.snapshot]: carried.cupPerUnit ?? '',
+      [FIELD.purchasedAt]: havanaDay(now),
     },
     extras: carried.extras.map((extra) => ({ ...extra, basis: 'PER_UNIT' })),
   };
 }
 
-/** The purchase is of today. If the calculator was opened on another day, that is a change of date like any other: its rate is not the one of today. */
+/** The form with the rate of the calculation if it is of the date of the purchase. An older one, a day or a minute before midnight, waits for the reader. */
 export function carriedInitialState(carried: CarriedCalculation, now: Date, siteRates: SiteRates): FormState {
-  const today = havanaDay(now);
-  return formReducer(initialState(carriedInitialValues(carried)), { type: 'set', key: FIELD.purchasedAt, value: today, siteRate: siteRateFor(carried.currency, today, siteRates) });
+  return startWithRate(carriedInitialValues(carried, now), carried.rate, siteRates, now);
 }

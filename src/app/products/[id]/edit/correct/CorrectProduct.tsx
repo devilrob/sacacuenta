@@ -8,7 +8,6 @@ import type { Dictionary } from '../../../../../i18n';
 import { FormNote } from '../../../../../ui/products/forms';
 import { AcquisitionFields, LoadState, ReasonField, SubmitArea, type FieldsContext } from '../../../new/FormFields';
 import {
-  NO_SITE_RATES,
   correctionInitialValues,
   correctionRequest,
   createSubmission,
@@ -21,8 +20,8 @@ import {
   type CurrentAcquisition,
   type FormAction,
   type FormState,
-  type SiteRates,
 } from '../../../new/forms';
+import { NO_SITE_RATES, type SiteRates } from '../../../new/purchase-rate';
 import { useProduct } from '../../../new/useProduct';
 
 export type CorrectionTarget = { readonly id: string; readonly name: string; readonly current: CurrentAcquisition };

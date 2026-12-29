@@ -133,11 +133,18 @@
   justify-items: start;
 }
 
-/* What happened with the rate after changing the currency or the date of the purchase. */
-.form-status {
+/* What happened with the rate after changing the currency or the date of the purchase, and where it comes from. */
+.rate-note {
   margin: 0 0 var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
 }
 
-.form-status:empty {
+.rate-note:empty {
   margin: 0;
+}
+
+.rate-basis,
+.rate-offer .field__hint {
+  margin: 0 0 var(--space-3);
 }

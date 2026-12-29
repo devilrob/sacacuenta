@@ -21,7 +21,7 @@ const parse = (name: string, text: string) => ts.createSourceFile(name, text, ts
 const ALLOWED_IMPORTS: Record<string, readonly string[]> = {
   'src/app/calculator/page.tsx': ['next', '../../domain/calc', '../../i18n', '../../server/rates/currencies', '../public-rates', './CalculatorScreen', './logic', './calculator.css'],
   'src/app/calculator/CalculatorScreen.tsx': ['next/navigation', 'react', '../../i18n', '../../ui/rates/RateParts', '../products/new/handoff', './conversion', './Converter', './logic', './PriceCalculator'],
-  'src/app/calculator/PriceCalculator.tsx': ['react', '../../domain/calc', '../../i18n', '../../ui/calculator', '../equivalents/EquivalentPrices', '../products/new/carried', './AnswerBar', './logic', './PriceForm', './PriceResult', './useAnswerInView'],
+  'src/app/calculator/PriceCalculator.tsx': ['react', '../../domain/calc', '../../i18n', '../../ui/calculator', '../equivalents/EquivalentPrices', '../products/new/carried', '../products/new/purchase-rate', './AnswerBar', './logic', './PriceForm', './PriceResult', './useAnswerInView'],
   'src/app/calculator/PriceForm.tsx': ['react', '../../i18n', './Fields', './logic'],
   'src/app/calculator/PriceResult.tsx': ['react', '../../domain/calc', '../../i18n', '../../i18n/number', '../../ui/calculator', './logic'],
   'src/app/calculator/Converter.tsx': ['react', '../../domain/calc', '../../i18n', '../../i18n/number', '../../ui/calculator', './AnswerBar', './conversion', './Fields', './logic', './useAnswerInView'],

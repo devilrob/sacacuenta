@@ -136,6 +136,7 @@ test('a personal rate stays in its calculation and its product: public rates, ot
 });
 
 test('a rate of the site saved from the calculator is not told as personal, nor as anybody else\'s', async ({ page }) => {
+  await page.clock.install({ time: Date.now() - 7 * HOUR * 1000 }); // a purchase of the day of the rate, at any hour
   await open(page, '/');
   await page.getByLabel(c.amountLabel).fill('12,50');
   await page.getByRole('button', { name: c.save }).click();

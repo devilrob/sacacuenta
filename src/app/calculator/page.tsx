@@ -20,14 +20,14 @@ export const metadata: Metadata = { title: `${dictionary.calculator.title} · ${
  * currency is UNAVAILABLE, and the reader can still calculate in CUP or with a rate of their own.
  */
 export default async function CalculatorPage() {
-  const { day, rates, serviceUnavailable } = await loadPublicRates();
+  const { retrievedAt, rates, serviceUnavailable } = await loadPublicRates();
   const currencies = offeredCurrencies();
   const currency = currencies.find((code) => code !== CUP) ?? CUP;
   return (
     <CalculatorScreen
       currencies={currencies}
       rates={rates}
-      day={day}
+      retrievedAt={retrievedAt}
       serviceUnavailable={serviceUnavailable}
       initialForm={{ ...initialForm(currency), marginPercent: DEFAULT_MARGIN_PERCENT }}
       dictionary={dictionary}

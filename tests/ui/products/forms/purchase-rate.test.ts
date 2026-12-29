@@ -3,26 +3,33 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { CreateProductView } from '../../../../src/app/products/new/CreateProduct';
-import { carriedInitialValues, type CarriedCalculation } from '../../../../src/app/products/new/carried';
-import { acquisitionBody, correctionInitialValues, createInitialValues, FIELD, formReducer, initialState, lacksRate, siteRateFor, type FormState } from '../../../../src/app/products/new/forms';
+import { carriedInitialState, type CarriedCalculation } from '../../../../src/app/products/new/carried';
+import { acquisitionBody, correctionInitialValues, createInitialValues, FIELD, formReducer, initialState, lacksRate, type FormState } from '../../../../src/app/products/new/forms';
+import { chooseRate, siteQuote, type PurchaseQuote } from '../../../../src/app/products/new/purchase-rate';
 import { getDictionary } from '../../../../src/i18n';
+import type { RateView } from '../../../../src/ui/rates/model';
 
-/** Milestone 2, remediation R1: the rate of a purchase belongs to its currency and its date, in every form that writes a purchase. */
+/** Milestone 2, remediations R1 and R2: the rate of a purchase belongs to its currency and its date, in every form that writes a purchase, and it is its source that dates it. */
 
 const d = getDictionary();
 const f = d.productForm;
 const TODAY = '2030-01-10';
-const SITE = { day: TODAY, cupPerUnit: { USD: '500.00', EUR: '600.00' } };
-const carried = (currency: string, cupPerUnit: string | null): FormState => {
-  const calculation: CarriedCalculation = { amount: '10', currency, cupPerUnit, day: TODAY, marginMode: 'MARKUP_ON_COST', marginPercent: '30', roundingMode: 'HALF_UP', roundingStep: '1', extras: [] };
-  return initialState(carriedInitialValues(calculation));
+/** 10:00 and noon of that day in Cuba. */
+const MORNING = '2030-01-10T15:00:00.000Z';
+const NOW = new Date('2030-01-10T17:00:00.000Z');
+const view = (code: string, cupPerUnit: string, observedAt = MORNING, more: Partial<RateView> = {}): RateView => ({ code, cupPerUnit, observedAt, status: 'FRESH', ageSeconds: 0, source: 'eltoque', isMock: false, isFallback: false, ...more });
+const SITE = { rates: [view('USD', '500.00'), view('EUR', '600.00')], retrievedAt: NOW.toISOString() };
+const personal = (code: string, cupPerUnit: string, observedAt = MORNING): PurchaseQuote => ({ code, cupPerUnit, observedAt, retrievedAt: null, source: 'user', isMock: false, isFallback: false });
+const carried = (currency: string, cupPerUnit: string | null, site = SITE, now = NOW): FormState => {
+  const rate = cupPerUnit === null ? null : (siteQuote(currency, site) ?? personal(currency, cupPerUnit));
+  const calculation: CarriedCalculation = { amount: '10', currency, rate: rate === null ? null : { ...rate, cupPerUnit: cupPerUnit as string }, marginMode: 'MARKUP_ON_COST', marginPercent: '30', roundingMode: 'HALF_UP', roundingStep: '1', extras: [] };
+  return carriedInitialState(calculation, now, site);
 };
-/** What the form does when the reader chooses another currency. */
-const choose = (state: FormState, ...codes: string[]): FormState =>
-  codes.reduce((current, value) => formReducer(current, { type: 'set', key: FIELD.purchaseCurrency, value, siteRate: siteRateFor(value, current.values.fields[FIELD.purchasedAt] ?? '', SITE) }), state);
-/** The same for the date. */
-const move = (state: FormState, ...dates: string[]): FormState =>
-  dates.reduce((current, value) => formReducer(current, { type: 'set', key: FIELD.purchasedAt, value, siteRate: siteRateFor(current.values.fields[FIELD.purchaseCurrency] ?? '', value, SITE) }), state);
+const setter = (key: typeof FIELD.purchaseCurrency | typeof FIELD.purchasedAt) => (state: FormState, values: readonly string[], site = SITE, now = NOW): FormState =>
+  values.reduce((current, value) => formReducer(current, { type: 'set', key, value, rates: { site, now } }), state);
+/** What the form does when the reader chooses another currency, or another date. */
+const choose = (state: FormState, ...codes: string[]): FormState => setter(FIELD.purchaseCurrency)(state, codes);
+const move = (state: FormState, ...dates: string[]): FormState => setter(FIELD.purchasedAt)(state, dates);
 const recorded = (purchaseCurrency: string, cupPerUnit: string | null): FormState =>
   initialState(correctionInitialValues({ purchaseAmount: '10', purchaseCurrency, amountBasis: 'PER_UNIT', quantityPurchased: 2, purchasedAt: '2029-06-01', cupPerUnit, version: 1 }));
 const type = (state: FormState, value: string): FormState => formReducer(state, { type: 'set', key: FIELD.snapshot, value });
@@ -156,18 +163,92 @@ describe('what stays as it was', () => {
       expect(lacksRate(state)).toBe(false);
     }
   });
+});
 
-  it('the rate of the site is read only from its own list', () => {
-    expect(siteRateFor('constructor', TODAY, SITE)).toBeNull();
-    expect(siteRateFor('USD', '', SITE)).toBeNull();
-    expect(siteRateFor('USD', '', { ...SITE, day: '' })).toBeNull();
+describe('the source dates the rate', () => {
+  /** 23:59 of the day before, and 00:00 of the day, in Cuba. */
+  const BEFORE = '2030-01-10T04:59:59.000Z';
+  const AFTER = '2030-01-10T05:00:00.000Z';
+  const sources = (rate: RateView, retrievedAt = NOW.toISOString()) => ({ calculation: null, site: { rates: [rate], retrievedAt } });
+
+  it.each([
+    ['fresh', {}],
+    ['stale', { status: 'STALE' }],
+    ['the last known one', { status: 'STALE', isFallback: true }],
+    ['a manual backup', { status: 'STALE', freshness: 'FRESH', source: 'manual', isFallback: true }],
+    ['a manual one in force', { source: 'manual' }],
+  ] as [string, Partial<RateView>][])('%s: only its own day decides, on either side of midnight', (_name, more) => {
+    const choice = (observedAt: string, day: string, now = NOW) => chooseRate('USD', day, sources(view('USD', '500', observedAt, more)), now)?.belongs ?? null;
+    expect(choice(AFTER, TODAY)).toBe(true);
+    expect(choice(BEFORE, TODAY)).toBe(false);
+    expect(choice(BEFORE, '2030-01-09')).toBe(true);
+    // Later than the purchase, or a purchase still to come: it has nothing to say.
+    expect(choice(AFTER, '2030-01-09')).toBeNull();
+    expect(choice(AFTER, '2030-01-11')).toBeNull();
+    expect(choice(AFTER, '2030-01-11', new Date('2030-01-11T05:00:00.000Z'))).toBe(false);
+  });
+
+  it('when the page got it, or that it is fresh now, never makes it of the day', () => {
+    const old = view('USD', '500', '2030-01-08T15:00:00.000Z', { source: 'manual' });
+    for (const retrievedAt of [NOW.toISOString(), '2030-01-08T16:00:00.000Z']) expect(chooseRate('USD', TODAY, sources(old, retrievedAt), NOW)).toMatchObject({ belongs: false, quote: { retrievedAt } });
+  });
+
+  it('an expired or missing rate, or one without a date, is not even offered', () => {
+    for (const rate of [view('USD', '500', MORNING, { status: 'EXPIRED' }), { ...view('USD', '500'), cupPerUnit: null }, { ...view('USD', '500'), observedAt: null }, view('EUR', '600')]) expect(chooseRate('USD', TODAY, sources(rate), NOW)).toBeNull();
+  });
+
+  it('an older rate is never recorded by itself: from the calculator, another currency, another date or a correction', () => {
+    const site = { rates: [view('USD', '500', BEFORE), view('EUR', '600', BEFORE)], retrievedAt: NOW.toISOString() };
+    const started = carried('USD', '500', site);
+    for (const state of [started, setter(FIELD.purchaseCurrency)(started, ['EUR'], site), setter(FIELD.purchasedAt)(recorded('USD', '410'), [TODAY], site), setter(FIELD.purchasedAt)(started, ['2030-01-08', TODAY], site)]) {
+      expect(sent(state)[1]).toBeUndefined();
+      expect(lacksRate(state)).toBe(true);
+      expect(state.rateOffer).toMatchObject({ observedAt: BEFORE });
+      const confirmed = formReducer(formReducer(state, { type: 'rateMissing' }), { type: 'confirmRate' });
+      expect(sent(confirmed)[1]).toBe(state.rateOffer?.cupPerUnit);
+      expect(lacksRate(confirmed)).toBe(false);
+      expect(confirmed.errors).toEqual({});
+      // It says where it comes from until the reader writes another one, and it can be taken again if that is erased.
+      expect(confirmed.rateFrom).toBe(state.rateOffer);
+      expect(type(confirmed, '501').rateFrom).toBeNull();
+      expect(formReducer(type(confirmed, ''), { type: 'confirmRate' }).rateFrom).toBe(state.rateOffer);
+    }
+    expect(sent(setter(FIELD.purchasedAt)(started, ['2030-01-09'], site))).toEqual(['USD', '500']);
+  });
+
+  it('a confirmation is for one currency and date: it does not follow the purchase, and comes back with them', () => {
+    const site = { rates: [view('USD', '500', BEFORE), view('EUR', '600', BEFORE)], retrievedAt: NOW.toISOString() };
+    const confirmed = formReducer(carried('USD', '500', site), { type: 'confirmRate' });
+    const other = setter(FIELD.purchaseCurrency)(confirmed, ['EUR'], site);
+    expect(sent(other)).toEqual(['EUR', undefined]);
+    const back = setter(FIELD.purchaseCurrency)(other, ['USD'], site);
+    expect(sent(back)).toEqual(['USD', '500']);
+    expect(back.rateFrom).toBe(confirmed.rateFrom);
+  });
+
+  it('nothing is offered to a purchase in CUP, nor to one that never had a rate, and nothing can be confirmed there', () => {
+    const site = { rates: [view('USD', '500', BEFORE)], retrievedAt: NOW.toISOString() };
+    for (const state of [setter(FIELD.purchaseCurrency)(carried('USD', '500', site), ['CUP'], site), setter(FIELD.purchasedAt)(recorded('USD', null), [TODAY], site)]) {
+      expect(state.rateOffer).toBeNull();
+      expect(formReducer(state, { type: 'confirmRate' })).toBe(state);
+    }
+  });
+
+  it('a personal rate is of the day it was written, whichever day the calculator was opened', () => {
+    const late = new Date('2030-01-11T05:10:00.000Z'); // 00:10 of the 11th
+    const start = (at: string) => carriedInitialState({ amount: '10', currency: 'MXN', rate: personal('MXN', '25', at), marginMode: 'MARKUP_ON_COST', marginPercent: '30', roundingMode: 'HALF_UP', roundingStep: '1', extras: [] }, late, SITE);
+    expect(sent(start('2030-01-11T05:05:00.000Z'))).toEqual(['MXN', '25']);
+    const earlier = start('2030-01-11T04:50:00.000Z');
+    expect(sent(earlier)).toEqual(['MXN', undefined]);
+    expect(earlier.rateOffer).toMatchObject({ source: 'user', cupPerUnit: '25' });
+    expect(sent(setter(FIELD.purchasedAt)(earlier, [TODAY], SITE, late))).toEqual(['MXN', '25']);
   });
 });
 
 describe('the reader is told', () => {
   const html = (state: FormState) => renderToStaticMarkup(createElement(CreateProductView, { state, dispatch: () => undefined, prefix: 'p', currencies: ['CUP', 'USD', 'EUR', 'MXN'], dictionary: d, onSubmit: () => undefined }));
 
-  const NOTE = /class="form-status" role="status">[^<]/;
+  const NOTE = /class="rate-note" role="status">[^<]/;
 
   it('that the rate changed, or that one is needed, and nothing before that', () => {
     expect(html(carried('USD', '500.00'))).not.toMatch(NOTE);
@@ -182,5 +263,22 @@ describe('the reader is told', () => {
     expect(dated).toContain(f.dateRateNeeded.replace('{0}', 'USD'));
     expect(dated.match(/role="status">[^<]/g)).toHaveLength(1);
     expect(html(move(recorded('USD', '410'), TODAY))).toContain(f.dateRateReplaced.replace('{0}', 'USD'));
+  });
+
+  it('who gives a rate and when it is from, for the one in the form and for the one offered', () => {
+    const own = html(carried('USD', '500.00'));
+    expect(own).toContain('rate-basis');
+    expect(own).toContain('Fecha de la tasa: 10/01/2030, 10:00 (hora de La Habana).');
+    expect(own).not.toContain(f.rateOtherDay);
+    const site = { rates: [view('USD', '1500.50', '2030-01-09T15:00:00.000Z', { status: 'STALE', isFallback: true })], retrievedAt: NOW.toISOString() };
+    const started = carried('USD', '1500.50', site);
+    const offered = html(started);
+    for (const text of [f.calculationRateNeeded.replace('{0}', 'USD'), '1.500,50 CUP', d.rates.fallback, 'Fecha de la tasa: 09/01/2030, 10:00', 'Consultada en el sitio: 10/01/2030, 12:00', 'https://eltoque.com']) expect(offered).toContain(text);
+    const confirmed = html(formReducer(started, { type: 'confirmRate' }));
+    expect(confirmed).not.toContain('rate-offer');
+    expect(confirmed).not.toMatch(NOTE); // not "the one for that date"
+    for (const text of [f.rateOtherDay, d.rates.fallback, 'Fecha de la tasa: 09/01/2030, 10:00']) expect(confirmed).toContain(text);
+    expect(html(type(started, '1490'))).not.toMatch(/rate-offer|rate-basis/);
+    expect(html(recorded('USD', '410'))).not.toMatch(/rate-offer|rate-basis/);
   });
 });
