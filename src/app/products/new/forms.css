@@ -133,7 +133,7 @@
   justify-items: start;
 }
 
-/* What happened with the rate after changing the purchase currency. */
+/* What happened with the rate after changing the currency or the date of the purchase. */
 .form-status {
   margin: 0 0 var(--space-4);
 }

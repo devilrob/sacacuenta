@@ -1,10 +1,11 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import { expect, test, type Page } from '@playwright/test';
 import { getDictionary } from '../../src/i18n';
+import { havanaDay } from '../../src/i18n/havana-date';
 import { TestServer, closedLoopbackPort } from './support/harness';
 
 /**
- * Milestone 2, remediation R1: the rate of a purchase belongs to its currency. In real Chromium against the built application, each case saves the
+ * Milestone 2, remediation R1: the rate of a purchase belongs to its currency and its date. In real Chromium against the built application, each case saves the
  * product, reads it back from the API and reloads its page. Rates of the site: USD 500, EUR 600; the one of CAD has expired and MXN has none.
  */
 
@@ -36,6 +37,7 @@ const open = async (page: Page, path: string) => {
   await page.waitForLoadState('networkidle');
 };
 const currency = (page: Page) => page.getByLabel(f.purchaseCurrencyLabel);
+const date = (page: Page) => page.getByLabel(f.purchasedAtLabel);
 const rate = (page: Page) => page.getByLabel(f.snapshotLabel);
 const save = (page: Page) => page.getByRole('button', { name: f.submitCreate });
 
@@ -158,4 +160,95 @@ test('control: editing other fields leaves the purchase exactly as it was', asyn
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Té verde');
   expect(await purchaseOf(page)).toEqual(before);
   expect(before).toMatchObject({ historicalBasisCup: '8200', version: 1 });
+});
+
+/** A recorded purchase of 2 × 10 on 2026-01-15, open in "Corregir costo original". Returns the page of the product. */
+async function correcting(page: Page, purchaseCurrency: string, cupPerUnit: string | null): Promise<string> {
+  const created = await page.request.post(`${server.baseURL}/api/products`, {
+    headers: { origin: server.baseURL },
+    data: {
+      name: 'Té', quantityOnHand: 2, marginPercent: '30', additionalCosts: [],
+      acquisition: { purchaseAmount: '10', purchaseCurrency, amountBasis: 'PER_UNIT', quantityPurchased: 2, purchasedAt: '2026-01-15', ...(cupPerUnit === null ? {} : { rateSnapshot: { cupPerUnit } }) },
+    },
+  });
+  const path = `/products/${((await created.json()) as { data: { id: string } }).data.id}`;
+  await open(page, `${path}/edit/correct`);
+  await page.getByLabel(f.reasonLabel).fill('Estaba mal anotado');
+  return path;
+}
+const correct = (page: Page) => page.getByRole('button', { name: f.submitCorrect });
+
+test('another date in a new product: the rate goes, of the site or personal, and nothing is saved until there is one of that day', async ({ page }) => {
+  const sent: string[] = [];
+  page.on('request', (request) => request.method() === 'POST' && request.url().endsWith('/api/products') && sent.push(request.url()));
+  for (const [code, personal] of [['USD', undefined], ['MXN', '25']] as const) {
+    await fromCalculator(page, code, personal);
+    await date(page).fill('2026-01-15');
+    await expect(rate(page)).toHaveValue('');
+    await save(page).click();
+    await expect(rate(page)).toHaveAttribute('aria-invalid', 'true');
+    expect(sent).toEqual([]);
+    await rate(page).fill('41');
+    await save(page).click();
+    await expectSaved(page, code, '41', '820', '820');
+    expect(await purchaseOf(page)).toMatchObject({ purchasedAt: '2026-01-15' });
+    sent.length = 0;
+  }
+});
+
+test('currency and date together, in either order: the rate of neither the old currency nor the old date is left', async ({ page }) => {
+  for (const order of ['currency first', 'date first']) {
+    await fromCalculator(page, 'USD');
+    if (order === 'currency first') await currency(page).selectOption('EUR');
+    await date(page).fill('2026-01-15');
+    if (order === 'date first') await currency(page).selectOption('EUR');
+    await expect(rate(page), order).toHaveValue('');
+    await rate(page).fill('455');
+    await save(page).click();
+    await expectSaved(page, 'EUR', '455', '9100', '9.100');
+  }
+});
+
+test('correcting only the date: the recorded rate is not reused, comes back with its own date, and the history stays', async ({ page }) => {
+  const path = await correcting(page, 'USD', '410');
+  await date(page).fill('2026-01-20');
+  await expect(rate(page)).toHaveValue('');
+  await correct(page).click();
+  await expect(rate(page)).toHaveAttribute('aria-invalid', 'true');
+  expect(((await (await page.request.get(`${server.baseURL}/api${path}`)).json()) as { data: { valuation: { historical: Purchase } } }).data.valuation.historical).toMatchObject({ purchasedAt: '2026-01-15', rateSnapshot: { cupPerUnit: '410' }, version: 1 });
+  await date(page).fill('2026-01-15');
+  await expect(rate(page)).toHaveValue('410');
+  await date(page).fill('2026-01-20');
+  await rate(page).fill('415');
+  await correct(page).click();
+  await expectSaved(page, 'USD', '415', '8300', '8.300');
+  expect(await purchaseOf(page)).toMatchObject({ purchasedAt: '2026-01-20', version: 2 });
+});
+
+test('correcting the date to today: the rate of the site for today', async ({ page }) => {
+  await correcting(page, 'USD', '410');
+  await date(page).fill(havanaDay(new Date()));
+  await expect(rate(page)).toHaveValue('500.00');
+  await correct(page).click();
+  await expectSaved(page, 'USD', '500.00', '10000', '10.000');
+});
+
+test('control: a purchase without a rate, or in CUP, changes its date and still has none', async ({ page }) => {
+  for (const [code, basis] of [['USD', null], ['CUP', '20']] as const) {
+    const path = await correcting(page, code, null);
+    await date(page).fill('2026-01-20');
+    await correct(page).click();
+    await page.waitForURL(server.baseURL + path);
+    expect(await purchaseOf(page)).toMatchObject({ purchaseCurrency: code, purchasedAt: '2026-01-20', rateSnapshot: null, historicalBasisCup: basis, version: 2 });
+  }
+});
+
+test('control: a rate written before the date is still there after typing the date key by key', async ({ page }) => {
+  await open(page, '/products/new');
+  await currency(page).selectOption('USD');
+  await rate(page).fill('431');
+  await date(page).click({ position: { x: 20, y: 20 } });
+  await page.keyboard.type('01152026');
+  await expect(date(page)).toHaveValue('2026-01-15');
+  await expect(rate(page)).toHaveValue('431');
 });

@@ -8,6 +8,7 @@ import type { Dictionary } from '../../../../../i18n';
 import { FormNote } from '../../../../../ui/products/forms';
 import { AcquisitionFields, LoadState, ReasonField, SubmitArea, type FieldsContext } from '../../../new/FormFields';
 import {
+  NO_SITE_RATES,
   correctionInitialValues,
   correctionRequest,
   createSubmission,
@@ -20,6 +21,7 @@ import {
   type CurrentAcquisition,
   type FormAction,
   type FormState,
+  type SiteRates,
 } from '../../../new/forms';
 import { useProduct } from '../../../new/useProduct';
 
@@ -31,7 +33,7 @@ export type CorrectProductViewProps = {
   dispatch: (action: FormAction) => void;
   prefix: string;
   currencies: readonly string[];
-  siteRates?: Readonly<Record<string, string>>;
+  siteRates?: SiteRates;
   dictionary: Dictionary;
   onSubmit: () => void;
 };
@@ -41,7 +43,7 @@ export type CorrectProductViewProps = {
  * button), starting from the current recorded basis, with a required reason. It explains that the previous basis is
  * kept in the history (ARC-COST-3/8); nothing here rewrites history — the API appends a new version.
  */
-export function CorrectProductView({ target, state, dispatch, prefix, currencies, siteRates = {}, dictionary: d, onSubmit }: CorrectProductViewProps) {
+export function CorrectProductView({ target, state, dispatch, prefix, currencies, siteRates = NO_SITE_RATES, dictionary: d, onSubmit }: CorrectProductViewProps) {
   const f = d.productForm;
   const decimalHintId = `${prefix}-decimal-hint`;
   const ctx: FieldsContext = { prefix, state, dispatch, dictionary: d, decimalHintId };
@@ -71,7 +73,7 @@ export function CorrectProductView({ target, state, dispatch, prefix, currencies
   );
 }
 
-function CorrectForm({ target, currencies, siteRates, dictionary }: { target: CorrectionTarget; currencies: readonly string[]; siteRates: Readonly<Record<string, string>>; dictionary: Dictionary }) {
+function CorrectForm({ target, currencies, siteRates, dictionary }: { target: CorrectionTarget; currencies: readonly string[]; siteRates: SiteRates; dictionary: Dictionary }) {
   const router = useRouter();
   const [state, dispatch] = useReducer(formReducer, target.current, (current) => initialState(correctionInitialValues(current)));
   const [submission] = useState(() => createSubmission(fetch, dispatch, () => router.push(productPage(target.id))));
@@ -99,7 +101,7 @@ function CorrectForm({ target, currencies, siteRates, dictionary }: { target: Co
  * `POST /api/products/{id}/corrections` ({acquisition, reason}); it never uses the normal edit's PATCH. A
  * `VERSION_CONFLICT` (another correction saved first) is reported as such and nothing is shown as saved.
  */
-export function CorrectProduct({ id, currencies, siteRates = {}, dictionary }: { id: string; currencies: readonly string[]; siteRates?: Readonly<Record<string, string>>; dictionary: Dictionary }) {
+export function CorrectProduct({ id, currencies, siteRates = NO_SITE_RATES, dictionary }: { id: string; currencies: readonly string[]; siteRates?: SiteRates; dictionary: Dictionary }) {
   const { result, retry } = useProduct(id);
   if (result === null || result.kind !== 'ok') return <LoadState result={result} dictionary={dictionary} onRetry={retry} />;
   const current = currentAcquisitionOf(result.product);

@@ -25,7 +25,7 @@ const rate = (patch: Partial<CalculatorRate> & { code: string }): CalculatorRate
 
 /** The calculator server-rendered for a purchase in `code` (so that rate is the row shown). */
 const view = (code: string, rates: readonly CalculatorRate[], initialMode: 'price' | 'convert' = 'price') =>
-  renderToStaticMarkup(createElement(CalculatorScreen, { currencies: CODES, rates, initialMode, initialForm: { ...initialForm(code), amount: '100', marginPercent: '30' }, dictionary: d }));
+  renderToStaticMarkup(createElement(CalculatorScreen, { day: '2030-01-10', currencies: CODES, rates, initialMode, initialForm: { ...initialForm(code), amount: '100', marginPercent: '30' }, dictionary: d }));
 const rowOf = (markup: string, code: string) => new RegExp(`<li class="calc-rate" data-code="${code}">[\\s\\S]*?</li>`).exec(markup)?.[0] ?? '';
 const text = (markup: string) => markup.replace(/<[^>]*>/g, '');
 
@@ -65,7 +65,7 @@ describe('/calculator: attribution for rates whose recorded source is eltoque', 
     const rates = [rate({ code: 'USD' }), rate({ code: 'EUR', status: 'STALE' })];
     const markup = renderToStaticMarkup(
       createElement(CalculatorScreen, {
-        currencies: CODES,
+        day: '2030-01-10', currencies: CODES,
         rates,
         initialForm: { ...initialForm('USD'), amount: '100', marginPercent: '30', extras: [{ label: 'x', amount: '5', currency: 'EUR', basis: 'PER_UNIT' }] },
         dictionary: d,

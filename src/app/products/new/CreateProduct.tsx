@@ -5,17 +5,17 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useId, useReducer, useState, type FormEvent } from 'react';
 import type { Dictionary } from '../../../i18n';
 import { FormNote } from '../../../ui/products/forms';
-import { carriedInitialValues } from './carried';
+import { carriedInitialState } from './carried';
 import { forgetCarried, readCarried } from './handoff';
 import { AcquisitionFields, NewExtrasFields, PricingFields, ProductFields, SubmitArea, type FieldsContext } from './FormFields';
-import { LIST_PAGE, createInitialValues, createRequest, createSubmission, formReducer, initialState, lacksRate, productPage, type FormAction, type FormState } from './forms';
+import { LIST_PAGE, NO_SITE_RATES, createInitialValues, createRequest, createSubmission, formReducer, initialState, lacksRate, productPage, type FormAction, type FormState, type SiteRates } from './forms';
 
 export type CreateProductViewProps = {
   state: FormState;
   dispatch: (action: FormAction) => void;
   prefix: string;
   currencies: readonly string[];
-  siteRates?: Readonly<Record<string, string>>;
+  siteRates?: SiteRates;
   dictionary: Dictionary;
   /** The form starts with a calculation. */
   carried?: boolean;
@@ -23,7 +23,7 @@ export type CreateProductViewProps = {
 };
 
 /** The create form for one state (rendered by the client component; testable without a browser). */
-export function CreateProductView({ state, dispatch, prefix, currencies, siteRates = {}, dictionary: d, carried = false, onSubmit }: CreateProductViewProps) {
+export function CreateProductView({ state, dispatch, prefix, currencies, siteRates = NO_SITE_RATES, dictionary: d, carried = false, onSubmit }: CreateProductViewProps) {
   const f = d.productForm;
   const decimalHintId = `${prefix}-decimal-hint`;
   const ctx: FieldsContext = { prefix, state, dispatch, dictionary: d, decimalHintId };
@@ -51,10 +51,10 @@ export function CreateProductView({ state, dispatch, prefix, currencies, siteRat
  * API owns identity, CSRF and validation. Nothing is shown as saved until the API answers 2xx; then the page moves to
  * the new product (or the list when the answer carries no id). It may start with a calculation from the calculator. A validation answer marks the fields it names.
  */
-export function CreateProduct({ currencies, siteRates = {}, dictionary }: { currencies: readonly string[]; siteRates?: Readonly<Record<string, string>>; dictionary: Dictionary }) {
+export function CreateProduct({ currencies, siteRates = NO_SITE_RATES, dictionary }: { currencies: readonly string[]; siteRates?: SiteRates; dictionary: Dictionary }) {
   const router = useRouter();
   const [carried] = useState(readCarried);
-  const [state, dispatch] = useReducer(formReducer, undefined, () => initialState(carried === null ? createInitialValues() : carriedInitialValues(carried, new Date())));
+  const [state, dispatch] = useReducer(formReducer, undefined, () => (carried === null ? initialState(createInitialValues()) : carriedInitialState(carried, new Date(), siteRates)));
   // It is used once: "Añadir producto" later starts an empty form.
   useEffect(forgetCarried, []);
   const [submission] = useState(() => createSubmission(fetch, dispatch, (result) => router.push(result.id === null ? LIST_PAGE : productPage(result.id))));

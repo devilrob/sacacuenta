@@ -33,7 +33,7 @@ const ALLOWED_IMPORTS: Record<string, readonly string[]> = {
   // A calculation on its way from the calculator to the form, in the memory of the open page.
   'src/app/products/new/carried.ts': ['../../../i18n/havana-date', './forms'],
   'src/app/products/new/handoff.ts': ['./carried'],
-  'src/app/products/new/FormFields.tsx': ['react', '../../../i18n', '../../../i18n/havana-date', '../../../ui', '../../../ui/products/forms', './forms', '../model'],
+  'src/app/products/new/FormFields.tsx': ['react', '../../../i18n', '../../../ui', '../../../ui/products/forms', './forms', '../model'],
   'src/app/products/new/forms.ts': ['../../../domain/calc', '../../../i18n', '../model'],
   'src/app/products/new/useProduct.ts': ['react', '../model'],
   'src/app/products/[id]/edit/page.tsx': ['next', 'next/link', '../../../../server/rates/currencies', '../../../../i18n', '../../new/forms', './EditProduct', '../../products.css', '../../new/forms.css'],

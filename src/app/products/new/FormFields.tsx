@@ -1,7 +1,6 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import type { ChangeEvent, ReactNode } from 'react';
 import type { Dictionary } from '../../../i18n';
-import { havanaDay } from '../../../i18n/havana-date';
 import { ErrorState, Loading } from '../../../ui';
 import { ChoiceGroup, FormField, FormPending, FormProblem, FormSection, type Described } from '../../../ui/products/forms';
 import {
@@ -20,7 +19,9 @@ import {
   type FormAction,
   type FormProblem as FormProblemKind,
   type FormState,
+  type PurchaseKey,
   type SavedExtra,
+  type SiteRates,
 } from './forms';
 import type { DetailResult } from '../model';
 
@@ -58,7 +59,7 @@ const setter = (ctx: FieldsContext, key: FieldKey) => (event: ChangeEvent<HTMLIn
 type InputKind = 'text' | 'decimal' | 'integer' | 'date';
 
 /** One text-like input with its label, optional hint and API error. */
-function InputField({ ctx, name, label, required, kind, hint }: { ctx: FieldsContext; name: FieldKey; label: string; required: boolean; kind: InputKind; hint?: string }) {
+function InputField({ ctx, name, label, required, kind, hint, onChange }: { ctx: FieldsContext; name: FieldKey; label: string; required: boolean; kind: InputKind; hint?: string; onChange?: (value: string) => void }) {
   const f = ctx.dictionary.productForm;
   const id = fieldId(ctx.prefix, name);
   const error = errorFor(ctx, name, id);
@@ -72,7 +73,7 @@ function InputField({ ctx, name, label, required, kind, hint }: { ctx: FieldsCon
         inputMode={kind === 'decimal' ? 'decimal' : kind === 'integer' ? 'numeric' : undefined}
         autoComplete="off"
         value={valueOf(ctx, name)}
-        onChange={setter(ctx, name)}
+        onChange={onChange === undefined ? setter(ctx, name) : (event) => onChange(event.target.value)}
         aria-required={required ? true : undefined}
         aria-invalid={error === null ? undefined : true}
         aria-describedby={describedBy(hinted, kind === 'decimal' ? ctx.decimalHintId : null, error)}
@@ -180,30 +181,39 @@ export function PricingFields({ ctx }: { ctx: FieldsContext }) {
 
 /**
  * The acquisition basis (create and correction): amount, currency, the explicit amount basis (a radio group with
- * NO option checked unless the form's values say so, ARC-COST-7; quantity purchased, date and rate, which is optional unless the currency was
- * changed (`rateNeeded`). `siteRates` are the usable ones of the site: another currency takes its own from there.
+ * NO option checked unless the form's values say so, ARC-COST-7; quantity purchased, date and rate, which is optional unless the currency or
+ * the date was changed (`rateNeeded`). `siteRates` are the usable ones of the site: a purchase of their day may take its own from there.
  */
-export function AcquisitionFields({ ctx, currencies, siteRates }: { ctx: FieldsContext; currencies: readonly string[]; siteRates: Readonly<Record<string, string>> }) {
+export function AcquisitionFields({ ctx, currencies, siteRates }: { ctx: FieldsContext; currencies: readonly string[]; siteRates: SiteRates }) {
   const d = ctx.dictionary;
   const f = d.productForm;
   const groupId = fieldId(ctx.prefix, FIELD.amountBasis);
   const hint: Described = { id: `${groupId}-hint`, text: f.amountBasisHelp };
   const error = errorFor(ctx, FIELD.amountBasis, groupId);
   const basis = valueOf(ctx, FIELD.amountBasis);
-  const setCurrency = (value: string) => ctx.dispatch({ type: 'set', key: FIELD.purchaseCurrency, value, siteRate: siteRateFor(value, valueOf(ctx, FIELD.purchasedAt), havanaDay(new Date()), siteRates) });
-  const { rateNeeded = false } = ctx.state;
-  const currency = valueOf(ctx, FIELD.purchaseCurrency);
-  const note = !rateNeeded || currency === '' ? null : fill(valueOf(ctx, FIELD.snapshot) === '' ? f.rateNeeded : f.rateReplaced, currency);
+  const setPurchase = (key: PurchaseKey) => (value: string) => {
+    const [currency, date] = key === FIELD.purchaseCurrency ? [value, valueOf(ctx, FIELD.purchasedAt)] : [valueOf(ctx, FIELD.purchaseCurrency), value];
+    ctx.dispatch({ type: 'set', key, value, siteRate: siteRateFor(currency, date, siteRates) });
+  };
+  const { rateNeeded = false, rateChangedBy } = ctx.state;
+  /** What happened with the rate, next to the field that was changed. */
+  const note = (key: PurchaseKey) => {
+    const currency = valueOf(ctx, FIELD.purchaseCurrency);
+    const [needed, replaced] = key === FIELD.purchaseCurrency ? [f.currencyRateNeeded, f.currencyRateReplaced] : [f.dateRateNeeded, f.dateRateReplaced];
+    return (
+      <p className="form-status" role="status">
+        {rateNeeded && rateChangedBy === key && currency !== '' ? fill(valueOf(ctx, FIELD.snapshot) === '' ? needed : replaced, currency) : null}
+      </p>
+    );
+  };
   const labels = { PER_UNIT: f.basisPerUnit, PER_LOT: f.basisPerLot };
   return (
     <FormSection legend={f.acquisitionLegend} help={null}>
       <div className="form-pair">
         <InputField ctx={ctx} name={FIELD.purchaseAmount} label={f.purchaseAmountLabel} required kind="decimal" />
-        <SelectField ctx={ctx} name={FIELD.purchaseCurrency} label={f.purchaseCurrencyLabel} placeholder options={currencyOptions(currencies)} onChange={setCurrency} />
+        <SelectField ctx={ctx} name={FIELD.purchaseCurrency} label={f.purchaseCurrencyLabel} placeholder options={currencyOptions(currencies)} onChange={setPurchase(FIELD.purchaseCurrency)} />
       </div>
-      <p className="form-status" role="status">
-        {note}
-      </p>
+      {note(FIELD.purchaseCurrency)}
       <ChoiceGroup legend={f.amountBasisLegend} mark={null} hint={hint} error={error} describedBy={describedBy(hint, error)}>
         {AMOUNT_BASES.map((option) => {
           const optionId = `${groupId}-${option}`;
@@ -224,7 +234,8 @@ export function AcquisitionFields({ ctx, currencies, siteRates }: { ctx: FieldsC
         })}
       </ChoiceGroup>
       <InputField ctx={ctx} name={FIELD.quantityPurchased} label={f.quantityPurchasedLabel} required kind="integer" />
-      <InputField ctx={ctx} name={FIELD.purchasedAt} label={f.purchasedAtLabel} required kind="date" />
+      <InputField ctx={ctx} name={FIELD.purchasedAt} label={f.purchasedAtLabel} required kind="date" onChange={setPurchase(FIELD.purchasedAt)} />
+      {note(FIELD.purchasedAt)}
       <InputField ctx={ctx} name={FIELD.snapshot} label={f.snapshotLabel} required={rateNeeded} kind="decimal" hint={rateNeeded ? f.snapshotHelpNeeded : f.snapshotHelp} />
     </FormSection>
   );

@@ -417,14 +417,18 @@ export type FormState = {
   readonly errors: Readonly<Record<string, FieldIssue>>;
   readonly problem: FormProblem | null;
   /**
-   * The purchase currency was changed when the cost in CUP was known (it was in CUP, or had a rate), so the new currency needs a rate too: without it
-   * the change would silently lose that cost.
+   * The currency or the date of the purchase was changed when its cost in CUP was known (it was in CUP, or had a rate), so it needs a rate again:
+   * without it the change would silently lose that cost.
    */
   readonly rateNeeded?: boolean;
+  /** Which of the two was changed last, to tell the reader next to it. */
+  readonly rateChangedBy?: PurchaseKey;
+  /** The rate that each currency and date had when the reader left them (`purchaseSet`): it comes back only with exactly the same ones. */
+  readonly ratesLeft?: Readonly<Record<string, string>>;
 };
 
 export type FormAction =
-  /** `siteRate`: only with the purchase currency, the rate of the site that may be used for this purchase. */
+  /** `siteRate`: only with the currency or the date of the purchase, the rate of the site that may be used for this purchase. */
   | { readonly type: 'set'; readonly key: FieldKey; readonly value: string; readonly siteRate?: string | null }
   | { readonly type: 'addExtra' }
   | { readonly type: 'removeExtra'; readonly index: number }
@@ -437,32 +441,64 @@ export type FormAction =
 
 export const initialState = (values: FormValues): FormState => ({ values, status: 'idle', errors: {}, problem: null });
 
+/** The two fields that say which rate a purchase has. */
+export type PurchaseKey = typeof FIELD.purchaseCurrency | typeof FIELD.purchasedAt;
+const isPurchaseKey = (key: FieldKey): key is PurchaseKey => key === FIELD.purchaseCurrency || key === FIELD.purchasedAt;
+
+/** A currency, or a whole date. While a year is typed the browser reports `0002`, `0020` and `0202`, which are no date yet. */
+const chosen = (fields: FormValues['fields'], key: PurchaseKey): string => {
+  const value = fields[key] ?? '';
+  return key === FIELD.purchasedAt && !/^[1-9][0-9]{3}-/.test(value) ? '' : value;
+};
+
+/** The currency and the date that a rate belongs to, or `null` while one of them is missing. */
+const purchaseSet = (fields: FormValues['fields']): string | null => {
+  const currency = chosen(fields, FIELD.purchaseCurrency);
+  const date = chosen(fields, FIELD.purchasedAt);
+  return currency === '' || date === '' ? null : `${currency} ${date}`;
+};
+
 /**
- * The rate of a purchase belongs to its currency. Changing the currency always drops it, whoever gave it, and takes the rate of the site if there is
- * one for this purchase; it is never kept, converted or guessed. CUP has none. The first currency of an empty form changes nothing: a rate typed before
- * choosing it belongs to no other.
+ * Currency, date and rate of a purchase are one set. Another currency or another date always drops the rate, whoever gave it; it is never kept,
+ * converted or guessed. In its place comes the one that this same currency and date had before in this form, or the one of the site if it is for this
+ * purchase, or none, and then the reader has to write it. CUP has none. A rate written while the currency or the date was still empty belongs to no
+ * other, so choosing it for the first time keeps the rate.
  */
-function withPurchaseCurrency(state: FormState, currency: string, siteRate: string | null): FormState {
+function withPurchase(state: FormState, key: PurchaseKey, value: string, siteRate: string | null): FormState {
   const { fields } = state.values;
-  const before = fields[FIELD.purchaseCurrency] ?? '';
-  if (currency === before) return state;
-  const first = before === '' && state.rateNeeded !== true;
-  const costWasKnown = !first && (state.rateNeeded === true || before === CUP || textValue(fields[FIELD.snapshot]) !== undefined);
-  const snapshot = currency === CUP ? '' : first ? (fields[FIELD.snapshot] ?? '') : (siteRate ?? '');
+  if (value === fields[key]) return state;
+  const next = { ...fields, [key]: value };
+  const before = chosen(fields, key);
+  const errors = withoutError(state.errors, key);
+  if (chosen(next, key) === before) return { ...state, values: { ...state.values, fields: next }, errors };
+  const rate = fields[FIELD.snapshot] ?? '';
+  const hasRate = textValue(rate) !== undefined;
+  const left = purchaseSet(fields);
+  const ratesLeft = left === null ? (state.ratesLeft ?? {}) : { ...state.ratesLeft, [left]: rate };
+  const costWasKnown = state.rateNeeded === true || before === CUP || (hasRate && before !== '');
+  const inCup = next[FIELD.purchaseCurrency] === CUP;
+  const own = ratesLeft[purchaseSet(next) ?? ''];
+  const snapshot = inCup ? '' : hasRate && before === '' ? rate : costWasKnown ? (textValue(own) ?? siteRate ?? '') : '';
   return {
     ...state,
-    values: { ...state.values, fields: { ...fields, [FIELD.purchaseCurrency]: currency, [FIELD.snapshot]: snapshot } },
-    errors: withoutError(withoutError(state.errors, FIELD.purchaseCurrency), FIELD.snapshot),
-    rateNeeded: costWasKnown && currency !== CUP,
+    values: { ...state.values, fields: { ...next, [FIELD.snapshot]: snapshot } },
+    errors: withoutError(errors, FIELD.snapshot),
+    rateNeeded: costWasKnown && !inCup,
+    rateChangedBy: key,
+    ratesLeft,
   };
 }
 
-/** Did the purchase change its currency and is still without the rate it needs? Then it is not sent. */
+/** Did the purchase change its currency or date and is still without the rate it needs? Then it is not sent. */
 export const lacksRate = ({ values, rateNeeded }: FormState): boolean => rateNeeded === true && textValue(values.fields[FIELD.snapshot]) === undefined;
 
-/** The rate of the site for a purchase, only if the purchase is of today: it says nothing about another day. */
-export const siteRateFor = (currency: string, purchasedAt: string, today: string, rates: Readonly<Record<string, string>>): string | null =>
-  purchasedAt === today && Object.hasOwn(rates, currency) ? (rates[currency] as string) : null;
+/** The usable rates of the site by currency, and the day in Cuba on which they were read. */
+export type SiteRates = { readonly day: string; readonly cupPerUnit: Readonly<Record<string, string>> };
+export const NO_SITE_RATES: SiteRates = { day: '', cupPerUnit: {} };
+
+/** The rate of the site for a purchase, only if the purchase is of the day of the rates: they say nothing about another day. */
+export const siteRateFor = (currency: string, purchasedAt: string, { day, cupPerUnit }: SiteRates): string | null =>
+  day !== '' && purchasedAt === day && Object.hasOwn(cupPerUnit, currency) ? (cupPerUnit[currency] as string) : null;
 
 function withoutError(errors: Readonly<Record<string, FieldIssue>>, key: string): Readonly<Record<string, FieldIssue>> {
   if (!Object.prototype.hasOwnProperty.call(errors, key)) return errors;
@@ -498,7 +534,7 @@ export function formReducer(state: FormState, action: FormAction): FormState {
   const { values } = state;
   switch (action.type) {
     case 'set':
-      if (action.key === FIELD.purchaseCurrency) return withPurchaseCurrency(state, action.value, action.siteRate ?? null);
+      if (isPurchaseKey(action.key)) return withPurchase(state, action.key, action.value, action.siteRate ?? null);
       return { ...state, values: { ...values, fields: { ...values.fields, [action.key]: action.value } }, errors: withoutError(state.errors, action.key) };
     case 'addExtra':
       return { ...state, values: { ...values, extras: [...values.extras, EMPTY_EXTRA] } };

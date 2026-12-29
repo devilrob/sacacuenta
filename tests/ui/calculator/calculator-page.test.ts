@@ -42,7 +42,7 @@ const RATES: CalculatorRate[] = [
 ];
 const view = (patch: Partial<CalculatorForm> = {}, rates = RATES) =>
   renderToStaticMarkup(
-    createElement(CalculatorScreen, { currencies: CODES, rates, initialForm: { ...initialForm('USD'), amount: '100', marginPercent: '30', ...patch }, dictionary: d }),
+    createElement(CalculatorScreen, { day: '2030-01-10', currencies: CODES, rates, initialForm: { ...initialForm('USD'), amount: '100', marginPercent: '30', ...patch }, dictionary: d }),
   );
 const resultArea = (html: string) => html.slice(html.indexOf('<section class="panel calc-result"'));
 /** The written-out sum: label, the engine's value and what the reader sees. */
@@ -204,7 +204,7 @@ describe('What the sum shows', () => {
 
 describe('Converter', () => {
   const convert = (currency: string) =>
-    resultArea(renderToStaticMarkup(createElement(CalculatorScreen, { currencies: CODES, rates: RATES, initialMode: 'convert', initialForm: initialForm(currency), dictionary: d })));
+    resultArea(renderToStaticMarkup(createElement(CalculatorScreen, { day: '2030-01-10', currencies: CODES, rates: RATES, initialMode: 'convert', initialForm: initialForm(currency), dictionary: d })));
 
   it('starts with an example that already shows an answer, with its rate and state', () => {
     const html = convert('USD');

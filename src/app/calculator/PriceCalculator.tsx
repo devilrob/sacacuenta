@@ -11,13 +11,14 @@ import { PriceForm } from './PriceForm';
 import { priceFigure, PriceResult } from './PriceResult';
 import { useAnswerInView } from './useAnswerInView';
 
-/** What the product form receives: the text the reader typed, without the empty extras, and the rate that was used. */
-export function calculationToCarry(form: CalculatorForm, outcome: CalculatorOutcome): CarriedCalculation {
+/** What the product form receives: the text the reader typed, without the empty extras, and the rate that was used, with its day. */
+export function calculationToCarry(form: CalculatorForm, outcome: CalculatorOutcome, day: string): CarriedCalculation {
   const rates = outcome.kind === 'ok' ? outcome.rates : [];
   return {
     amount: form.amount.trim(),
     currency: form.currency,
     cupPerUnit: rates.find((rate) => rate.code === form.currency)?.cupPerUnit ?? null,
+    day,
     marginMode: form.marginMode,
     marginPercent: form.marginPercent,
     roundingMode: form.roundingMode,
@@ -31,12 +32,14 @@ export type PriceCalculatorProps = {
   dispatch: Dispatch<CalculatorAction>;
   currencies: readonly string[];
   rates: readonly CalculatorRate[];
+  /** The day in Cuba of `rates`. */
+  day: string;
   dictionary: Dictionary;
   onSave: (calculation: CarriedCalculation) => void;
 };
 
 /** The selling price. The outcome is derived from the form on every render, with no request, so it follows what the reader types. */
-export function PriceCalculator({ form, dispatch, currencies, rates, dictionary: d, onSave }: PriceCalculatorProps) {
+export function PriceCalculator({ form, dispatch, currencies, rates, day, dictionary: d, onSave }: PriceCalculatorProps) {
   /** One per currency, so that the rate typed for one is never used for another. */
   const [ownRates, setOwnRates] = useState<Readonly<Record<string, string>>>({});
   /** Kept here, so that it is still open after the amount is erased and written again. */
@@ -56,7 +59,7 @@ export function PriceCalculator({ form, dispatch, currencies, rates, dictionary:
         dictionary={d}
       />
       <ResultPanel label={d.calculator.resultTitle}>
-        <PriceResult outcome={outcome} form={form} dictionary={d} totalRef={answer.ref} onSave={() => onSave(calculationToCarry(form, outcome))}>
+        <PriceResult outcome={outcome} form={form} dictionary={d} totalRef={answer.ref} onSave={() => onSave(calculationToCarry(form, outcome, day))}>
           {outcome.kind === 'ok' ? <EquivalentPrices price={serializeDecimal(outcome.valuation.price.price)} rates={ratesInUse} open={equivalentsOpen} onToggle={setEquivalentsOpen} dictionary={d} /> : null}
         </PriceResult>
       </ResultPanel>
