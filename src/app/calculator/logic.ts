@@ -252,17 +252,19 @@ export function withOwnRate(code: string, text: string, rates: readonly Calculat
   if (!('value' in parsed)) return { rates, error: 'number' };
   if (compareDecimal(parsed.value, ZERO) !== 'GT') return { rates, error: 'ratePositive' };
   const own: CalculatorRate = { code, cupPerUnit: normalizeDecimalText(trimmed), status: 'FRESH', ageSeconds: null, source: OWN_RATE_SOURCE, isMock: false, isFallback: false };
-  return { rates: [...rates.filter((rate) => rate.code !== code), own], error: null };
+  const known = rates.some((rate) => rate.code === code);
+  return { rates: known ? rates.map((rate) => (rate.code === code ? own : rate)) : [...rates, own], error: null };
 }
 
-/** The public calculator: `calculate` with the reader's own rate and without the empty extras. A missing rate is told even before there is an amount. */
-export function quickCalculate(form: CalculatorForm, ownRateText: string, rates: readonly CalculatorRate[]): { readonly outcome: CalculatorOutcome; readonly ownRateError: FieldError | null } {
+/** The public calculator: `calculate` with the reader's own rate and without the empty extras. A missing rate is told even before there is an amount.
+ * `rates` are the ones it worked with, the reader's own included. */
+export function quickCalculate(form: CalculatorForm, ownRateText: string, rates: readonly CalculatorRate[]): { readonly outcome: CalculatorOutcome; readonly ownRateError: FieldError | null; readonly rates: readonly CalculatorRate[] } {
   const own = withOwnRate(form.currency, ownRateText, rates);
   const outcome = calculate(withoutEmptyExtras(form), own.rates);
-  if (outcome.kind !== 'incomplete' || !needsOwnRate(form.currency, own.rates)) return { outcome, ownRateError: own.error };
+  if (outcome.kind !== 'incomplete' || !needsOwnRate(form.currency, own.rates)) return { outcome, ownRateError: own.error, rates: own.rates };
   const used = ratesUsed([form.currency], own.rates);
   const kind = used.some((rate) => rate.status === 'EXPIRED') ? 'expired' : 'unavailable';
-  return { outcome: { kind, codes: [form.currency], rates: used }, ownRateError: own.error };
+  return { outcome: { kind, codes: [form.currency], rates: used }, ownRateError: own.error, rates: own.rates };
 }
 
 /** An extra without an amount is one the reader has not filled in yet: it costs nothing and asks for no rate. */

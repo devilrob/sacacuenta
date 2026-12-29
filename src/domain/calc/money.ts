@@ -4,14 +4,15 @@ import { InvalidDecimal, isDecimal, type Decimal } from './decimal';
 /**
  * `Money {amount: Decimal, currency}`. A plain immutable pair: no conversion, rate lookup, formatting or
  * I/O. Whether `currency` is a known registry code is decided where rates are supplied (`UnknownCurrency`);
- * here it only has to be an upper-case code such as `CUP`, `USD` or `ZELLE`.
+ * here it only has to be an upper-case code such as `CUP`, `USD` or `ZELLE`, or one of the wider form that the
+ * catalog lets an administrator activate (3 to 8 characters, digits after the first letter).
  */
 export interface Money {
   readonly amount: Decimal;
   readonly currency: string;
 }
 
-const CURRENCY_CODE = /^[A-Z]+$/;
+const CURRENCY_CODE = /^(?:[A-Z]+|[A-Z][A-Z0-9]{2,7})$/;
 
 /**
  * Creates an immutable `Money`.

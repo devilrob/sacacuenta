@@ -16,6 +16,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - New public interface. The first page is the calculator: cost, profit and the selling price at once, with the sum written out. On a phone the price stays in sight while typing.
 - Currency converter, in the same page as the calculator.
 - When the site has no usable rate for a currency, the calculator accepts the reader's own rate, only for that calculation. It is never stored as a rate of the site nor attributed to anyone.
+- "Precio en otras monedas", under the suggested price of the calculator and of each product: the same price in every currency and payment method the site offers with a usable rate, with the value, source, state and age of each rate. Currencies without a usable rate are named and get no figure. "Copiar precios" copies them as text, with old and manual rates marked.
+- `GET /api/products/{id}` adds `meta.rates`: the public rates, as in `GET /api/rates`, from the same moment as the valuation.
 - "Guardar como producto" takes the calculation to the form of a new product.
 - `/rates`: every currency with its value, type, source and age, and the ones without a rate with what is known about them. `/privacy`: the privacy notice.
 - Navigation in the header on a wide screen, and the current page marked everywhere. Dark colours follow the setting of the device.
@@ -34,6 +36,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - A recent manual fallback is shown as recent, with a note that it is a manual backup. It is used in the same cases as before.
 - A currency the administrator hides stays hidden, also when elTOQUE changes its type or `RATE_PROVIDER` changes. A currency outside the built-in list has no rate, not even a manual one, while elTOQUE classifies it as a cryptocurrency or an unknown type.
 - After a rejected token, automatic requests stop until the token changes or a connection test works.
+
+### Fixed
+- A currency with digits in its code, activated by the administrator, could not be used in a calculation, and a product with it could not be read.
 
 ### Removed
 - elTOQUE API v1.

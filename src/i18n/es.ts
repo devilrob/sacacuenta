@@ -210,6 +210,20 @@ export const es = {
     ratesExpired: 'La tasa de {0} está vencida y no se usa para convertir.',
     help: 'Elige otra moneda.',
   },
+  /** The selling price in the other currencies. `{0}`, `{1}` and `{2}` are figures, codes and notes. */
+  equivalents: {
+    title: 'Precio en otras monedas',
+    listLabel: 'El mismo precio en otras monedas',
+    copy: 'Copiar precios',
+    copied: 'Precios copiados.',
+    copyFailed: 'No se pudo copiar. Selecciona el texto y cópialo tú:',
+    textPrice: 'Precio: {0} CUP',
+    textLine: '{0} {1}',
+    textLineNote: '{0} {1} ({2})',
+    none: 'No hay tasas que se puedan usar ahora.',
+    missing: 'Sin tasa ahora: {0}.',
+    expired: 'Con la tasa vencida, no se calcula: {0}.',
+  },
   /** Visible label of each margin mode (ARC-CALC-9); keys are the engine identifiers. */
   calculatorMarginMode: {
     MARKUP_ON_COST: 'Recargo sobre el costo',

@@ -1,0 +1,73 @@
+/* Author: Roberto Martin — www.getconnection.us */
+
+/* The selling price in other currencies, for the calculator and the product page. Only the tokens from src/app/globals.css. */
+
+.equivalents__summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--touch-target-min);
+  color: var(--color-link);
+  font-weight: var(--font-weight-bold);
+  cursor: pointer;
+}
+
+.equivalents__summary::before {
+  flex: 0 0 22px;
+  font-size: 1.25rem;
+  content: '+';
+  content: '+' / '';
+}
+
+.equivalents[open] > .equivalents__summary::before {
+  content: '–';
+  content: '–' / '';
+}
+
+.equivalents[open] {
+  padding-bottom: var(--space-3);
+}
+
+.equivalents__list {
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+/* The price keeps its place at the right; a long name wraps under its code. */
+.equivalent {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--space-3);
+  align-items: baseline;
+  padding: 10px 0;
+  border-top: var(--border-width) solid var(--color-line);
+}
+
+.equivalent__currency > span,
+.equivalent__rate {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.equivalent__price {
+  font-size: 1.0625rem;
+  text-align: right;
+}
+
+.equivalent__rate {
+  grid-column: 1 / -1;
+}
+
+.equivalents__note {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.equivalents__status {
+  margin: var(--space-2) 0 0;
+}
+
+.equivalents__status:empty {
+  margin: 0;
+}

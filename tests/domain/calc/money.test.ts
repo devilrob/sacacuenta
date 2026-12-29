@@ -28,6 +28,14 @@ describe('Money {amount: Decimal, currency}', () => {
     }
   });
 
+  it.each(['USD2', 'A1B2C3D4'])('accepts %j, a code that the catalog lets an administrator activate', (code) => {
+    expect(money(parseDecimal('1'), code).currency).toBe(code);
+  });
+
+  it.each(['A1B2C3D45', '2USD'])('rejects %j, which the catalog never accepts', (code) => {
+    expect(() => money(parseDecimal('1'), code)).toThrow(TypeError);
+  });
+
   it.each(['', 'usd', ' USD', 'US D', 'US$', 'U1', 1, null])('rejects the malformed currency %j with TypeError', (currency) => {
     expect(() => money(parseDecimal('1'), currency as unknown as string)).toThrow(TypeError);
   });

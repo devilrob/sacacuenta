@@ -449,6 +449,26 @@ describe('Routes and the default rate service (authorization RateService lifetim
     expect(r.getRates).toHaveBeenCalledTimes(1);
   });
 
+  it('reading one product also gives the public rates, from the same rate set; no other answer changes', async () => {
+    const r = rig('public-rates');
+    const { cookie, product } = await created(r);
+    const before = r.getRates.mock.calls.length;
+    const response = await decorateProductResponse(await undecorated(r, 'get', product.id, undefined, cookie), { rateService: r.service, withPublicRates: true });
+    expect(r.getRates.mock.calls.length - before).toBe(1);
+    const body = await response.json();
+    const site = await (await ratesHttp.handleRatesRequest({ service: r.service, clock: r.rateClock })).json();
+    expect(body.meta).toEqual({ rates: site.data.rates });
+    expect(body.meta.rates.map((x: { code: string }) => x.code)).toEqual(['USD', 'EUR', 'MLC', 'CAD', 'MXN', 'ZELLE', 'CLA']);
+    expect(body.data).toEqual((await (await call(r, 'get', product.id, undefined, cookie)).json()).data);
+    const hiding: RateService = { ...r.service, getRates: async () => (await r.service.getRates()).map((rate) => (rate.code === 'USD' ? { ...rate, hidden: true } : rate)) };
+    const hidden = await (await decorateProductResponse(await undecorated(r, 'get', product.id, undefined, cookie), { rateService: hiding, withPublicRates: true })).json();
+    expect(hidden.meta.rates.map((x: { code: string }) => x.code)).not.toContain('USD');
+    expect(hidden.data.valuation.current.status).toBe('OK'); // a hidden currency still values its products
+    const route = readFileSync(join(root, 'src/app/api/products/[id]/route.ts'), 'utf8');
+    expect(route.match(/withPublicRates/g)).toHaveLength(1);
+    expect(route).toMatch(/GET = [^\n]*withPublicRates: true/);
+  });
+
   it('405 responses of every product route pass through undecorated', async () => {
     for (const [route, method] of [[collectionRoute, 'PUT'], [itemRoute, 'POST'], [correctionsRoute, 'GET']] as const) {
       const response = (route as unknown as Record<string, () => Response>)[method]();

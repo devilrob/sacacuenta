@@ -13,8 +13,8 @@ interface ProductContext {
   readonly params: Promise<{ id: string }>;
 }
 
-/** One of the caller's products: read, patch non-basis fields, soft delete. Composition lives in the server layerand adds read-time valuation to successful responses. */
-export const GET = observed('GET', ROUTE, async (request: Request, context: ProductContext): Promise<Response> => decorateProductResponse(await handleProductRequest('get', request, (await context.params).id)));
+/** One of the caller's products: read, patch non-basis fields, soft delete. Reading one also gives the rates of the site, to show its price in other currencies. Composition lives in the server layerand adds read-time valuation to successful responses. */
+export const GET = observed('GET', ROUTE, async (request: Request, context: ProductContext): Promise<Response> => decorateProductResponse(await handleProductRequest('get', request, (await context.params).id), { withPublicRates: true }));
 export const PATCH = observed('PATCH', ROUTE, async (request: Request, context: ProductContext): Promise<Response> => decorateProductResponse(await handleProductRequest('patch', request, (await context.params).id)));
 export const DELETE = observed('DELETE', ROUTE, async (request: Request, context: ProductContext): Promise<Response> => decorateProductResponse(await handleProductRequest('delete', request, (await context.params).id)));
 

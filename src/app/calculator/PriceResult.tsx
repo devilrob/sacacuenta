@@ -1,5 +1,5 @@
 /** Author: Roberto Martin — www.getconnection.us */
-import type { Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { additionalCostsCup, compareDecimal, CUP, parseDecimal, serializeDecimal, type Decimal } from '../../domain/calc';
 import type { Dictionary } from '../../i18n';
 import { formatDecimalText } from '../../i18n/number';
@@ -34,10 +34,10 @@ function sumLines({ valuation, rates }: Extract<CalculatorOutcome, { kind: 'ok' 
 
 const PLUS = '+ ';
 
-export type PriceResultProps = { outcome: CalculatorOutcome; form: CalculatorForm; dictionary: Dictionary; totalRef?: Ref<HTMLElement>; onSave: () => void };
+export type PriceResultProps = { outcome: CalculatorOutcome; form: CalculatorForm; dictionary: Dictionary; totalRef?: Ref<HTMLElement>; onSave: () => void; /** What goes right under the price. */ children?: ReactNode };
 
 /** What the calculator answers: the sum and the price, or why there is none. An expired or missing rate never gives a figure (ARC-RATE-4). */
-export function PriceResult({ outcome, form, dictionary: d, totalRef, onSave }: PriceResultProps) {
+export function PriceResult({ outcome, form, dictionary: d, totalRef, onSave, children }: PriceResultProps) {
   const c = d.calculator;
   switch (outcome.kind) {
     case 'incomplete':
@@ -68,6 +68,7 @@ export function PriceResult({ outcome, form, dictionary: d, totalRef, onSave }: 
       return (
         <>
           <ResultFigures lines={sumLines(outcome, form, d)} unit={d.rates.unit} total={{ label: c.priceLabel, figure: figure(outcome.valuation.price.price), unit: d.rates.unit }} totalRef={totalRef} />
+          {children}
           {outcome.rates.length === 0 ? <ResultMessage message={c.noRateNeeded} /> : <RatesUsed rates={outcome.rates} rateLine={c.rateLine} dictionary={d} />}
           {outcome.rates.some((rate) => rate.isMock && rate.source !== OWN_RATE_SOURCE) ? <ResultMessage message={c.mockNote} /> : null}
           <button type="button" className="button button--main button--wide" onClick={onSave}>

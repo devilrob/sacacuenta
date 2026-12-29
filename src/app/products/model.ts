@@ -77,6 +77,13 @@ export function parseListBody(body: unknown): ListPage | null {
   return { products: body['data'], nextCursor: typeof meta['nextCursor'] === 'string' ? meta['nextCursor'] : null };
 }
 
+/** The rates of the site that come with one product (`meta.rates`); none when the answer has no such list. */
+export function parseRates(body: unknown): readonly RateView[] {
+  const rates = isRecord(body) && isRecord(body['meta']) ? body['meta']['rates'] : undefined;
+  const isRate = (value: unknown): value is RateView => isRecord(value) && typeof value['code'] === 'string' && typeof value['status'] === 'string' && (value['cupPerUnit'] === null || typeof value['cupPerUnit'] === 'string');
+  return Array.isArray(rates) && rates.every(isRate) ? rates : [];
+}
+
 /** `GET /api/products/{id}` → `{data: Product}`; anything else is null. */
 export function parseDetailBody(body: unknown): ApiProduct | null {
   return isRecord(body) && isApiProduct(body['data']) ? body['data'] : null;
@@ -90,7 +97,8 @@ type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 const GET: RequestInit = { method: 'GET', credentials: 'same-origin', cache: 'no-store', headers: { accept: 'application/json' } };
 
 export type ListResult = { kind: 'ok'; page: ListPage } | { kind: 'error' };
-export type DetailResult = { kind: 'ok'; product: ApiProduct } | { kind: 'notFound' } | { kind: 'error' };
+/** `rates` are the ones of the site, from the same moment as the product's valuation. */
+export type DetailResult = { kind: 'ok'; product: ApiProduct; rates?: readonly RateView[] } | { kind: 'notFound' } | { kind: 'error' };
 
 export function listUrl(cursor: string | null): string {
   return cursor === null ? '/api/products' : `/api/products?cursor=${encodeURIComponent(cursor)}`;
@@ -118,8 +126,9 @@ export async function loadProduct(fetchImpl: Fetch, id: string): Promise<DetailR
     const response = await fetchImpl(detailUrl(id), GET);
     if (response.status === 404) return { kind: 'notFound' };
     if (!response.ok) return { kind: 'error' };
-    const product = parseDetailBody(await response.json());
-    return product === null ? { kind: 'error' } : { kind: 'ok', product };
+    const body: unknown = await response.json();
+    const product = parseDetailBody(body);
+    return product === null ? { kind: 'error' } : { kind: 'ok', product, rates: parseRates(body) };
   } catch {
     return { kind: 'error' };
   }

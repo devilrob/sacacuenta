@@ -1,7 +1,9 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import { useState, type Dispatch } from 'react';
+import { serializeDecimal } from '../../domain/calc';
 import type { Dictionary } from '../../i18n';
 import { ResultPanel } from '../../ui/calculator';
+import { EquivalentPrices } from '../equivalents/EquivalentPrices';
 import type { CarriedCalculation } from '../products/new/carried';
 import { AnswerBar } from './AnswerBar';
 import { needsOwnRate, quickCalculate, type CalculatorAction, type CalculatorForm, type CalculatorOutcome, type CalculatorRate } from './logic';
@@ -37,9 +39,11 @@ export type PriceCalculatorProps = {
 export function PriceCalculator({ form, dispatch, currencies, rates, dictionary: d, onSave }: PriceCalculatorProps) {
   /** One per currency, so that the rate typed for one is never used for another. */
   const [ownRates, setOwnRates] = useState<Readonly<Record<string, string>>>({});
+  /** Kept here, so that it is still open after the amount is erased and written again. */
+  const [equivalentsOpen, setEquivalentsOpen] = useState(false);
   const answer = useAnswerInView();
   const ownRate = ownRates[form.currency] ?? '';
-  const { outcome, ownRateError } = quickCalculate(form, ownRate, rates);
+  const { outcome, ownRateError, rates: ratesInUse } = quickCalculate(form, ownRate, rates);
   const price = priceFigure(outcome);
   return (
     <div className="calc">
@@ -52,7 +56,9 @@ export function PriceCalculator({ form, dispatch, currencies, rates, dictionary:
         dictionary={d}
       />
       <ResultPanel label={d.calculator.resultTitle}>
-        <PriceResult outcome={outcome} form={form} dictionary={d} totalRef={answer.ref} onSave={() => onSave(calculationToCarry(form, outcome))} />
+        <PriceResult outcome={outcome} form={form} dictionary={d} totalRef={answer.ref} onSave={() => onSave(calculationToCarry(form, outcome))}>
+          {outcome.kind === 'ok' ? <EquivalentPrices price={serializeDecimal(outcome.valuation.price.price)} rates={ratesInUse} open={equivalentsOpen} onToggle={setEquivalentsOpen} dictionary={d} /> : null}
+        </PriceResult>
       </ResultPanel>
       {price === null ? null : <AnswerBar label={d.calculator.priceLabel} figure={price} unit={d.rates.unit} visible={answer.below} onShow={answer.show} />}
     </div>

@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import type { Dictionary } from '../../../i18n';
 import { ErrorState, Loading } from '../../../ui';
 import { AdditionalCosts, CurrentBlock, HistoricalBlock, ProductSummary, RateChip } from '../../../ui/products';
+import { EquivalentPrices } from '../../equivalents/EquivalentPrices';
 import { loadProduct, toDetailView, type DetailResult } from '../model';
 
 /**
@@ -15,6 +16,7 @@ import { loadProduct, toDetailView, type DetailResult } from '../model';
  */
 export function ProductDetailBody({ result, dictionary: d }: { result: Extract<DetailResult, { kind: 'ok' }>; dictionary: Dictionary }) {
   const view = toDetailView(result.product, d);
+  const [equivalentsOpen, setEquivalentsOpen] = useState(false);
   const p = d.products;
   const base = `/products/${encodeURIComponent(result.product.id)}`;
   const current = view.current;
@@ -46,6 +48,11 @@ export function ProductDetailBody({ result, dictionary: d }: { result: Extract<D
         noValue={p.noValue}
       />
       <RateChip {...view.chip} />
+      {current === null || current.priceValue === null ? null : (
+        <div className="panel product-equivalents">
+          <EquivalentPrices price={current.priceValue} rates={result.rates ?? []} open={equivalentsOpen} onToggle={setEquivalentsOpen} dictionary={d} />
+        </div>
+      )}
       <div className="product-blocks">
       {view.historical === null ? (
         <section className="panel product-block product-block--historical">

@@ -245,6 +245,9 @@ function toApiRate(rate: ResolvedRate): ApiRate {
   };
 }
 
+/** The rates the public site offers, as every answer gives them: without the ones an administrator hides. */
+export const publicRates = (rates: readonly ResolvedRate[]): ApiRate[] => rates.filter((rate) => rate.hidden !== true).map(toApiRate);
+
 /** ARC-RATE-10: `UNAVAILABLE` when no code resolves; `OK` when every code is FRESH primary data and the last refresh did not fail; else `DEGRADED`. */
 export function providerStatus(rates: readonly ResolvedRate[], lastRefresh: RefreshRecord | null): ProviderStatus {
   if (rates.every((rate) => rate.status === 'UNAVAILABLE')) return 'UNAVAILABLE';
@@ -315,11 +318,12 @@ export async function handleRatesRequest(options: RatesHttpOptions = {}): Promis
   const requestId = (options.requestId ?? newRequestId)();
   try {
     const service = options.service ?? defaultRateService();
-    const rates = (await service.getRates()).filter((rate) => rate.hidden !== true);
+    const resolved = await service.getRates();
+    const rates = resolved.filter((rate) => rate.hidden !== true);
     const generatedAt = (options.clock ?? systemClock).now().toISOString();
     return jsonResponse(
       {
-        data: { rates: rates.map(toApiRate) },
+        data: { rates: publicRates(resolved) },
         meta: { providerStatus: providerStatus(rates, service.lastRefresh()), generatedAt, anyMock: rates.some((rate) => rate.isMock), ...(options.service === undefined && isSimulatedServer() ? { simulated: true } : {}) },
       },
       200,

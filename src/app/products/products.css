@@ -97,6 +97,13 @@
   }
 }
 
+/* The price in other currencies: closed, it is one line */
+
+.product-equivalents {
+  margin-top: var(--space-3);
+  padding-block: var(--space-1);
+}
+
 .product-blocks {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

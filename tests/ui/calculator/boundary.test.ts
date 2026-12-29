@@ -14,14 +14,14 @@ import { contrastRatio, themeTokens } from '../css-tokens';
 
 const root = join(__dirname, '../../..');
 const dir = (path: string) => readdirSync(join(root, path)).map((name) => join(root, path, name));
-const sources = [...dir('src/app/calculator'), ...dir('src/ui/calculator')].filter((file) => /\.tsx?$/.test(file));
+const sources = [...dir('src/app/calculator'), ...dir('src/app/equivalents'), ...dir('src/ui/calculator')].filter((file) => /\.tsx?$/.test(file));
 const rel = (file: string) => relative(root, file);
 const parse = (name: string, text: string) => ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 
 const ALLOWED_IMPORTS: Record<string, readonly string[]> = {
   'src/app/calculator/page.tsx': ['next', '../../domain/calc', '../../i18n', '../../server/rates/currencies', '../public-rates', './CalculatorScreen', './logic', './calculator.css'],
   'src/app/calculator/CalculatorScreen.tsx': ['next/navigation', 'react', '../../i18n', '../../ui/rates/RateParts', '../products/new/handoff', './conversion', './Converter', './logic', './PriceCalculator'],
-  'src/app/calculator/PriceCalculator.tsx': ['react', '../../i18n', '../../ui/calculator', '../products/new/carried', './AnswerBar', './logic', './PriceForm', './PriceResult', './useAnswerInView'],
+  'src/app/calculator/PriceCalculator.tsx': ['react', '../../domain/calc', '../../i18n', '../../ui/calculator', '../equivalents/EquivalentPrices', '../products/new/carried', './AnswerBar', './logic', './PriceForm', './PriceResult', './useAnswerInView'],
   'src/app/calculator/PriceForm.tsx': ['react', '../../i18n', './Fields', './logic'],
   'src/app/calculator/PriceResult.tsx': ['react', '../../domain/calc', '../../i18n', '../../i18n/number', '../../ui/calculator', './logic'],
   'src/app/calculator/Converter.tsx': ['react', '../../domain/calc', '../../i18n', '../../i18n/number', '../../ui/calculator', './AnswerBar', './conversion', './Fields', './logic', './useAnswerInView'],
@@ -30,6 +30,9 @@ const ALLOWED_IMPORTS: Record<string, readonly string[]> = {
   'src/app/calculator/useAnswerInView.ts': ['react'],
   'src/app/calculator/logic.ts': ['../../domain/calc', '../../i18n/number', '../../ui/rates/model'],
   'src/app/calculator/conversion.ts': ['../../domain/calc', '../../i18n/number', '../../ui/rates/model', './logic'],
+  // The price in other currencies, shared with the product page.
+  'src/app/equivalents/model.ts': ['../../domain/calc', '../../i18n', '../../i18n/number', '../../ui/rates/model'],
+  'src/app/equivalents/EquivalentPrices.tsx': ['react', '../../i18n', '../../i18n/number', '../../ui/rates/model', '../../ui/rates/RateParts', './model', './equivalents.css'],
   'src/ui/calculator/CalculatorResult.tsx': ['react', '../../i18n/number', '../rates/RateParts', '../rates/model'],
   'src/ui/calculator/index.ts': ['./CalculatorResult'],
 };
@@ -121,7 +124,11 @@ describe('Calculator math boundary (ARC-CALC-6)', () => {
     expect(conversion.match(/toNumberForDisplay\(/g)).toHaveLength(1);
     expect(conversion).toMatch(/formatConverted\(toNumberForDisplay\(value\)\)/);
     expect(conversion).toMatch(/convert\(\{ amount: value, currency: from \}, to,/);
-    for (const file of sources.filter((path) => !/\/(logic|conversion)\.ts$/.test(path))) expect(readFileSync(file, 'utf8'), rel(file)).not.toContain('toNumberForDisplay');
+    const equivalents = readFileSync(join(root, 'src/app/equivalents/model.ts'), 'utf8');
+    expect(equivalents.match(/toNumberForDisplay\(/g)).toHaveLength(2);
+    expect(equivalents).toMatch(/formatConverted\(toNumberForDisplay\(amount\)\)/);
+    expect(equivalents).toMatch(/formatAmount\(toNumberForDisplay\(parseDecimal\(price\)\)\)/);
+    for (const file of sources.filter((path) => !/\/(logic|conversion|equivalents\/model)\.ts$/.test(path))) expect(readFileSync(file, 'utf8'), rel(file)).not.toContain('toNumberForDisplay');
     expect(logic).toMatch(/valuate\(toValuationInput\(form, rates\)\)/);
   });
 });
@@ -138,7 +145,7 @@ describe('Calculator copy comes from src/i18n (project decision; copy-audit cove
 });
 
 describe('Calculator styles (ARC-UX-1, WCAG 2.1 AA): tokens only, tested contrast, touch targets', () => {
-  const css = readFileSync(join(root, 'src/app/calculator/calculator.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const css = ['calculator/calculator.css', 'equivalents/equivalents.css'].map((file) => readFileSync(join(root, 'src/app', file), 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
   const TEXT_PAIRS: ReadonlyArray<readonly [string, string]> = [
     ['--color-text', '--color-surface'],
     ['--color-text-muted', '--color-bg'],
@@ -161,7 +168,7 @@ describe('Calculator styles (ARC-UX-1, WCAG 2.1 AA): tokens only, tested contras
     expect(css.replace(/@media[^{]*/g, '')).not.toMatch(/(?<![-a-z])(min-)?width:\s*[0-9.]+(px|rem|em)/);
     expect(css).not.toMatch(/overflow-x:\s*hidden|white-space:\s*nowrap/);
     const token = (name: string) => Number(/^([0-9.]+)/.exec(themeTokens('light').get(name) as string)?.[1]) * (themeTokens('light').get(name)?.endsWith('rem') ? 16 : 1);
-    for (const [selector, height] of [['.calc-modes__button', '--touch-target-min'], ['.calc-more__summary', '--touch-target-min'], ['.calc-chip', '--field-height'], ['.calc-bar', '--bar-height']] as const) {
+    for (const [selector, height] of [['.calc-modes__button', '--touch-target-min'], ['.calc-more__summary', '--touch-target-min'], ['.equivalents__summary', '--touch-target-min'], ['.calc-chip', '--field-height'], ['.calc-bar', '--bar-height']] as const) {
       const block = new RegExp(`\\${selector} \\{([^}]*)\\}`).exec(css)?.[1] ?? '';
       expect(block, selector).toContain(`min-height: var(${height})`);
       expect(token(height), height).toBeGreaterThanOrEqual(44);
@@ -173,7 +180,7 @@ describe('Calculator styles (ARC-UX-1, WCAG 2.1 AA): tokens only, tested contras
     const bgs = new Set(TEXT_PAIRS.map(([, bg]) => bg));
     for (const m of css.matchAll(/(?<![-a-z])color:\s*var\((--[a-z0-9-]+)\)/g)) expect(fgs, m[1]).toContain(m[1]);
     for (const m of css.matchAll(/background-color:\s*var\((--[a-z0-9-]+)\)/g)) expect(bgs, m[1]).toContain(m[1]);
-    for (const m of css.matchAll(/border(?:-left)?(?:-color)?:[^;]*var\((--color-[a-z0-9-]+)\)/g)) expect(BORDER_PAIRS.map(([b]) => b), m[1]).toContain(m[1]);
+    for (const m of css.matchAll(/border(?:-left)?(?:-color)?:[^;]*var\((--color-[a-z0-9-]+)\)/g)) expect(['--color-line', ...BORDER_PAIRS.map(([b]) => b)], m[1]).toContain(m[1]); // the hairline is decorative, see contrast.test.ts
   });
 
   for (const theme of ['light', 'dark'] as const) {

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { getDictionary } from '../../src/i18n';
 import { formatScryptPhc } from '../../src/server/config/admin';
 import { startSimulator, type Simulator } from '../support/eltoque-simulator.mjs';
 import { TestServer, type AdminEnv, type ProviderEnv } from './support/harness';
@@ -137,6 +138,9 @@ test('a new currency waits for the owner, then appears on the site and in the fo
   const product = `/products/${((await created.json()) as { data: { id: string } }).data.id}`;
   await open(product);
   await expect(page.locator('section.product-block--current')).toContainText('640');
+  const equivalent = page.locator('.equivalent[data-code="GBP"]');
+  await page.getByText(getDictionary().equivalents.title).click();
+  await expect(equivalent).toContainText('6,50 GBP'); // 5 GBP each and 30 %
   await open('/admin/eltoque');
   await button('Desactivar GBP').click();
   await expect(row('GBP')).toContainText('Desactivada');
@@ -144,6 +148,9 @@ test('a new currency waits for the owner, then appears on the site and in the fo
   await expect(card('GBP')).toHaveCount(0);
   await open(product); // a product that already uses it keeps its price
   await expect(page.locator('section.product-block--current')).toContainText('640');
+  await page.getByText(getDictionary().equivalents.title).click();
+  await expect(page.locator('.equivalent[data-code="USD"]')).toBeVisible();
+  await expect(equivalent).toHaveCount(0); // but a hidden currency is not offered
 });
 
 test('a currency elTOQUE stops publishing uses the manual backup', async () => {

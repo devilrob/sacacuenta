@@ -16,14 +16,14 @@ import { readRatesConfig, readRuntimeConfig } from '../config';
 import { DatabaseError, openDatabase, type Database } from '../db';
 import { currentRequestId, logLegacyLine } from '../log';
 import { defaultMetricsCounter, type MetricsCounter } from '../metrics/counters';
-import { composeRateService } from '../rates/http';
+import { composeRateService, publicRates } from '../rates/http';
 import type { RateService } from '../rates/service';
 
 /**
  * Read-time valuation of product responses (ARC-ENT-11, ARC-CALC-6/10, ARC-COST-1/4/5/9, ARC-RATE-4/9).
  * a product route passes the `Response` of the unchanged `handleProductRequest` to
  * `decorateProductResponse`, which adds a derived `valuation` block to every product of a successful (2xx) body and
- * changes nothing else. Error and `405` responses pass through untouched, so a missing or foreign product keeps its
+ * changes nothing else, unless the route asks for the public rates too (`withPublicRates`). Error and `405` responses pass through untouched, so a missing or foreign product keeps its
  * `404` and costs no rate lookup. Nothing is stored (ARC-COST-4).
  *
  * - One rate set per response: `getRates()` is called exactly once per decorated response, and that single result is
@@ -52,6 +52,8 @@ export interface ValuationOptions {
   readonly rateService?: RateService;
   /** One redacted JSON line per failed decoration (never a body, cookie, message or cause). Defaults to stderr. */
   readonly log?: (line: string) => void;
+  /** Adds `meta.rates`: every rate the public site offers, as `GET /api/rates` gives them, from the same rate set as the valuation. */
+  readonly withPublicRates?: boolean;
 }
 
 /* ------------------------------------------------------------------------------------------------------------------ */
@@ -276,6 +278,7 @@ export async function decorateProductResponse(response: Response, options: Valua
     const data = body.data as ProductRepresentation | ProductRepresentation[];
     const withValuation = (product: ProductRepresentation) => ({ ...product, valuation: valuationOf(product, rateSet) });
     decorated = { ...body, data: Array.isArray(data) ? data.map(withValuation) : withValuation(data) };
+    if (options.withPublicRates === true) decorated['meta'] = { ...(isRecord(body['meta']) ? body['meta'] : {}), rates: publicRates(rateSet) };
   } catch (error) {
     return failure(response, error, log);
   }

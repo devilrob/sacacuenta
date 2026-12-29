@@ -24,7 +24,7 @@ const ALLOWED_IMPORTS: Record<string, readonly string[]> = {
   'src/app/products/ProductList.tsx': ['next/link', 'react', '../../i18n', '../../ui', '../../ui/products', '../../ui/rates/RateParts', './model'],
   'src/app/products/model.ts': ['../../domain/calc', '../../i18n', '../../i18n/number', '../../ui/rates/model'],
   'src/app/products/[id]/page.tsx': ['next', 'next/link', '../../../i18n', './ProductDetail', '../products.css'],
-  'src/app/products/[id]/ProductDetail.tsx': ['next/link', 'react', '../../../i18n', '../../../ui', '../../../ui/products', '../model'],
+  'src/app/products/[id]/ProductDetail.tsx': ['next/link', 'react', '../../../i18n', '../../../ui', '../../../ui/products', '../../equivalents/EquivalentPrices', '../model'],
   'src/ui/products/ProductViews.tsx': ['next/link'],
   'src/ui/products/index.ts': ['./ProductViews'],
   // Forms (create in new/, edit / correct / delete in [id]/edit/; the shared model lives in new/).
