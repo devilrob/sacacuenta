@@ -46,14 +46,14 @@ export function EditProductView({ product, state, dispatch, prefix, currencies, 
     onSubmit();
   };
   const correctLink = (
-    <Link className="products__back" href={correctPage(product.id)}>
+    <Link className="products__back" href={correctPage(product.id)} prefetch={false}>
       {f.correctLink}
     </Link>
   );
   return (
     <form className="product-form" aria-label={f.editTitle} noValidate onSubmit={submit}>
       <FormNote lines={[f.editBasisNote]}>{correctLink}</FormNote>
-      <p id={decimalHintId} className="form-field__hint">
+      <p id={decimalHintId} className="field__hint">
         {f.decimalHint}
       </p>
       <ProductFields ctx={ctx} />
@@ -61,7 +61,7 @@ export function EditProductView({ product, state, dispatch, prefix, currencies, 
       <SavedExtrasFields ctx={ctx} saved={product.savedExtras} />
       <NewExtrasFields ctx={ctx} currencies={currencies} showHelp={product.savedExtras.length === 0} />
       <SubmitArea state={state} dictionary={d} label={f.submitEdit} pendingLabel={f.saving} problemLink={correctLink} />
-      <Link className="products__back" href={productPage(product.id)}>
+      <Link className="products__back" href={productPage(product.id)} prefetch={false}>
         {f.cancel}
       </Link>
     </form>

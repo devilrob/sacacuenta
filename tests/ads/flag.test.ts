@@ -252,9 +252,9 @@ describe('AdSlot: OFF → null, ON → inert placeholder (ARC-ADS-2, project ON-
     expect(html).not.toMatch(/<(button|script|iframe|form)\b|\bon[a-z]+=/i);
   });
 
-  it('exactly one page places a slot: src/app/page.tsx (project placement decision)', () => {
+  it('exactly one page places a slot: src/app/rates/page.tsx (project placement decision)', () => {
     const pages = walk(join(root, 'src/app')).map((f) => relative(root, f)).filter((f) => /\.(tsx?|css)$/.test(f));
-    expect(pages.filter((file) => /AdSlot|ui\/ads|data-ad-/.test(code(file)))).toEqual(['src/app/page.tsx']);
+    expect(pages.filter((file) => /AdSlot|ui\/ads|data-ad-/.test(code(file)))).toEqual(['src/app/rates/page.tsx']);
   });
 });
 

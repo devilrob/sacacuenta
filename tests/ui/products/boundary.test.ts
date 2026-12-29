@@ -21,15 +21,18 @@ const code = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\
 
 const ALLOWED_IMPORTS: Record<string, readonly string[]> = {
   'src/app/products/page.tsx': ['next', '../../i18n', './ProductList', './products.css'],
-  'src/app/products/ProductList.tsx': ['next/link', 'react', '../../i18n', '../../ui', '../../ui/products', './model'],
-  'src/app/products/model.ts': ['../../domain/calc', '../../i18n', '../../ui/rates/model'],
+  'src/app/products/ProductList.tsx': ['next/link', 'react', '../../i18n', '../../ui', '../../ui/products', '../../ui/rates/RateParts', './model'],
+  'src/app/products/model.ts': ['../../domain/calc', '../../i18n', '../../i18n/number', '../../ui/rates/model'],
   'src/app/products/[id]/page.tsx': ['next', 'next/link', '../../../i18n', './ProductDetail', '../products.css'],
   'src/app/products/[id]/ProductDetail.tsx': ['next/link', 'react', '../../../i18n', '../../../ui', '../../../ui/products', '../model'],
   'src/ui/products/ProductViews.tsx': ['next/link'],
   'src/ui/products/index.ts': ['./ProductViews'],
   // Forms (create in new/, edit / correct / delete in [id]/edit/; the shared model lives in new/).
   'src/app/products/new/page.tsx': ['next', 'next/link', '../../../server/rates/currencies', '../../../i18n', './CreateProduct', '../products.css', './forms.css'],
-  'src/app/products/new/CreateProduct.tsx': ['next/navigation', 'react', '../../../i18n', './FormFields', './forms'],
+  'src/app/products/new/CreateProduct.tsx': ['next/navigation', 'react', '../../../i18n', '../../../ui/products/forms', './carried', './FormFields', './forms', './handoff'],
+  // A calculation on its way from the calculator to the form, in the memory of the open page.
+  'src/app/products/new/carried.ts': ['../../../i18n/havana-date', './forms'],
+  'src/app/products/new/handoff.ts': ['./carried'],
   'src/app/products/new/FormFields.tsx': ['react', '../../../i18n', '../../../ui', '../../../ui/products/forms', './forms', '../model'],
   'src/app/products/new/forms.ts': ['../../../domain/calc', '../../../i18n', '../model'],
   'src/app/products/new/useProduct.ts': ['react', '../model'],
@@ -159,8 +162,10 @@ describe('No business arithmetic, no hard-coded copy (ARC-CALC-6, ARC-NUM-10, di
 
   it('every number shown comes from the engine display helper over an API value', () => {
     const model = readFileSync(join(root, 'src/app/products/model.ts'), 'utf8');
-    expect(model.match(/toNumberForDisplay\(parseDecimal\(value\)\)/g)).toHaveLength(3);
-    expect(model.match(/toNumberForDisplay\(/g)).toHaveLength(3);
+    expect(model.match(/toNumberForDisplay\(parseDecimal\(value\)\)/g)).toHaveLength(4);
+    expect(model.match(/toNumberForDisplay\(/g)).toHaveLength(4);
+    const handoff = code(readFileSync(join(root, 'src/app/products/new/handoff.ts'), 'utf8'));
+    expect(handoff).not.toMatch(/localStorage|sessionStorage|document|window|fetch|URL|history/);
   });
 });
 
@@ -174,19 +179,19 @@ describe('Styles (ARC-UX-1, WCAG 2.1 AA): tokens only, tested contrast, touch ta
     ['--color-accent', '--color-surface'],
     ['--color-on-accent', '--color-accent'],
     ['--color-danger', '--color-surface'],
-    ['--color-info-text', '--color-info-bg'],
+    ['--color-text-muted', '--color-sunken'],
   ];
   const BORDER_PAIRS: ReadonlyArray<readonly [string, string]> = [
-    ['--color-accent', '--color-surface'],
-    ['--color-info-text', '--color-surface'],
     ['--color-border', '--color-surface'],
   ];
+  /** The hairline between two lines of a list; see contrast.test.ts. */
+  const DECORATIVE = '--color-line';
 
   it('no literal colors, no fixed widths, no hidden overflow; links and buttons meet the 44 px token', () => {
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i);
-    expect(css).not.toMatch(/(?<![-a-z])(min-)?width:\s*[0-9.]+(px|rem|em)/);
+    expect(css.replace(/@media[^{]*/g, '')).not.toMatch(/(?<![-a-z])(min-)?width:\s*[0-9.]+(px|rem|em)/);
     expect(css).not.toMatch(/overflow-x:\s*hidden|white-space:\s*nowrap/);
-    for (const selector of ['.products__back', '.products-button', '.product-card__link']) {
+    for (const selector of ['.products__back', '.product-card__link']) {
       const block = new RegExp(`\\${selector} \\{([^}]*)\\}`).exec(css)?.[1] ?? '';
       expect(block, selector).toContain('min-height: var(--touch-target-min)');
     }
@@ -197,7 +202,7 @@ describe('Styles (ARC-UX-1, WCAG 2.1 AA): tokens only, tested contrast, touch ta
     const bgs = new Set(TEXT_PAIRS.map(([, bg]) => bg));
     for (const m of css.matchAll(/(?<![-a-z])color:\s*var\((--[a-z0-9-]+)\)/g)) expect(fgs, m[1]).toContain(m[1]);
     for (const m of css.matchAll(/background-color:\s*var\((--[a-z0-9-]+)\)/g)) expect(bgs, m[1]).toContain(m[1]);
-    for (const m of css.matchAll(/border(?:-left)?(?:-color)?:[^;]*var\((--color-[a-z0-9-]+)\)/g)) expect(BORDER_PAIRS.map(([b]) => b), m[1]).toContain(m[1]);
+    for (const m of css.matchAll(/border(?:-left)?(?:-color)?:[^;]*var\((--color-[a-z0-9-]+)\)/g)) expect([DECORATIVE, ...BORDER_PAIRS.map(([b]) => b)], m[1]).toContain(m[1]);
   });
 
   for (const theme of ['light', 'dark'] as const) {

@@ -2,100 +2,198 @@
 
 exports[`Landing structure (ARC-UX-1/2/3) > snapshot (reviewed): every status, manual and mock sources, fallback marker and the banner 1`] = `
 "<section class="rates">
-<h1 class="rates__title">Tasas de cambio</h1>
-<p class="rates__intro">Cuántos pesos cubanos (CUP) cuesta una unidad de cada moneda o referencia.</p>
-<div class="rates-banner" role="note" aria-label="Aviso de datos de prueba">
-<p class="rates-banner__message">Estás viendo datos de prueba: estas tasas son ficticias y no reflejan el mercado real.</p>
+<h1 class="page-title">Tasas de hoy</h1>
+<p class="page-lead">Cuántos pesos cubanos cuesta cada moneda.</p>
+<div class="notice notice--warn rates-banner" role="note" aria-label="Aviso de datos de prueba">
+<p class="notice__message">Estás viendo datos de prueba: estas tasas son ficticias y no reflejan el mercado real.</p>
 </div>
-<ul class="rates__list" aria-label="Tasas por moneda">
-<li class="rate-card rate-card--fresh">
-<div class="rate-card__head">
-<h2 class="rate-card__code">USD</h2>
-<span class="rate-badge rate-badge--fresh">Reciente</span>
+<div class="notice notice--warn rates-notice" role="status">
+<p class="notice__message">Tasas que no son recientes: EUR. Úsalas con cuidado.</p>
+<p class="notice__message">Tasas vencidas: MLC. No se usan para calcular.</p>
 </div>
-<p class="rate-card__value">
-<data class="rate-card__amount" value="710.00">710.00</data> <span class="rate-card__unit">CUP</span>
-</p>
-<p class="rate-card__help">Dato reciente.</p>
-<p class="rate-card__meta">Última actualización: hace 2 min</p>
-<p class="rate-card__meta">Fuente: proveedor de tasas</p>
-</li>
-<li class="rate-card rate-card--stale">
-<div class="rate-card__head">
-<h2 class="rate-card__code">EUR</h2>
-<span class="rate-badge rate-badge--stale">Desactualizada</span>
+<div class="table-box">
+<table class="table" aria-label="Tasas por moneda">
+<thead>
+<tr>
+<th scope="col">Moneda</th>
+<th scope="col" class="table__number">1 unidad</th>
+<th scope="col">Tipo</th>
+<th scope="col">De dónde sale</th>
+<th scope="col">Actualización</th>
+</tr>
+</thead>
+<tbody>
+<tr class="rate-card" data-code="USD">
+<th scope="row">
+<strong>USD</strong>
+</th>
+<td class="table__number">
+<span class="table__label">1 unidad</span>
+<strong class="number">
+<data value="710.00">710</data> CUP</strong>
+</td>
+<td>
+<span class="table__label">Tipo</span>
+<span class="table__value">
+</span>
+</td>
+<td>
+<span class="table__label">De dónde sale</span>
+<span class="table__value">Proveedor de tasas</span>
+</td>
+<td>
+<span class="table__label">Actualización</span>
+<span class="table__value">
+<span class="tag tag--ok" data-status="FRESH">Al día, hace 2 min</span>
+</span>
+</td>
+</tr>
+<tr class="rate-card" data-code="EUR">
+<th scope="row">
+<strong>EUR</strong>
+</th>
+<td class="table__number">
+<span class="table__label">1 unidad</span>
+<strong class="number">
+<data value="810.00">810</data> CUP</strong>
+</td>
+<td>
+<span class="table__label">Tipo</span>
+<span class="table__value">
+</span>
+</td>
+<td>
+<span class="table__label">De dónde sale</span>
+<span class="table__value">Proveedor de tasas<small>Último dato conocido, no una cotización actual</small>
+</span>
+</td>
+<td>
+<span class="table__label">Actualización</span>
+<span class="table__value">
+<span class="tag tag--warn" data-status="STALE">Desactualizada, hace 7 h</span>
+</span>
+</td>
+</tr>
+<tr class="rate-card" data-code="MLC">
+<th scope="row">
+<strong>MLC</strong>
+</th>
+<td class="table__number">
+<span class="table__label">1 unidad</span>
+<strong class="number">
+<data value="448.09">448,09</data> CUP</strong>
+</td>
+<td>
+<span class="table__label">Tipo</span>
+<span class="table__value">
+</span>
+</td>
+<td>
+<span class="table__label">De dónde sale</span>
+<span class="table__value">Proveedor de tasas<small>Último dato conocido, no una cotización actual</small>
+</span>
+</td>
+<td>
+<span class="table__label">Actualización</span>
+<span class="table__value">
+<span class="tag tag--bad" data-status="EXPIRED">Vencida, hace 3 días</span>
+</span>
+</td>
+</tr>
+<tr class="rate-card" data-code="MXN">
+<th scope="row">
+<strong>MXN</strong>
+</th>
+<td class="table__number">
+<span class="table__label">1 unidad</span>
+<strong class="number">
+<data value="49.94">49,94</data> CUP</strong>
+</td>
+<td>
+<span class="table__label">Tipo</span>
+<span class="table__value">
+</span>
+</td>
+<td>
+<span class="table__label">De dónde sale</span>
+<span class="table__value">Tasa manual</span>
+</td>
+<td>
+<span class="table__label">Actualización</span>
+<span class="table__value">
+<span class="tag tag--neutral" data-status="FRESH">Puesta hace menos de 1 min</span>
+</span>
+</td>
+</tr>
+<tr class="rate-card" data-code="ZELLE">
+<th scope="row">
+<strong>ZELLE</strong>
+</th>
+<td class="table__number">
+<span class="table__label">1 unidad</span>
+<strong class="number">
+<data value="696.83">696,83</data> CUP</strong>
+</td>
+<td>
+<span class="table__label">Tipo</span>
+<span class="table__value">
+</span>
+</td>
+<td>
+<span class="table__label">De dónde sale</span>
+<span class="table__value">Datos de prueba</span>
+</td>
+<td>
+<span class="table__label">Actualización</span>
+<span class="table__value">
+<span class="tag tag--ok" data-status="FRESH">Al día, hace menos de 1 min</span>
+</span>
+</td>
+</tr>
+</tbody>
+</table>
 </div>
-<p class="rate-card__value">
-<data class="rate-card__amount" value="810.00">810.00</data> <span class="rate-card__unit">CUP</span>
-</p>
-<p class="rate-card__help">Este valor no es reciente. Úsalo con precaución.</p>
-<p class="rate-card__meta">Última actualización: hace 7 h</p>
-<p class="rate-card__meta">Fuente: proveedor de tasas</p>
-<p class="rate-card__meta rate-card__meta--fallback">Valor de respaldo: es el último dato conocido, no una cotización actual.</p>
-</li>
-<li class="rate-card rate-card--expired">
-<div class="rate-card__head">
-<h2 class="rate-card__code">MLC</h2>
-<span class="rate-badge rate-badge--expired">Vencida</span>
-</div>
-<p class="rate-card__value">
-<data class="rate-card__amount" value="448.09">448.09</data> <span class="rate-card__unit">CUP</span>
-</p>
-<p class="rate-card__help">Este valor es demasiado antiguo y puede no reflejar el mercado actual.</p>
-<p class="rate-card__meta">Última actualización: hace 3 d</p>
-<p class="rate-card__meta">Fuente: proveedor de tasas</p>
-<p class="rate-card__meta rate-card__meta--fallback">Valor de respaldo: es el último dato conocido, no una cotización actual.</p>
-</li>
-<li class="rate-card rate-card--unavailable">
-<div class="rate-card__head">
-<h2 class="rate-card__code">CAD</h2>
-<span class="rate-badge rate-badge--unavailable">No disponible</span>
-</div>
-<p class="rate-card__value rate-card__value--none">Sin valor disponible</p>
-<p class="rate-card__help">No hay ningún valor disponible para esta moneda en este momento.</p>
-</li>
-<li class="rate-card rate-card--fresh">
-<div class="rate-card__head">
-<h2 class="rate-card__code">MXN</h2>
-<span class="rate-badge rate-badge--fresh">Reciente</span>
-</div>
-<p class="rate-card__value">
-<data class="rate-card__amount" value="49.94">49.94</data> <span class="rate-card__unit">CUP</span>
-</p>
-<p class="rate-card__help">Dato reciente.</p>
-<p class="rate-card__meta">Última actualización: hace menos de 1 min</p>
-<p class="rate-card__meta">Fuente: tasa manual</p>
-</li>
-<li class="rate-card rate-card--fresh">
-<div class="rate-card__head">
-<h2 class="rate-card__code">ZELLE</h2>
-<span class="rate-badge rate-badge--fresh">Reciente</span>
-</div>
-<p class="rate-card__value">
-<data class="rate-card__amount" value="696.83">696.83</data> <span class="rate-card__unit">CUP</span>
-</p>
-<p class="rate-card__help">Dato reciente.</p>
-<p class="rate-card__meta">Última actualización: hace menos de 1 min</p>
-<p class="rate-card__meta">Fuente: datos de prueba</p>
+<p class="rates__footnote">Son tasas de referencia del mercado informal: no son oficiales ni una oferta de cambio. «Tasa manual» es la que pone quien administra este sitio. «Mediana de ofertas» se calcula con las de 24 horas y «Promedio móvil» se usa cuando hubo pocas. Zelle, Clásica y MLC no son lo mismo que el dólar en efectivo.</p>
+<section class="panel rates__missing">
+<h2 class="section-title">Sin tasa por ahora</h2>
+<ul class="rates__missing-list">
+<li class="rate-card" data-code="CAD" data-status="UNAVAILABLE">
+<span>
+<strong>CAD</strong>
+</span>
+<span class="rate-card__note">Sin valor disponible</span>
 </li>
 </ul>
+</section>
 </section>"
 `;
 
 exports[`Landing structure (ARC-UX-1/2/3) > snapshot (reviewed): service unavailable, no banner 1`] = `
 "<section class="rates">
-<h1 class="rates__title">Tasas de cambio</h1>
-<p class="rates__intro">Cuántos pesos cubanos (CUP) cuesta una unidad de cada moneda o referencia.</p>
-<p class="rates__alert" role="status">No pudimos obtener las tasas en este momento. Inténtalo de nuevo más tarde.</p>
-<ul class="rates__list" aria-label="Tasas por moneda">
-<li class="rate-card rate-card--unavailable">
-<div class="rate-card__head">
-<h2 class="rate-card__code">CAD</h2>
-<span class="rate-badge rate-badge--unavailable">No disponible</span>
+<h1 class="page-title">Tasas de hoy</h1>
+<p class="page-lead">Cuántos pesos cubanos cuesta cada moneda.</p>
+<div class="notice notice--warn rates-notice" role="status">
+<p class="notice__message">No pudimos obtener las tasas en este momento. Puedes calcular con tu propia tasa.</p>
 </div>
-<p class="rate-card__value rate-card__value--none">Sin valor disponible</p>
-<p class="rate-card__help">No hay ningún valor disponible para esta moneda en este momento.</p>
+<div class="panel empty-panel">
+<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<path d="M4 8h13l-3-3M20 16H7l3 3">
+</path>
+</svg>
+<h2 class="empty-panel__title">Aún no hay tasas</h2>
+<p class="empty-panel__text">Mientras tanto, puedes calcular con la tasa que tú uses.</p>
+<a class="button button--main" href="/">Ir a calcular</a>
+</div>
+<section class="panel rates__missing">
+<h2 class="section-title">Sin tasa por ahora</h2>
+<ul class="rates__missing-list">
+<li class="rate-card" data-code="CAD" data-status="UNAVAILABLE">
+<span>
+<strong>CAD</strong>
+</span>
+<span class="rate-card__note">Sin valor disponible</span>
 </li>
 </ul>
+</section>
 </section>"
 `;

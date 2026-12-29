@@ -9,7 +9,7 @@ import { es } from '../../src/i18n/es';
 import { eltoqueStatus } from '../../src/server/admin/eltoque-service';
 import { composeRates } from '../../src/server/rates/http';
 import type { RateView } from '../../src/ui/rates';
-import { RateCard } from '../../src/ui/rates/RatesLanding';
+import { RatesLanding } from '../../src/ui/rates/RatesLanding';
 import { INTERVAL, cleanUp, environment, instrument } from './support';
 
 /**
@@ -40,10 +40,10 @@ async function observe(env: Env, source: Source, codes: readonly string[], extra
   env.advance(INTERVAL);
 }
 
-/** The words of the card a visitor sees after a restart with this provider. */
+/** The words of the row a visitor sees after a restart with this provider. */
 function card(env: Env, code: string, rateProvider: (typeof AFTER)[number]): string {
   const rate = composeRates({ dataDir: env.dataDir, rateProvider, config: CONFIG, clock: env.clock }).service.snapshotRates().find((entry) => entry.code === code);
-  return renderToStaticMarkup(createElement(RateCard, { rate: rate as RateView, dictionary: es })).replace(/<[^>]+>/g, ' ');
+  return (/<(tr|li) class="rate-card"[\s\S]*?<\/\1>/.exec(renderToStaticMarkup(createElement(RatesLanding, { rates: [rate as RateView], anyMock: false, dictionary: es })))?.[0] ?? '').replace(/<[^>]+>/g, ' ');
 }
 
 const statusOf = (env: Env, sync: Env['sync'] | null) =>
@@ -86,7 +86,7 @@ describe.each(SOURCES)('public card: said by the %s service', (source) => {
       const text = card(env, 'CAD', after);
       expect(text).not.toMatch(ABSENT);
       expect(text).toContain('se descartó');
-      expect(text).toContain('Sin valor disponible');
+      expect(text).not.toContain('CUP'); // listed among the currencies without a value
     });
 
     it('a manual rate keeps the note about the entry that was discarded', async () => {
@@ -94,7 +94,7 @@ describe.each(SOURCES)('public card: said by the %s service', (source) => {
       await observe(env, source, ['USD'], { rejectedCodes: ['MLC'] });
       env.manualRate('MLC', '215', 'FALLBACK');
       const text = card(env, 'MLC', after);
-      expect(text).toMatch(/215[^]*Fuente: tasa manual/);
+      expect(text).toMatch(/215[^]*Tasa manual/);
       expect(text).not.toMatch(ABSENT);
     });
 
@@ -102,7 +102,7 @@ describe.each(SOURCES)('public card: said by the %s service', (source) => {
       const env = environment();
       await observe(env, source, ['USD', 'CAD']);
       await observe(env, source, ['USD']);
-      expect(card(env, 'USD', after)).toMatch(source === 'real' ? /Fuente:\s+elTOQUE/ : /Fuente: datos de prueba/);
+      expect(card(env, 'USD', after)).toMatch(source === 'real' ? /De dónde sale\s+elTOQUE/ : /De dónde sale\s+Datos de prueba/);
       for (const code of ['CAD', 'MLC']) {
         expect(card(env, code, after)).toMatch(ABSENT);
         names(source, card(env, code, after));
@@ -124,7 +124,7 @@ describe('public card: observations of different sources', () => {
     await observe(env, first, ['USD', 'CAD']);
     await observe(env, second, ['USD'], { rejectedCodes: ['CAD'] });
     const text = card(env, 'CAD', 'manual');
-    expect(text).toMatch(first === 'real' ? /Fuente:\s+elTOQUE/ : /Fuente: datos de prueba/);
+    expect(text).toMatch(first === 'real' ? /De dónde sale\s+elTOQUE/ : /De dónde sale\s+Datos de prueba/);
     expect(text).toContain(second === 'real' ? 'que envió elTOQUE llegó' : 'que envió el elTOQUE simulado llegó');
   });
 });

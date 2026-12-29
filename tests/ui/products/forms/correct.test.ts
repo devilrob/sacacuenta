@@ -67,10 +67,10 @@ describe('Correction flow: a separate, explicit form', () => {
     const { id, target } = await seeded('p06t05-correct-render');
     const html = render(target, initialState(correctionInitialValues(target.current)));
     expect(html).toMatch(new RegExp(`^<form class="product-form product-form--correction" aria-label="${f.correctTitle}" noValidate="">`));
-    expect(html).toContain(`<p class="products__intro">${f.correctIntro.replace('{0}', 'Arroz')}</p>`);
-    expect(html).toContain(`<div class="form-note" role="note"><p class="form-note__line">${f.historyNotice}</p><p class="form-note__line">${f.currentVersion.replace('{0}', '1')}</p></div>`);
+    expect(html).toContain(`<p class="page-lead">${f.correctIntro.replace('{0}', 'Arroz')}</p>`);
+    expect(html).toContain(`<div class="notice form-note" role="note"><p class="form-note__line">${f.historyNotice}</p><p class="form-note__line">${f.currentVersion.replace('{0}', '1')}</p></div>`);
     expect(html).toMatch(/<textarea id="c-reason"[^>]*aria-required="true"[^>]*aria-describedby="c-reason-hint"/);
-    expect(html).toContain(`<label class="form-field__label" for="c-reason">${f.reasonLabel}<span class="form-field__mark"> ${f.required}</span></label>`);
+    expect(html).toContain(`<label class="field__label" for="c-reason">${f.reasonLabel}</label>`);
     expect(html).toContain(`>${f.submitCorrect}</button>`);
     for (const label of [f.nameLabel, f.marginPercentLabel, f.roundingStepLabel, f.submitEdit]) expect(html, label).not.toContain(label);
     expect(html).toContain(`<a class="products__back" href="/products/${id}">${f.cancel}</a>`);
@@ -109,7 +109,7 @@ describe('Correction submission (existing POST /api/products/{id}/corrections)',
       expect(result).toEqual({ kind: 'invalid', issues: [{ path: 'reason', code: 'TOO_SHORT' }] });
       const html = render(target, formReducer(state, { type: 'result', result }));
       expect(html).toMatch(/<textarea id="c-reason"[^>]*aria-invalid="true" aria-describedby="c-reason-hint c-reason-error"/);
-      expect(html).toContain(`<p id="c-reason-error" class="form-field__error">${d.productFieldErrorSpecific.reasonEmpty}</p>`);
+      expect(html).toContain(`<p id="c-reason-error" class="field__error">${d.productFieldErrorSpecific.reasonEmpty}</p>`);
     }
     expect(((await rig.get(target.id)).acquisition as { version: number }).version).toBe(1);
   });
@@ -147,7 +147,7 @@ describe('Correction submission (existing POST /api/products/{id}/corrections)',
     const state = formReducer(withReason(initialState(correctionInitialValues(target.current)), 'x'), { type: 'result', result });
     expect(state).toMatchObject({ status: 'idle', problem: 'conflict' });
     const html = render(target, state);
-    expect(html).toContain(`<div class="form-alert" role="alert"><p class="form-alert__message">${f.conflict}</p><a class="products__back" href="/products/${target.id}">${f.backToProduct}</a></div>`);
+    expect(html).toContain(`<div class="notice notice--bad form-alert" role="alert"><p class="form-alert__message">${f.conflict}</p><a class="products__back" href="/products/${target.id}">${f.backToProduct}</a></div>`);
     expect(html).not.toContain('Another correction');
     expect(html).toContain('>x</textarea>');
   });

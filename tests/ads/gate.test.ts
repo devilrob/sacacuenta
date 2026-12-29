@@ -12,7 +12,7 @@ import * as clickRoute from '../../src/app/api/ads/click/route';
 import * as impressionRoute from '../../src/app/api/ads/impression/route';
 import * as adsRoute from '../../src/app/api/ads/route';
 import RootLayout from '../../src/app/layout';
-import Home from '../../src/app/page';
+import RatesPage from '../../src/app/rates/page';
 import { runtimeAdsConfig } from '../../src/server/ads/flag';
 import { ConfigError, loadConfig, loadConfigOrExit, readAdsEnabled, type EnvSource } from '../../src/server/config';
 import { closeDatabase, openDatabase } from '../../src/server/db';
@@ -243,9 +243,9 @@ if (SCENARIO !== undefined) describe(FRESH, () => {
 
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     const statements = spyOnSql();
-    const html = renderToStaticMarkup(createElement(RootLayout, null, await Home()));
+    const html = renderToStaticMarkup(createElement(RootLayout, null, await RatesPage()));
     expect(html.startsWith('<html')).toBe(true);
-    expect(html).toContain('<li class="rate-card '); // positive control: the real page rendered its content
+    expect(html).toContain('class="rate-card" data-code='); // positive control: the real page rendered its content
     expect(statements().some((s) => /rate_snapshots/.test(s))).toBe(true); // positive control: the SQL spy sees the page's queries
     expect(html).not.toMatch(AD_ARTIFACTS);
     expect(html).not.toMatch(AD_PROVIDERS);

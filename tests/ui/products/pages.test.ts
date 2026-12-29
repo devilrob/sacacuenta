@@ -27,11 +27,11 @@ describe('Server-rendered frames', () => {
   it('/products: heading, introduction and a truthful loading state — no product data, inside one shell main', () => {
     const html = renderToStaticMarkup(createElement(RootLayout, null, ProductsPage()));
     expect((html.match(/<main[\s>]/g) ?? []).length).toBe(1);
-    expect(html).toContain(`<main id="contenido" class="app-main"><section class="products"><h1 class="products__title">${p.title}</h1>`);
+    expect(html).toContain(`<main id="contenido" class="app-main"><section class="products"><div class="products-head"><div><h1 class="page-title">${p.title}</h1>`);
     expect(html).toContain(p.intro);
     expect(html).toContain(`<div class="ui-state ui-state--loading" role="status"><p class="ui-state__message">${p.loading}</p></div>`);
     expect(html).not.toMatch(/product-card|product-block|<data/);
-    expect(html).toContain(`<a class="bottom-nav__link" href="/products">${d.navigation.products}</a>`);
+    expect(html).toContain('<a class="bottom-nav__link" href="/products">');
     expect(metadata.title).toBe(`${p.title} · ${d.app.name}`);
   });
 
@@ -115,28 +115,37 @@ describe('List states (truthful loading, error, empty and list; nothing invented
   const view = (state: ListState) => renderToStaticMarkup(createElement(ProductListView, { state, dictionary: d, onRetry: () => {}, onLoadMore: () => {} }));
   const product = { id: 'a1', name: 'Frijoles', quantityOnHand: 3, additionalCosts: [] };
 
-  it('empty: the neutral empty state, no list, no "load more"', () => {
+  it('empty: what the page is for and how to start, no list, no "load more"', () => {
     const html = view({ kind: 'ready', products: [], nextCursor: null, loadingMore: false, moreFailed: false });
-    expect(html).toBe(`<div class="ui-state ui-state--empty"><p class="ui-state__message">${p.empty}</p></div>`);
+    expect(html).toContain(`<h2 class="empty-panel__title">${p.empty}</h2>`);
+    expect(html).toContain(p.emptyText);
+    expect(html).not.toMatch(/<table|product-card|rates-notice/);
+    expect(html).not.toContain(p.loadMore);
   });
 
   it('error: a safe alert and a retry button, no data', () => {
     const html = view({ kind: 'error' });
     expect(html).toContain(`<div class="ui-state ui-state--error" role="alert"><p class="ui-state__message">${p.error}</p></div>`);
-    expect(html).toContain(`<button type="button" class="products-button">${p.retry}</button>`);
+    expect(html).toContain(`<button type="button" class="button">${p.retry}</button>`);
     expect(html).not.toContain('product-card');
   });
 
   it('loading: the status message only', () => {
-    expect(view({ kind: 'loading' })).toBe(`<div class="ui-state ui-state--loading" role="status"><p class="ui-state__message">${p.loading}</p></div>`);
+    const html = view({ kind: 'loading' });
+    expect(html.startsWith(`<div class="ui-state ui-state--loading" role="status"><p class="ui-state__message">${p.loading}</p></div>`)).toBe(true);
+    // The grey blocks say nothing, and screen readers skip them.
+    expect(html.replace(/<div class="products-skeleton" aria-hidden="true"><\/div>/g, '').replace(/^<div[^>]*><p[^>]*>[^<]*<\/p><\/div>/, '')).toBe('');
   });
 
-  it('ready: one card per product in a labelled list; "load more" only while a next page exists; a failed page is reported', () => {
+  it('ready: one row per product in a labelled table; "load more" only while a next page exists; a failed page is reported', () => {
     const html = view({ kind: 'ready', products: [product, { ...product, id: 'a2', name: 'Café' }], nextCursor: 'next', loadingMore: false, moreFailed: true });
-    expect(html).toContain(`<ul class="product-list" aria-label="${p.listLabel}">`);
+    expect(html).toContain(`<table class="table" aria-label="${p.listLabel}">`);
     expect([...html.matchAll(/class="product-card__link" href="([^"]+)">([^<]+)</g)].map((m) => [m[1], m[2]])).toEqual([['/products/a1', 'Frijoles'], ['/products/a2', 'Café']]);
-    expect(html).toContain(`<button type="button" class="products-button">${p.loadMore}</button>`);
+    expect(html).toContain(`<button type="button" class="button">${p.loadMore}</button>`);
     expect(html).toContain(p.error);
+    expect(html.match(/<tr class="product-card">/g)).toHaveLength(2);
+    // Products without rates cannot say that the site has none.
+    expect(html).not.toContain('rates-notice');
     expect(view({ kind: 'ready', products: [product], nextCursor: null, loadingMore: false, moreFailed: false })).not.toContain(p.loadMore);
   });
 });

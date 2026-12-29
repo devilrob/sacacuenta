@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import Home from '../../src/app/page';
+import RatesPage from '../../src/app/rates/page';
 import type { AdClock, AdRepository, SlotCandidate } from '../../src/domain/ads/repository';
 import { eligibleCandidates, isEligible, selectCandidate, type AdRandom } from '../../src/domain/ads/selection';
 import { loadAdSlot } from '../../src/server/ads/service';
@@ -407,7 +407,7 @@ describe('AdSlot rendering (ARC-ADS-2/3): visible "Publicidad", sanitized text o
 
 describe('Placement: exactly one slot, home_rate_summary_bottom, directly below the rate summary (project decision)', () => {
   it('the home page declares the project-decided key once and renders one AdSlot right after RatesLanding', () => {
-    const page = code('src/app/page.tsx');
+    const page = code('src/app/rates/page.tsx');
     expect(page.match(/const HOME_AD_SLOT = '([^']+)';/)?.[1]).toBe('home_rate_summary_bottom');
     expect(page.match(/<AdSlot\b/g)).toHaveLength(1);
     expect(page).toMatch(/loadAdSlot\(HOME_AD_SLOT\)/);
@@ -438,7 +438,7 @@ describe('Placement: exactly one slot, home_rate_summary_bottom, directly below 
     vi.stubEnv('ADS_ENABLED', 'true');
     vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     const statements = spyOnSql();
-    const markup = renderToStaticMarkup(await Home());
+    const markup = renderToStaticMarkup(await RatesPage());
     expect(markup).not.toMatch(/ad-slot|data-ad-|Publicidad|Visible si ON/);
     expect(statements().some((s) => /rate_snapshots/.test(s))).toBe(true); // positive control: the page did query
     expect(statements().filter((s) => AD_TABLES.test(s))).toEqual([]);
@@ -466,9 +466,9 @@ describe.skipIf(SCENARIO !== undefined)('The real home page after the real start
 if (SCENARIO !== undefined) describe(FRESH, () => {
   const on = SCENARIO === 'true';
   const dataDir = process.env['DATA_DIR']!;
-  const renderHome = async () => renderToStaticMarkup(await Home());
+  const renderHome = async () => renderToStaticMarkup(await RatesPage());
   const main = (markup: string) => markup;
-  const cards = (markup: string) => (markup.match(/<li class="rate-card /g) ?? []).length;
+  const cards = (markup: string) => (markup.match(/class="rate-card" data-code=/g) ?? []).length;
   const events = () => {
     const db = new DatabaseSync(join(dataDir, 'sacacuenta.sqlite'), { readOnly: true });
     try {

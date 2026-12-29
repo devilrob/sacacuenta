@@ -1,7 +1,8 @@
 /** Author: Roberto Martin — www.getconnection.us */
-import { parseDecimal, toNumberForDisplay } from '../../domain/calc';
+import { compareDecimal, parseDecimal, toNumberForDisplay } from '../../domain/calc';
 import type { Dictionary } from '../../i18n';
-import { fallbackNote, formatAge, rateAttribution, shownStatus, sourceText, type RateAttribution } from '../../ui/rates/model';
+import { formatAmount, formatDecimalText, formatSignedAmount, formatWhole } from '../../i18n/number';
+import { rateAttribution, rateOrigin, rateTag, shownStatus, type RateAttribution, type RateTone, type RateView } from '../../ui/rates/model';
 
 /**
  * Product screens: reading the EXISTING product API (representation + `valuation`, ARC-ENT-11)
@@ -19,7 +20,7 @@ export type CurrentStatus = 'OK' | 'RATES_EXPIRED' | 'RATES_UNAVAILABLE' | 'PRIC
 /* API shape (the accepted representation; only the fields the screens read)                                          */
 /* ------------------------------------------------------------------------------------------------------------------ */
 
-export type ApiRate = { code: string; cupPerUnit: string | null; status: RateStatus; ageSeconds: number | null; freshness?: 'FRESH' | 'STALE' | null; source: string | null; isMock: boolean; isFallback: boolean };
+export type ApiRate = Pick<RateView, 'code' | 'cupPerUnit' | 'status' | 'ageSeconds' | 'freshness' | 'source' | 'isMock' | 'isFallback'>;
 export type ApiMoney = { amount: string; currency: string };
 export type ApiBreakdownLine = { kind: 'PURCHASE' | 'ADDITIONAL'; label?: string; basis: AmountBasis; amount: ApiMoney; nativeTotal: ApiMoney; totalCup: string };
 export type ApiHistorical = {
@@ -48,6 +49,8 @@ export type ApiProduct = {
   id: string;
   name: string;
   quantityOnHand: number;
+  /** What the profit percentage is of; read defensively. */
+  marginMode?: string;
   additionalCosts: ApiAdditionalCost[];
   valuation?: { historical: ApiHistorical; current: ApiCurrent };
 };
@@ -126,23 +129,31 @@ export async function loadProduct(fetchImpl: Fetch, id: string): Promise<DetailR
 /* Display (ARC-NUM-10: 2 fractional digits, HALF_UP, through the engine display helper; decimals verbatim otherwise)  */
 /* ------------------------------------------------------------------------------------------------------------------ */
 
-const CUP_DISPLAY = new Intl.NumberFormat('es', { minimumFractionDigits: 2, maximumFractionDigits: 2, roundingMode: 'halfExpand' });
-const SIGNED_CUP_DISPLAY = new Intl.NumberFormat('es', { minimumFractionDigits: 2, maximumFractionDigits: 2, roundingMode: 'halfExpand', signDisplay: 'exceptZero' });
-const SIGNED_PERCENT_DISPLAY = new Intl.NumberFormat('es', { maximumFractionDigits: 2, roundingMode: 'halfExpand', signDisplay: 'exceptZero' });
-const PERCENT_DISPLAY = new Intl.NumberFormat('es', { maximumFractionDigits: 2, roundingMode: 'halfExpand' });
 const DATE_DISPLAY = new Intl.DateTimeFormat('es', { dateStyle: 'medium', timeZone: 'UTC' });
 
-/** A CUP value the API returned, for display (`12.345,68 CUP`). */
+/** A CUP value the API returned, for display (`12.345,68 CUP`, `12.345 CUP`). */
 export function formatCup(value: string, unit: string): string {
-  return `${CUP_DISPLAY.format(toNumberForDisplay(parseDecimal(value)))} ${unit}`;
+  return `${formatAmount(toNumberForDisplay(parseDecimal(value)))} ${unit}`;
 }
 
 function formatSignedCup(value: string, unit: string): string {
-  return `${SIGNED_CUP_DISPLAY.format(toNumberForDisplay(parseDecimal(value)))} ${unit}`;
+  return `${formatSignedAmount(toNumberForDisplay(parseDecimal(value)))} ${unit}`;
 }
 
-function formatPercent(value: string, signed: boolean): string {
-  return `${(signed ? SIGNED_PERCENT_DISPLAY : PERCENT_DISPLAY).format(toNumberForDisplay(parseDecimal(value)))} %`;
+const formatPercent = (value: string): string => `${formatAmount(toNumberForDisplay(parseDecimal(value)))} %`;
+
+/** How the cost has moved since the purchase, in words. Less than half a percent is no change. */
+export type ChangeView = { readonly text: string; readonly tone: 'up' | 'down' | 'none' };
+
+const ZERO = parseDecimal('0');
+
+function changeOf({ historical, current }: { historical: ApiHistorical; current: ApiCurrent }, d: Dictionary): ChangeView | null {
+  const { comparison } = current;
+  if (comparison.status !== 'OK') return historical.historicalBasisCup === null ? { text: d.products.changeUnknown, tone: 'none' } : null;
+  const value = comparison.deltaPercent;
+  const whole = formatWhole(toNumberForDisplay(parseDecimal(value)));
+  if (whole === '0') return { text: d.products.changeNone, tone: 'none' };
+  return compareDecimal(parseDecimal(value), ZERO) === 'GT' ? { text: d.products.changeUp.replace('{0}', whole), tone: 'up' } : { text: d.products.changeDown.replace('{0}', whole), tone: 'down' };
 }
 
 /** `purchasedAt` is a calendar date (`YYYY-MM-DD`, ARC-ENT-1); shown in Spanish, never shifted by the time zone. */
@@ -164,6 +175,7 @@ const snapshotSourceLabel = (source: string, isMock: boolean, d: Dictionary): st
 /* View models                                                                                                         */
 /* ------------------------------------------------------------------------------------------------------------------ */
 
+/** The state of the rates behind a price; `status` is `null` when it needs none. */
 export type RateChipView = { status: RateStatus | null; label: string; mock: string | null; fallback: string | null };
 
 export type CardView = {
@@ -174,10 +186,14 @@ export type CardView = {
   /** The current suggested price, or null when the API has none (then shown as "no disponible"). */
   price: string | null;
   priceValue: string | null;
+  /** What replacing one unit costs today, or which rate is missing to know it. */
+  cost: string | null;
+  missing: string | null;
+  change: ChangeView | null;
   chip: RateChipView;
 };
 
-export type RateRowView = { code: string; value: string | null; status: RateStatus; statusLabel: string; notes: string[]; attribution: RateAttribution | null };
+export type RateRowView = { code: string; value: string | null; status: RateStatus; tone: RateTone; statusLabel: string; notes: string[]; attribution: RateAttribution | null };
 
 export type HistoricalView = {
   purchase: string;
@@ -199,8 +215,11 @@ export type CurrentView = {
   totalCost: string | null;
   price: string | null;
   priceValue: string | null;
+  /** Profit of one unit at the suggested price. */
+  profit: string | null;
   margin: string | null;
   variation: string | null;
+  change: ChangeView | null;
   rates: RateRowView[];
 };
 
@@ -232,6 +251,8 @@ function chipOf(current: ApiCurrent | undefined, d: Dictionary): RateChipView {
 
 const priceOf = (current: ApiCurrent | undefined): string | null => (current?.status === 'OK' && current.suggestedPrice ? current.suggestedPrice.price : null);
 
+const codesWith = (current: ApiCurrent, status: RateStatus): string => current.rates.filter((rate) => rate.status === status).map((rate) => rate.code).join(', ');
+
 export function toCardView(product: ApiProduct, d: Dictionary): CardView {
   const current = product.valuation?.current;
   const price = priceOf(current);
@@ -242,21 +263,30 @@ export function toCardView(product: ApiProduct, d: Dictionary): CardView {
     quantity: String(product.quantityOnHand),
     price: price === null ? null : formatCup(price, d.rates.unit),
     priceValue: price,
+    cost: current?.status === 'OK' && current.unitCostCup !== undefined ? formatCup(current.unitCostCup, d.rates.unit) : null,
+    missing:
+      current?.status === 'RATES_UNAVAILABLE'
+        ? d.products.rateMissing.replace('{0}', codesWith(current, 'UNAVAILABLE'))
+        : current?.status === 'RATES_EXPIRED'
+          ? d.products.rateExpired.replace('{0}', codesWith(current, 'EXPIRED'))
+          : null,
+    change: product.valuation === undefined ? null : changeOf(product.valuation, d),
     chip: chipOf(current, d),
   };
 }
 
-/** The recorded snapshot value (verbatim, ARC-NUM-8), with its provenance only when the record proves it. */
+/** The recorded snapshot value (every digit, ARC-NUM-8), with its provenance only when the record proves it. */
 function snapshotText(snapshot: NonNullable<ApiHistorical['rateSnapshot']>, d: Dictionary): string {
   const provenance = snapshotSourceLabel(snapshot.source, snapshot.isMock, d);
-  return provenance === null ? `${snapshot.cupPerUnit} ${d.rates.unit}` : `${snapshot.cupPerUnit} ${d.rates.unit} · ${provenance}`;
+  const value = `${formatDecimalText(snapshot.cupPerUnit)} ${d.rates.unit}`;
+  return provenance === null ? value : `${value} · ${provenance}`;
 }
 
 /** The historical block, from `valuation.historical` ONLY (ARC-COST-1): never from current rates or current figures. */
 export function toHistoricalView(historical: ApiHistorical, d: Dictionary): HistoricalView {
   const snapshot = historical.rateSnapshot;
   return {
-    purchase: `${historical.purchaseAmount} ${historical.purchaseCurrency} ${d.productBasis[historical.amountBasis]}`,
+    purchase: `${formatDecimalText(historical.purchaseAmount)} ${historical.purchaseCurrency} ${d.productBasis[historical.amountBasis]}`,
     quantityPurchased: String(historical.quantityPurchased),
     purchasedAt: formatDate(historical.purchasedAt),
     snapshot: snapshot === null ? null : snapshotText(snapshot, d),
@@ -268,13 +298,15 @@ export function toHistoricalView(historical: ApiHistorical, d: Dictionary): Hist
 }
 
 /** The current block, from `valuation.current` ONLY; figures only when the API computed them (`status: OK`). */
-export function toCurrentView(current: ApiCurrent, d: Dictionary): CurrentView {
-  const codesWith = (status: RateStatus) => current.rates.filter((rate) => rate.status === status).map((rate) => rate.code).join(', ');
+export function toCurrentView({ valuation, marginMode }: { valuation: NonNullable<ApiProduct['valuation']>; marginMode?: string }, d: Dictionary): CurrentView {
+  const { current } = valuation;
+  const marginOf: Readonly<Record<string, string>> = d.productMarginOf;
+  const marginText = marginMode !== undefined && Object.hasOwn(marginOf, marginMode) ? (marginOf[marginMode] as string) : '{0}';
   const message =
     current.status === 'RATES_EXPIRED'
-      ? d.products.statusExpired.replace('{0}', codesWith('EXPIRED'))
+      ? d.products.statusExpired.replace('{0}', codesWith(current, 'EXPIRED'))
       : current.status === 'RATES_UNAVAILABLE'
-        ? d.products.statusUnavailable.replace('{0}', codesWith('UNAVAILABLE'))
+        ? d.products.statusUnavailable.replace('{0}', codesWith(current, 'UNAVAILABLE'))
         : current.status === 'PRICE_NOT_POSITIVE'
           ? d.products.statusPriceNotPositive
           : null;
@@ -287,20 +319,15 @@ export function toCurrentView(current: ApiCurrent, d: Dictionary): CurrentView {
     totalCost: ok && current.totalCostCup !== undefined ? formatCup(current.totalCostCup, d.rates.unit) : null,
     price: price === null ? null : formatCup(price, d.rates.unit),
     priceValue: price,
-    margin: ok && current.suggestedPrice ? `${formatCup(current.suggestedPrice.marginCup, d.rates.unit)} (${formatPercent(current.suggestedPrice.effectiveMarginPercent, false)})` : null,
-    variation: comparison.status === 'OK' ? `${formatSignedCup(comparison.deltaCup, d.rates.unit)} (${formatPercent(comparison.deltaPercent, true)})` : null,
-    rates: current.rates.map((rate) => ({
-      code: rate.code,
-      value: rate.cupPerUnit,
-      status: shownStatus(rate, d),
-      statusLabel: d.rateStatus[shownStatus(rate, d)],
-      notes: [
-        rateAttribution(rate.source, rate.isMock, d) === null ? sourceText(rate, d.rateSource) : null,
-        typeof rate.ageSeconds === 'number' ? formatAge(rate.ageSeconds, d.rates) : null,
-        rate.isFallback ? fallbackNote(rate.source, d) : null,
-      ].filter((note) => note !== null),
-      attribution: rateAttribution(rate.source, rate.isMock, d),
-    })),
+    profit: ok && current.suggestedPrice ? formatCup(current.suggestedPrice.marginCup, d.rates.unit) : null,
+    margin: ok && current.suggestedPrice ? marginText.replace('{0}', formatPercent(current.suggestedPrice.effectiveMarginPercent)) : null,
+    variation: comparison.status === 'OK' ? formatSignedCup(comparison.deltaCup, d.rates.unit) : null,
+    change: changeOf(valuation, d),
+    rates: current.rates.map((rate) => {
+      const { status, tone, text } = rateTag(rate, d);
+      const { attribution, source, note } = rateOrigin(rate, d);
+      return { code: rate.code, value: rate.cupPerUnit === null ? null : formatDecimalText(rate.cupPerUnit), status, tone, statusLabel: text, notes: [source, note].filter((line) => line !== null), attribution };
+    }),
   };
 }
 
@@ -314,7 +341,7 @@ export function toAdditionalCostViews(product: ApiProduct, d: Dictionary): Addit
     return {
       id: cost.id,
       label: cost.label,
-      amount: `${cost.amount} ${cost.currency} ${d.productBasis[cost.basis]}`,
+      amount: `${formatDecimalText(cost.amount)} ${cost.currency} ${d.productBasis[cost.basis]}`,
       todayCup: line === undefined ? null : formatCup(line.totalCup, d.rates.unit),
     };
   });
@@ -327,7 +354,12 @@ export function toDetailView(product: ApiProduct, d: Dictionary): DetailView {
     quantity: String(product.quantityOnHand),
     chip: chipOf(valuation?.current, d),
     historical: valuation ? toHistoricalView(valuation.historical, d) : null,
-    current: valuation ? toCurrentView(valuation.current, d) : null,
+    current: valuation ? toCurrentView({ valuation, marginMode: product.marginMode }, d) : null,
     additionalCosts: toAdditionalCostViews(product, d),
   };
+}
+
+/** Every rate behind the loaded products, once each, for the notices at the top of the list. */
+export function ratesOf(products: readonly ApiProduct[]): ApiRate[] {
+  return [...new Map(products.flatMap((product) => product.valuation?.current.rates ?? []).map((rate) => [rate.code, rate])).values()];
 }

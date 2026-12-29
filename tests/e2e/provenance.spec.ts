@@ -15,7 +15,7 @@ import { TestServer, type AdminEnv, type ProviderEnv } from './support/harness';
 
 const PASSWORD = `test-only-${randomBytes(12).toString('hex')}`;
 const KEY = `test-only-not-a-secret-${randomBytes(18).toString('base64url')}`;
-const REAL = /(^|\n)elTOQUE no publica esta moneda ahora\./;
+const REAL = /(^|\s)elTOQUE no publica esta moneda ahora\./;
 const SIMULATED = 'El elTOQUE simulado no publica esta moneda ahora.';
 
 let server: TestServer;
@@ -47,9 +47,9 @@ test.afterAll(async () => {
   await server?.dispose();
 });
 
-const card = (code: string) => page.locator('li.rate-card', { has: page.getByRole('heading', { name: code, exact: true }) });
+const card = (code: string) => page.locator(`.rate-card[data-code="${code}"]`);
 const cardText = async (code: string): Promise<string> => {
-  await page.goto(server.baseURL);
+  await page.goto(`${server.baseURL}/rates`);
   return card(code).innerText();
 };
 
@@ -73,14 +73,14 @@ test('control: a currency that only a simulation published and withdrew', async 
 
 test('a withdrawal made by a simulation is never attributed to elTOQUE after restarting with manual rates', async () => {
   await synchronize(real, 'ok');
-  expect(await cardText('CAD')).toContain('Fuente: elTOQUE');
+  expect(await cardText('CAD')).toContain('elTOQUE');
   await synchronize({ ...real, ELTOQUE_SIMULATED: 'true' }, 'unpublished');
   expect.soft(await cardText('CAD'), 'on the simulated server').toContain(SIMULATED);
   await manual();
   const text = await cardText('CAD');
   expect.soft(text, 'after restarting with manual rates').toContain(SIMULATED);
   expect.soft(text, 'after restarting with manual rates').not.toMatch(REAL);
-  expect(await cardText('USD')).toContain('Fuente: datos de prueba');
+  expect(await cardText('USD')).toContain('Datos de prueba');
 });
 
 test('the same withdrawal, confirmed by the service that is not a simulation, is attributed to it', async () => {
@@ -88,5 +88,5 @@ test('the same withdrawal, confirmed by the service that is not a simulation, is
   await manual();
   expect(await cardText('CAD')).toMatch(REAL);
   expect(await cardText('MLC')).toMatch(REAL);
-  expect(await cardText('USD')).toContain('Fuente: elTOQUE');
+  expect(await cardText('USD')).toContain('elTOQUE');
 });

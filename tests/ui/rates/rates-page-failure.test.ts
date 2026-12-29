@@ -1,7 +1,7 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import Home from '../../../src/app/page';
+import RatesPage from '../../../src/app/rates/page';
 import { getDictionary } from '../../../src/i18n';
 import { handleRatesRequest } from '../../../src/server/rates/http';
 
@@ -10,30 +10,30 @@ import { handleRatesRequest } from '../../../src/server/rates/http';
 vi.mock('../../../src/server/rates/http', () => ({ handleRatesRequest: vi.fn() }));
 
 const d = getDictionary();
-const statuses = (markup: string) => [...markup.matchAll(/<li class="rate-card rate-card--([a-z]+)">/g)].map((m) => m[1]);
+const statuses = (markup: string) => [...markup.matchAll(/data-status="([A-Z]+)"/g)].map((m) => m[1]);
 
 // Each test sets its own read behavior (mockRejectedValue / mockResolvedValue replace the previous one).
 
-describe('/ never fails because of the rates read', () => {
+describe('/rates never fails because of the rates read', () => {
   it('a rejected read → every code UNAVAILABLE with the explicit message, no error detail', async () => {
     vi.mocked(handleRatesRequest).mockRejectedValue(new Error('CANARY-internal-detail'));
-    const markup = renderToStaticMarkup(await Home());
+    const markup = renderToStaticMarkup(await RatesPage());
     expect(markup).toContain(d.rates.serviceUnavailable);
-    expect(statuses(markup)).toEqual(['unavailable', 'unavailable', 'unavailable', 'unavailable', 'unavailable', 'unavailable', 'unavailable']);
+    expect(statuses(markup)).toEqual(['UNAVAILABLE', 'UNAVAILABLE', 'UNAVAILABLE', 'UNAVAILABLE', 'UNAVAILABLE', 'UNAVAILABLE', 'UNAVAILABLE']);
     expect(markup).not.toContain('CANARY');
   });
 
   it('a 200 whose body is not JSON → the same unavailable state', async () => {
     vi.mocked(handleRatesRequest).mockResolvedValue(new Response('not json', { status: 200 }));
-    const markup = renderToStaticMarkup(await Home());
+    const markup = renderToStaticMarkup(await RatesPage());
     expect(markup).toContain(d.rates.serviceUnavailable);
     expect(statuses(markup)).toHaveLength(7);
   });
 
   it('a 500 → the unavailable state, and the page is still the rates landing', async () => {
     vi.mocked(handleRatesRequest).mockResolvedValue(new Response('{"error":{"code":"INTERNAL_ERROR"}}', { status: 500 }));
-    const markup = renderToStaticMarkup(await Home());
-    expect(markup).toContain(`<h1 class="rates__title">${d.rates.title}</h1>`);
+    const markup = renderToStaticMarkup(await RatesPage());
+    expect(markup).toContain(`<h1 class="page-title">${d.rates.title}</h1>`);
     expect(markup).toContain(d.rates.serviceUnavailable);
     expect(markup).not.toContain('INTERNAL_ERROR');
   });
@@ -48,8 +48,8 @@ describe('/ never fails because of the rates read', () => {
       meta: { providerStatus: 'DEGRADED', generatedAt: '2030-01-01T00:00:05.000Z', anyMock: true },
     };
     vi.mocked(handleRatesRequest).mockResolvedValue(new Response(JSON.stringify(body), { status: 200 }));
-    const markup = renderToStaticMarkup(await Home());
-    expect(statuses(markup)).toEqual(['expired']);
+    const markup = renderToStaticMarkup(await RatesPage());
+    expect(statuses(markup)).toEqual(['EXPIRED']);
     expect(markup).toContain(d.rates.mockBanner);
     expect(markup).toContain(d.rates.fallback);
     expect(markup).not.toContain(d.rates.serviceUnavailable);

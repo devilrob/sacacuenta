@@ -12,15 +12,13 @@ export const metadata: Metadata = { title: `${dictionary.products.title} · ${di
 export const dynamic = 'force-dynamic';
 
 /**
- * `/products`: the server-rendered frame (heading, introduction, truthful loading state). The user's products
+ * `/products`: the server-rendered frame (heading, introduction, truthful loading state, all in the list component). The user's products
  * are loaded by the client list from the existing `/api/products` (project data-path ruling); this page reads no cookie,
  * header or session and renders no user data on the server (ARC-ID-7, ARC-UX-3).
  */
 export default function ProductsPage() {
   return (
     <section className="products">
-      <h1 className="products__title">{dictionary.products.title}</h1>
-      <p className="products__intro">{dictionary.products.intro}</p>
       <ProductList dictionary={dictionary} />
     </section>
   );

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { es } from '../../src/i18n/es';
 import { composeRates } from '../../src/server/rates/http';
 import { createProviderSync } from '../../src/server/rates/sync';
-import { RateCard } from '../../src/ui/rates/RatesLanding';
+import { RatesLanding } from '../../src/ui/rates/RatesLanding';
 import type { RateView } from '../../src/ui/rates';
 import { answer, jsonResponse, makeClient, rate, scriptedFetch } from '../providers/eltoque/helpers';
 import { INTERVAL, cleanUp, environment, instrument } from './support';
@@ -30,10 +30,10 @@ async function synchronize(env: Env, source: 'real' | 'simulated', codes: readon
   env.advance(INTERVAL);
 }
 
-/** The card a visitor sees after the application restarts with this provider. */
+/** The row a visitor sees after the application restarts with this provider. */
 function card(env: Env, code: string, rateProvider: 'eltoque' | 'manual' = 'manual'): string {
   const found = composeRates({ dataDir: env.dataDir, rateProvider, config: CONFIG, clock: env.clock }).service.snapshotRates().find((entry) => entry.code === code);
-  return renderToStaticMarkup(createElement(RateCard, { rate: found as RateView, dictionary: es }));
+  return /<(tr|li) class="rate-card"[\s\S]*?<\/\1>/.exec(renderToStaticMarkup(createElement(RatesLanding, { rates: [found as RateView], anyMock: false, dictionary: es })))?.[0] ?? '';
 }
 
 describe('F5 a withdrawal has the origin of the answer that made it, not of the value before it nor of the configuration', () => {

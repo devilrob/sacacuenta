@@ -160,7 +160,8 @@ describe('Purity and determinism (ARC-CALC-1)', () => {
 });
 
 describe('Public surface (src/domain/calc/index.ts)', () => {
-  it('exposes valuate as the calculation entry point plus decimal I/O, the display edge and the typed errors — not the lower-level operations', async () => {
+  /** 1.1.0 adds two accepted operations for the public screens: `convert` (the currency converter) and `additionalCostsCup` (the "other expenses" line). */
+  it('exposes valuate as the calculation entry point plus the converter, decimal I/O, the display edge and the typed errors — not the lower-level operations', async () => {
     expect(Object.keys(calc).sort()).toEqual(
       [
         'CUP',
@@ -179,7 +180,9 @@ describe('Public surface (src/domain/calc/index.ts)', () => {
         'RoundedPriceNotPositive',
         'UnknownCurrency',
         'ZeroBase',
+        'additionalCostsCup',
         'compareDecimal',
+        'convert',
         'decimalEquals',
         'isDecimal',
         'parseDecimal',
@@ -189,11 +192,22 @@ describe('Public surface (src/domain/calc/index.ts)', () => {
         'valuate',
       ].sort(),
     );
-    for (const internal of ['replacementCost', 'suggestedPrice', 'compareBasis', 'rateVariation', 'toCup', 'convert', 'add', 'mul', 'div', 'roundToStep']) {
+    for (const internal of ['replacementCost', 'suggestedPrice', 'compareBasis', 'rateVariation', 'toCup', 'add', 'mul', 'div', 'roundToStep']) {
       expect(calc, internal).not.toHaveProperty(internal);
     }
     // The historical purchase-basis primitive is the accepted function itself, re-exported, not a wrapper.
     expect(calc.purchaseCupTotal).toBe((await import('../../../../src/domain/calc/variation')).purchaseCupTotal);
+    expect(calc.convert).toBe((await import('../../../../src/domain/calc/conversion')).convert);
     expect(calc.toNumberForDisplay(d('4480.90'))).toBe(4480.9);
+  });
+
+  it('additionalCostsCup adds only the additional costs, exactly; without any it is zero', () => {
+    const { current } = calc.valuate(input({ additionalCosts: EXTRAS }));
+    const [purchase, ...extras] = current.breakdown;
+    expect(extras.length).toBeGreaterThan(1);
+    const total = calc.additionalCostsCup(current);
+    expect(calc.serializeDecimal(total)).toBe(`${extras.reduce((sum, line) => sum + Number(calc.serializeDecimal(line.totalCup)), 0)}`);
+    expect(purchase.kind).toBe('PURCHASE');
+    expect(calc.serializeDecimal(calc.additionalCostsCup(calc.valuate(input()).current))).toBe('0');
   });
 });

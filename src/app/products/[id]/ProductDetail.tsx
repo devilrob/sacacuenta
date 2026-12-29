@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { Dictionary } from '../../../i18n';
 import { ErrorState, Loading } from '../../../ui';
-import { AdditionalCosts, CurrentBlock, HistoricalBlock, RateChip } from '../../../ui/products';
+import { AdditionalCosts, CurrentBlock, HistoricalBlock, ProductSummary, RateChip } from '../../../ui/products';
 import { loadProduct, toDetailView, type DetailResult } from '../model';
 
 /**
@@ -16,38 +16,40 @@ import { loadProduct, toDetailView, type DetailResult } from '../model';
 export function ProductDetailBody({ result, dictionary: d }: { result: Extract<DetailResult, { kind: 'ok' }>; dictionary: Dictionary }) {
   const view = toDetailView(result.product, d);
   const p = d.products;
+  const base = `/products/${encodeURIComponent(result.product.id)}`;
+  const current = view.current;
   return (
     <article className="product-detail">
-      <h1 className="product-detail__name">{view.name}</h1>
-      <nav aria-label={d.productForm.actionsLabel}>
-        <ul className="product-list">
-          <li>
-            <Link className="products__back" href={`/products/${encodeURIComponent(result.product.id)}/edit`}>
-              {d.productForm.editLink}
-            </Link>
-          </li>
-          <li>
-            <Link className="products__back" href={`/products/${encodeURIComponent(result.product.id)}/edit/correct`}>
-              {d.productForm.correctLink}
-            </Link>
-          </li>
-          <li>
-            <Link className="products__back" href={`/products/${encodeURIComponent(result.product.id)}/edit/delete`}>
-              {d.productForm.deleteLink}
-            </Link>
-          </li>
-        </ul>
-      </nav>
-      <dl className="product-facts">
-        <div className="product-facts__item">
-          <dt>{p.quantityLabel}</dt>
-          <dd>{view.quantity}</dd>
+      <div className="products-head">
+        <div>
+          <h1 className="page-title product-detail__name">{view.name}</h1>
+          <p className="page-lead">{p.onHand.replace('{0}', view.quantity)}</p>
         </div>
-      </dl>
+        <nav className="product-actions" aria-label={d.productForm.actionsLabel}>
+          <Link className="button" href={`${base}/edit`} prefetch={false}>
+            {d.productForm.editLink}
+          </Link>
+          <Link className="button" href={`${base}/edit/correct`} prefetch={false}>
+            {d.productForm.correctLink}
+          </Link>
+          <Link className="button button--danger" href={`${base}/edit/delete`} prefetch={false}>
+            {d.productForm.deleteLink}
+          </Link>
+        </nav>
+      </div>
+      <ProductSummary
+        facts={[
+          { label: p.sellAt, text: current?.price ?? null, value: current?.priceValue },
+          { label: p.replaceCost, text: current?.unitCost ?? null },
+          { label: p.unitProfit, text: current?.profit ?? null },
+        ]}
+        noValue={p.noValue}
+      />
       <RateChip {...view.chip} />
+      <div className="product-blocks">
       {view.historical === null ? (
-        <section className="product-block product-block--historical">
-          <h2 className="product-block__title">{p.historicalTitle}</h2>
+        <section className="panel product-block product-block--historical">
+          <h2 className="section-title">{p.historicalTitle}</h2>
           <p className="product-unavailable">{p.noValue}</p>
         </section>
       ) : (
@@ -58,20 +60,26 @@ export function ProductDetailBody({ result, dictionary: d }: { result: Extract<D
           noValue={p.noValue}
         />
       )}
-      {view.current === null ? (
-        <section className="product-block product-block--current">
-          <h2 className="product-block__title">{p.currentTitle}</h2>
+      {current === null ? (
+        <section className="panel product-block product-block--current">
+          <h2 className="section-title">{p.currentTitle}</h2>
           <p className="product-unavailable">{p.noValue}</p>
         </section>
       ) : (
         <CurrentBlock
           title={p.currentTitle}
-          {...view.current}
-          labels={{ unitCost: p.unitCostLabel, totalCost: p.totalCostLabel, price: p.priceLabel, margin: p.marginLabel, variation: p.variationLabel, ratesUsed: p.ratesUsedLabel, noRateNeeded: p.noRateNeeded }}
-          unit={d.rates.unit}
+          message={current.message}
+          totalCost={current.totalCost}
+          margin={current.margin}
+          variation={current.variation}
+          change={current.change}
+          rates={current.rates}
+          labels={{ totalCost: p.totalCostLabel, margin: p.marginLabel, variation: p.variationLabel, ratesUsed: p.ratesUsedLabel, noRateNeeded: p.noRateNeeded }}
+          rateLine={d.calculator.rateLine}
           noValue={p.noValue}
         />
       )}
+      </div>
       <AdditionalCosts title={p.additionalCostsTitle} rows={view.additionalCosts} empty={p.noAdditionalCosts} todayLabel={p.additionalCostTodayLabel} noValue={p.noValue} />
     </article>
   );
@@ -105,7 +113,7 @@ export function ProductDetail({ id, dictionary: d }: { id: string; dictionary: D
         <ErrorState message={d.products.errorOne} />
         <button
           type="button"
-          className="products-button"
+          className="button"
           onClick={() => {
             setResult(null);
             setAttempt((value) => !value);

@@ -102,6 +102,23 @@ export function offeredCurrencies(scope: 'site' | 'all' = 'site'): string[] {
   }
 }
 
+export type CurrencyLabel = { readonly name: string | null; readonly kind: 'CURRENCY' | 'PAYMENT_METHOD' | null };
+
+/** Name and type of each currency for the public pages. The name of a built-in one is `null`: it belongs to the dictionary of the site. */
+export function currencyLabels(): ReadonlyMap<string, CurrencyLabel> {
+  const labels = new Map<string, CurrencyLabel>(CURRENCIES.map(({ code, kind }) => [code, { name: null, kind }]));
+  try {
+    for (const { code, name, kind } of defaultCatalog().list()) {
+      const usable = kind === 'CURRENCY' || kind === 'PAYMENT_METHOD' ? kind : null;
+      if (!isCurrencyCode(code)) labels.set(code, { name, kind: usable });
+      else if (usable !== null) labels.set(code, { name: null, kind: usable });
+    }
+  } catch {
+    // Without the database the built-in ones are enough to open the page.
+  }
+  return labels;
+}
+
 /** Is this a currency a product may use? The database is read only for a code outside the built-in list. */
 export function isAcceptedCurrency(code: string): boolean {
   return isCurrencyCode(code) || (/^[A-Z][A-Z0-9]{2,7}$/.test(code) && (quotableCodes(defaultCatalog()) as readonly string[]).includes(code));

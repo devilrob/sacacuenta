@@ -25,18 +25,18 @@ export type FormFieldProps = {
 export function FormField({ id, label, mark, hint, error, children }: FormFieldProps) {
   return (
     <div className={`form-field${error === null ? '' : ' form-field--invalid'}`}>
-      <label className="form-field__label" htmlFor={id}>
+      <label className="field__label" htmlFor={id}>
         {label}
         {mark === null ? null : <span className="form-field__mark"> {mark}</span>}
       </label>
       {hint === null ? null : (
-        <p id={hint.id} className="form-field__hint">
+        <p id={hint.id} className="field__hint">
           {hint.text}
         </p>
       )}
       {children}
       {error === null ? null : (
-        <p id={error.id} className="form-field__error">
+        <p id={error.id} className="field__error">
           {error.text}
         </p>
       )}
@@ -58,18 +58,18 @@ export type ChoiceGroupProps = {
 export function ChoiceGroup({ legend, mark, hint, error, describedBy, children }: ChoiceGroupProps) {
   return (
     <fieldset className={`form-group${error === null ? '' : ' form-group--invalid'}`} aria-describedby={describedBy}>
-      <legend className="form-group__legend">
+      <legend className="field__label">
         {legend}
         {mark === null ? null : <span className="form-field__mark"> {mark}</span>}
       </legend>
       {hint === null ? null : (
-        <p id={hint.id} className="form-field__hint">
+        <p id={hint.id} className="field__hint">
           {hint.text}
         </p>
       )}
-      <div className="form-choices">{children}</div>
+      <div className="choices">{children}</div>
       {error === null ? null : (
-        <p id={error.id} className="form-field__error">
+        <p id={error.id} className="field__error">
           {error.text}
         </p>
       )}
@@ -80,9 +80,9 @@ export function ChoiceGroup({ legend, mark, hint, error, describedBy, children }
 /** A group of related fields (a section of the form) with a visible legend. */
 export function FormSection({ legend, help, children }: { legend: string; help: string | null; children: ReactNode }) {
   return (
-    <fieldset className="form-section">
-      <legend className="form-section__legend">{legend}</legend>
-      {help === null ? null : <p className="form-field__hint">{help}</p>}
+    <fieldset className="panel form-section">
+      <legend className="section-title form-section__legend">{legend}</legend>
+      {help === null ? null : <p className="field__hint">{help}</p>}
       {children}
     </fieldset>
   );
@@ -91,7 +91,7 @@ export function FormSection({ legend, help, children }: { legend: string; help: 
 /** A problem with the whole submission, announced to assistive technology. */
 export function FormProblem({ message, children }: { message: string; children?: ReactNode }) {
   return (
-    <div className="form-alert" role="alert">
+    <div className="notice notice--bad form-alert" role="alert">
       <p className="form-alert__message">{message}</p>
       {children}
     </div>
@@ -110,7 +110,7 @@ export function FormPending({ message }: { message: string }) {
 /** An explanatory note (the correction flow's history-retention explanation, the edit form's basis note). */
 export function FormNote({ lines, children }: { lines: readonly string[]; children?: ReactNode }) {
   return (
-    <div className="form-note" role="note">
+    <div className="notice form-note" role="note">
       {lines.map((line) => (
         <p key={line} className="form-note__line">
           {line}

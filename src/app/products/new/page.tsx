@@ -24,11 +24,11 @@ export default function NewProductPage() {
   const currencies = offeredCurrencies();
   return (
     <section className="products">
-      <Link className="products__back" href="/products">
+      <Link className="products__back" href="/products" prefetch={false}>
         {dictionary.products.backToList}
       </Link>
-      <h1 className="products__title">{dictionary.productForm.createTitle}</h1>
-      <p className="products__intro">{dictionary.productForm.createIntro}</p>
+      <h1 className="page-title">{dictionary.productForm.createTitle}</h1>
+      <p className="page-lead">{dictionary.productForm.createIntro}</p>
       <CreateProduct currencies={currencies} dictionary={dictionary} />
     </section>
   );

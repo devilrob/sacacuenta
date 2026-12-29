@@ -31,9 +31,9 @@ export function DeleteProductView({ target, state, dictionary: d, onConfirm }: D
   return (
     <form className="product-form product-form--delete" aria-label={f.deleteTitle} noValidate onSubmit={confirm}>
       <p className="form-question">{fill(f.deleteQuestion, target.name)}</p>
-      <p className="products__intro">{f.deleteExplanation}</p>
+      <p className="page-lead">{f.deleteExplanation}</p>
       <SubmitArea state={state} dictionary={d} label={f.deleteConfirm} pendingLabel={f.deleting} danger errorMessage={f.deleteError} />
-      <Link className="products__back" href={productPage(target.id)}>
+      <Link className="products__back" href={productPage(target.id)} prefetch={false}>
         {f.cancel}
       </Link>
     </form>

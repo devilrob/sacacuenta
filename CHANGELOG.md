@@ -13,9 +13,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - The origin of each value and of each withdrawal is stored with it: real, simulated, or unknown when it was stored before this was recorded. It does not depend on the configured provider. What is unknown is attributed to nobody: `GET /api/rates` marks it with `unverified`, and such a value has `source: "unknown"`.
 - A currency whose entry arrived damaged or repeated is told as that, on the site and in the administration, and never as one that elTOQUE does not publish. When no complete answer has settled whether it is published, the site says that it is not confirmed. `GET /api/rates` adds `availability` (`state` and `origin`) to those currencies and to the ones not published.
 - Failures, waits, the last success and new currencies are told in the administration in the name of the source they came from, real or simulated, whatever is configured now. Those recorded before this was stored name nobody.
+- New public interface. The first page is the calculator: cost, profit and the selling price at once, with the sum written out. On a phone the price stays in sight while typing.
+- Currency converter, in the same page as the calculator.
+- When the site has no usable rate for a currency, the calculator accepts the reader's own rate, only for that calculation. It is never stored as a rate of the site nor attributed to anyone.
+- "Guardar como producto" takes the calculation to the form of a new product.
+- `/rates`: every currency with its value, type, source and age, and the ones without a rate with what is known about them. `/privacy`: the privacy notice.
+- Navigation in the header on a wide screen, and the current page marked everywhere. Dark colours follow the setting of the device.
 - The result of a synchronization counts apart the entries received, the rates accepted, and the entries discarded because they were damaged or their currency came more than once.
 
 ### Changed
+- `/` was the list of rates, which is now at `/rates`. `/calculator` still works and shows the same page as `/`.
+- The calculator says "Recargo sobre el costo" and "Margen sobre la venta", with an example of each. It starts with 30 % and rounds to 1 CUP; extras and rounding are folded away.
+- The product list and the product page show what replacing the product costs today, how much that changed since the purchase, and the profit per unit.
+- Numbers are written as `1.250` and `8.312,50` on every public page.
 - Rates are synchronized in the background. Visitors never wait for elTOQUE.
 - elTOQUE no longer publishes MLC, so MLC needs a manual rate. When a currency is missing from a valid elTOQUE answer, its last value stops being used at once and the manual fallback applies. There are two exceptions, in which the last value stays as a last known value: the currency's own entry was malformed, or some entry was so damaged that nobody can say which currency it was.
 - After a failed synchronization the stored rate is the last known one, as in 1.0.2: it is marked as a fallback and a newer manual fallback replaces it. The same holds when the synchronization was interrupted, when its result could not be stored, or when the answer did not bring a usable value for that currency. This does not depend on the server's clock.

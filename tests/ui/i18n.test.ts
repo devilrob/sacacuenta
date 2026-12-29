@@ -25,10 +25,10 @@ describe('i18n scaffold', () => {
 
   it('provides the shared-component and shell copy as non-empty dictionary strings', () => {
     const d = getDictionary();
-    for (const value of [d.app.name, d.app.skipToContent, d.navigation.label, d.navigation.home, d.navigation.privacy]) {
+    for (const value of [d.app.name, d.app.skipToContent, d.navigation.label, d.navigation.labelMobile, d.navigation.calculator, d.navigation.products, d.navigation.rates, d.navigation.privacy]) {
       expect(value.trim()).not.toBe('');
     }
-    for (const value of [d.states.loading, d.states.empty, d.states.error, d.privacy.label]) expect(value.trim()).not.toBe('');
+    for (const value of [d.states.loading, d.states.empty, d.states.error, d.privacy.title, d.privacy.products]) expect(value.trim()).not.toBe('');
     for (const value of leaves(es)) expect(typeof value).toBe('string');
   });
 

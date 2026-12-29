@@ -5,7 +5,8 @@
  * valuation; the rest is what a consumer needs to build its input and read its output: the input/output types, decimal
  * parsing and canonical serialization, the display-edge conversion (ARC-NUM-10) and the typed errors (ARC-CALC-10).
  * `purchaseCupTotal` is re-exported unchanged only as the historical acquisition CUP-basis primitive of
- * ARC-COST-9, for when `valuate()` gives no result; it is never a source of current values. Lower
+ * ARC-COST-9, for when `valuate()` gives no result; it is never a source of current values. `convert` is the engine's own currency
+ * conversion, for the public converter, and `additionalCostsCup` the engine's sum of the extras of a valuation. Lower
  * level operations stay internal to `src/domain/calc`. Nothing here depends on `src/domain/rates`.
  */
 
@@ -28,8 +29,9 @@ export {
 } from './decimal';
 export { ROUNDING_MODES, InvalidRoundingStep, type RoundingMode } from './rounding';
 export { type Money } from './money';
-export { CUP, MissingRate, NonPositiveRate, UnknownCurrency, type RateInput } from './conversion';
+export { convert, CUP, MissingRate, NonPositiveRate, UnknownCurrency, type RateInput } from './conversion';
 export {
+  additionalCostsCup,
   InvalidQuantity,
   NegativeAmount,
   type AdditionalCostInput,

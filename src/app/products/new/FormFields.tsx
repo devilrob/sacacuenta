@@ -62,10 +62,10 @@ function InputField({ ctx, name, label, required, kind, hint }: { ctx: FieldsCon
   const error = errorFor(ctx, name, id);
   const hinted: Described | null = hint === undefined ? null : { id: `${id}-hint`, text: hint };
   return (
-    <FormField id={id} label={label} mark={required ? f.required : f.optional} hint={hinted} error={error}>
+    <FormField id={id} label={label} mark={required ? null : f.optional} hint={hinted} error={error}>
       <input
         id={id}
-        className="form-field__input"
+        className="input"
         type={kind === 'date' ? 'date' : 'text'}
         inputMode={kind === 'decimal' ? 'decimal' : kind === 'integer' ? 'numeric' : undefined}
         autoComplete="off"
@@ -97,10 +97,10 @@ function SelectField({
   const id = fieldId(ctx.prefix, name);
   const error = errorFor(ctx, name, id);
   return (
-    <FormField id={id} label={label} mark={f.required} hint={null} error={error}>
+    <FormField id={id} label={label} mark={null} hint={null} error={error}>
       <select
         id={id}
-        className="form-field__input"
+        className="input"
         value={valueOf(ctx, name)}
         onChange={setter(ctx, name)}
         aria-required
@@ -131,7 +131,7 @@ export function ProductFields({ ctx }: { ctx: FieldsContext }) {
       <FormField id={id} label={f.notesLabel} mark={f.optional} hint={null} error={error}>
         <textarea
           id={id}
-          className="form-field__input form-field__textarea"
+          className="input form-field__textarea"
           value={valueOf(ctx, FIELD.notes)}
           onChange={setter(ctx, FIELD.notes)}
           aria-invalid={error === null ? undefined : true}
@@ -143,14 +143,31 @@ export function ProductFields({ ctx }: { ctx: FieldsContext }) {
   );
 }
 
+/** The two ways of counting the profit, side by side, as in the calculator. */
+function MarginModeField({ ctx }: { ctx: FieldsContext }) {
+  const d = ctx.dictionary;
+  const id = fieldId(ctx.prefix, FIELD.marginMode);
+  const error = errorFor(ctx, FIELD.marginMode, id);
+  return (
+    <ChoiceGroup legend={d.productForm.marginModeLabel} mark={null} hint={null} error={error} describedBy={describedBy(error)}>
+      {MARGIN_MODES.map((mode) => (
+        <label key={mode} className="choice" htmlFor={`${id}-${mode}`}>
+          <input id={`${id}-${mode}`} className="choice__input" type="radio" name={id} value={mode} checked={valueOf(ctx, FIELD.marginMode) === mode} onChange={setter(ctx, FIELD.marginMode)} />
+          {d.calculatorMarginMode[mode]}
+        </label>
+      ))}
+    </ChoiceGroup>
+  );
+}
+
 /** Margin mode and percent, rounding mode and step (create and edit; the non-basis pricing fields, ARC-ENT-8). */
 export function PricingFields({ ctx }: { ctx: FieldsContext }) {
   const d = ctx.dictionary;
   const f = d.productForm;
   return (
     <FormSection legend={f.pricingLegend} help={null}>
-      <SelectField ctx={ctx} name={FIELD.marginMode} label={f.marginModeLabel} placeholder={false} options={MARGIN_MODES.map((mode) => ({ value: mode, label: d.calculatorMarginMode[mode] }))} />
-      <InputField ctx={ctx} name={FIELD.marginPercent} label={f.marginPercentLabel} required kind="decimal" />
+      <MarginModeField ctx={ctx} />
+      <InputField ctx={ctx} name={FIELD.marginPercent} label={f.marginPercentLabel} required kind="decimal" hint={d.calculatorMarginHint[MARGIN_MODES.find((mode) => mode === valueOf(ctx, FIELD.marginMode)) ?? 'MARKUP_ON_COST']} />
       <SelectField ctx={ctx} name={FIELD.roundingMode} label={f.roundingModeLabel} placeholder={false} options={ROUNDING_MODES.map((mode) => ({ value: mode, label: d.calculatorRoundingMode[mode] }))} />
       <InputField ctx={ctx} name={FIELD.roundingStep} label={f.roundingStepLabel} required kind="decimal" />
     </FormSection>
@@ -171,26 +188,26 @@ export function AcquisitionFields({ ctx, currencies }: { ctx: FieldsContext; cur
   const labels = { PER_UNIT: f.basisPerUnit, PER_LOT: f.basisPerLot };
   return (
     <FormSection legend={f.acquisitionLegend} help={null}>
-      <InputField ctx={ctx} name={FIELD.purchaseAmount} label={f.purchaseAmountLabel} required kind="decimal" />
-      <SelectField ctx={ctx} name={FIELD.purchaseCurrency} label={f.purchaseCurrencyLabel} placeholder options={currencyOptions(currencies)} />
-      <ChoiceGroup legend={f.amountBasisLegend} mark={f.required} hint={hint} error={error} describedBy={describedBy(hint, error)}>
+      <div className="form-pair">
+        <InputField ctx={ctx} name={FIELD.purchaseAmount} label={f.purchaseAmountLabel} required kind="decimal" />
+        <SelectField ctx={ctx} name={FIELD.purchaseCurrency} label={f.purchaseCurrencyLabel} placeholder options={currencyOptions(currencies)} />
+      </div>
+      <ChoiceGroup legend={f.amountBasisLegend} mark={null} hint={hint} error={error} describedBy={describedBy(hint, error)}>
         {AMOUNT_BASES.map((option) => {
           const optionId = `${groupId}-${option}`;
           return (
-            <div key={option} className="form-choice">
+            <label key={option} className="choice" htmlFor={optionId}>
               <input
                 id={optionId}
-                className="form-choice__input"
+                className="choice__input"
                 type="radio"
                 name={groupId}
                 value={option}
                 checked={basis === option}
                 onChange={setter(ctx, FIELD.amountBasis)}
               />
-              <label className="form-choice__label" htmlFor={optionId}>
-                {labels[option]}
-              </label>
-            </div>
+              {labels[option]}
+            </label>
           );
         })}
       </ChoiceGroup>
@@ -210,14 +227,14 @@ export function NewExtrasFields({ ctx, currencies, showHelp }: { ctx: FieldsCont
     <FormSection legend={f.extrasLegend} help={showHelp ? f.extrasHelp : null}>
       {ctx.state.values.extras.map((extra, index) => (
         <fieldset key={index} className="form-extra">
-          <legend className="form-group__legend">{f.newExtraLegend}</legend>
+          <legend className="field__label">{f.newExtraLegend}</legend>
           {EXTRA_FIELDS.map((name) => {
             const key = extraKey(index, name);
             const id = fieldId(ctx.prefix, key);
             const error = errorFor(ctx, key, id);
             const common = {
               id,
-              className: 'form-field__input',
+              className: 'input',
               value: extra[name],
               onChange: (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => ctx.dispatch({ type: 'setExtra', index, name, value: event.target.value }),
               'aria-required': true,
@@ -225,7 +242,7 @@ export function NewExtrasFields({ ctx, currencies, showHelp }: { ctx: FieldsCont
               'aria-describedby': describedBy(name === 'amount' ? ctx.decimalHintId : null, error),
             } as const;
             return (
-              <FormField key={name} id={id} label={labels[name]} mark={f.required} hint={null} error={error}>
+              <FormField key={name} id={id} label={labels[name]} mark={null} hint={null} error={error}>
                 {name === 'currency' ? (
                   <select {...common}>
                     <option value="">{f.chooseOption}</option>
@@ -250,12 +267,12 @@ export function NewExtrasFields({ ctx, currencies, showHelp }: { ctx: FieldsCont
               </FormField>
             );
           })}
-          <button type="button" className="form-button form-button--secondary" onClick={() => ctx.dispatch({ type: 'removeExtra', index })}>
+          <button type="button" className="button" onClick={() => ctx.dispatch({ type: 'removeExtra', index })}>
             {f.removeExtra}
           </button>
         </fieldset>
       ))}
-      <button type="button" className="form-button form-button--secondary" onClick={() => ctx.dispatch({ type: 'addExtra' })}>
+      <button type="button" className="button" onClick={() => ctx.dispatch({ type: 'addExtra' })}>
         {f.addExtra}
       </button>
     </FormSection>
@@ -340,7 +357,7 @@ export function SubmitArea({
         </FormProblem>
       )}
       {busy ? <FormPending message={pendingLabel} /> : null}
-      <button type="submit" className={`form-button${danger === true ? ' form-button--danger' : ''}`} disabled={busy} aria-disabled={busy}>
+      <button type="submit" className={`button ${danger === true ? 'button--solid-danger' : 'button--main'}`} disabled={busy} aria-disabled={busy}>
         {label}
       </button>
     </div>
@@ -354,7 +371,7 @@ export function LoadState({ result, dictionary: d, onRetry }: { result: Exclude<
   return (
     <>
       <ErrorState message={d.products.errorOne} />
-      <button type="button" className="form-button form-button--secondary" onClick={onRetry}>
+      <button type="button" className="button" onClick={onRetry}>
         {d.products.retry}
       </button>
     </>
@@ -368,10 +385,10 @@ export function ReasonField({ ctx }: { ctx: FieldsContext }) {
   const error = errorFor(ctx, FIELD.reason, id);
   const hint: Described = { id: `${id}-hint`, text: f.reasonHelp };
   return (
-    <FormField id={id} label={f.reasonLabel} mark={f.required} hint={hint} error={error}>
+    <FormField id={id} label={f.reasonLabel} mark={null} hint={hint} error={error}>
       <textarea
         id={id}
-        className="form-field__input form-field__textarea"
+        className="input form-field__textarea"
         value={valueOf(ctx, FIELD.reason)}
         onChange={setter(ctx, FIELD.reason)}
         aria-required

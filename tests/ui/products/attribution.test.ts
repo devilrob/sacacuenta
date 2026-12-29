@@ -27,7 +27,7 @@ const text = (markup: string) => markup.replace(/<[^>]*>/g, '');
 
 const renderDetail = (product: ApiProduct) => renderToStaticMarkup(createElement(ProductDetailBody, { result: { kind: 'ok', product }, dictionary: d }));
 const block = (html: string, title: string) => {
-  const start = html.indexOf(`<h2 class="product-block__title">${title}</h2>`);
+  const start = html.indexOf(`<h2 class="section-title">${title}</h2>`);
   expect(start, title).toBeGreaterThan(-1);
   return html.slice(start, html.indexOf('</section>', start));
 };
@@ -58,15 +58,16 @@ function product(snapshot: ApiHistorical['rateSnapshot'], rate: { source: string
     },
   };
 }
+const valued = (...args: Parameters<typeof product>) => ({ valuation: product(...args).valuation! });
 const snap = (source: string, isMock = false): ApiHistorical['rateSnapshot'] => ({ cupPerUnit: '690.00', source, isMock });
 
 describe('Product detail: the recorded acquisition snapshot', () => {
   it('a snapshot that RECORDS eltoque: value, then the exact attribution with the one link, in the snapshot fact', () => {
     const view = toHistoricalView(product(snap('eltoque'), { source: null, status: 'UNAVAILABLE' }).valuation!.historical, d);
-    expect(view.snapshot).toBe(`690.00 ${d.rates.unit}`);
+    expect(view.snapshot).toBe(`690 ${d.rates.unit}`);
     expect(view.snapshotAttribution).toEqual({ before: 'Fuente: ', name: 'elTOQUE', url: CANONICAL_URL, after: ' · Tasas referenciales' });
     const hist = block(renderDetail(product(snap('eltoque'), { source: null, status: 'UNAVAILABLE' })), p.historicalTitle);
-    expect(hist).toContain(`<dt>${p.snapshotLabel}</dt><dd>690.00 ${d.rates.unit} <span class="product-attribution">${LINK}</span></dd>`);
+    expect(hist).toContain(`<dt>${p.snapshotLabel}</dt><dd>690 ${d.rates.unit} <span class="product-attribution">${LINK}</span></dd>`);
     expect(text(hist)).toContain(CANONICAL_TEXT);
     expect(hist.match(/<a /g)).toHaveLength(1);
     expect(hist.match(/<a [^>]*>([^<]*)<\/a>/)?.[1]).toBe('elTOQUE');
@@ -87,7 +88,7 @@ describe('Product detail: the recorded acquisition snapshot', () => {
     expect(hist).not.toContain('elTOQUE');
     expect(hist).not.toContain('Tasas referenciales');
     expect(hist).not.toContain('<a ');
-    if (snapshot !== null) expect(hist).toContain(`${snapshot.cupPerUnit} ${d.rates.unit}`); // the value is always shown
+    if (snapshot !== null) expect(hist).toContain(`690 ${d.rates.unit}`); // the value is always shown
     if (label !== null) expect(hist).toContain(label);
   });
 
@@ -95,7 +96,7 @@ describe('Product detail: the recorded acquisition snapshot', () => {
     const html = renderDetail(product(snap('user'), { source: 'eltoque' }));
     const hist = block(html, p.historicalTitle);
     expect(hist).not.toMatch(/elTOQUE|Fuente|proveedor|Tasas referenciales/);
-    expect(hist).toContain(`<dt>${p.snapshotLabel}</dt><dd>690.00 ${d.rates.unit}</dd>`);
+    expect(hist).toContain(`<dt>${p.snapshotLabel}</dt><dd>690 ${d.rates.unit}</dd>`);
     expect(block(html, p.currentTitle)).toContain(LINK); // the current rate IS from the provider, in its own block
   });
 });
@@ -106,12 +107,12 @@ describe('Product detail: current rates', () => {
     ['STALE (fallback)', { status: 'STALE' as const, isFallback: true }],
     ['EXPIRED', { status: 'EXPIRED' as const, isFallback: true }],
   ])('eltoque %s rate: attributed, with its state, no generic provider note', (_name, rate) => {
-    const view = toCurrentView(product(snap('user'), { source: 'eltoque', ...rate }).valuation!.current, d);
+    const view = toCurrentView(valued(snap('user'), { source: 'eltoque', ...rate }), d);
     expect(view.rates[0]?.attribution).toEqual({ before: 'Fuente: ', name: 'elTOQUE', url: CANONICAL_URL, after: ' · Tasas referenciales' });
     expect(view.rates[0]?.notes).not.toContain(d.rateSource.provider);
     const cur = block(renderDetail(product(snap('user'), { source: 'eltoque', ...rate })), p.currentTitle);
-    expect(cur).toContain(`<span class="product-rate__note product-attribution">${LINK}</span>`);
-    expect(cur).toContain(`product-chip--${rate.status.toLowerCase()}">${d.rateStatus[rate.status]}</span>`);
+    expect(cur).toContain(`<span class="product-attribution">${LINK}</span>`);
+    expect(cur).toContain(`data-status="${rate.status}">${d.rateStatus[rate.status]}, hace 2 min</span>`);
     expect(cur.match(/<a /g)).toHaveLength(1);
     expect(cur).not.toContain(d.rateSource.provider);
   });
@@ -119,12 +120,12 @@ describe('Product detail: current rates', () => {
   it.each([
     ['mock', { source: 'mock', isMock: true }, d.rateSource.mock],
     ['manual', { source: 'manual' }, d.rateSource.manual],
-    ['user', { source: 'user' }, null],
+    ['user', { source: 'user' }, d.rateSource.user],
     ['another provider', { source: 'provider-x' }, d.rateSource.provider],
     ['eltoque flagged mock', { source: 'eltoque', isMock: true }, d.rateSource.mock],
     ['no source (UNAVAILABLE)', { source: null, status: 'UNAVAILABLE' as const }, null],
   ])('is not attributed: %s', (_name, rate, label) => {
-    const view = toCurrentView(product(snap('user'), rate).valuation!.current, d);
+    const view = toCurrentView(valued(snap('user'), rate), d);
     expect(view.rates[0]?.attribution).toBeNull();
     const cur = block(renderDetail(product(snap('user'), rate)), p.currentTitle);
     expect(cur).not.toContain('elTOQUE');
@@ -162,7 +163,7 @@ describe('Product detail over REAL API responses (accepted P05 handlers + rate s
     expect(stale.valuation!.current).toMatchObject({ status: 'OK', rateStatus: 'STALE' });
     html = renderDetail(stale);
     expect(block(html, p.currentTitle)).toContain(LINK);
-    expect(block(html, p.currentTitle)).toContain(`product-chip--stale">${d.rateStatus.STALE}`);
+    expect(block(html, p.currentTitle)).toContain(`data-status="STALE">${d.rateStatus.STALE}, `);
     expect(block(html, p.historicalTitle)).not.toMatch(/elTOQUE|Fuente/);
 
     r.clock.set(r.clock.now().getTime() + 49 * HOUR);
@@ -170,7 +171,7 @@ describe('Product detail over REAL API responses (accepted P05 handlers + rate s
     expect(expired.valuation!.current).toMatchObject({ status: 'RATES_EXPIRED', rateStatus: 'EXPIRED' });
     html = renderDetail(expired);
     expect(block(html, p.currentTitle)).toContain(LINK);
-    expect(block(html, p.currentTitle)).toContain(`product-chip--expired">${d.rateStatus.EXPIRED}`);
+    expect(block(html, p.currentTitle)).toContain(`data-status="EXPIRED">${d.rateStatus.EXPIRED}, `);
     expect(block(html, p.historicalTitle)).not.toMatch(/elTOQUE|Fuente/);
   });
 

@@ -19,10 +19,18 @@ const rel = (file: string) => relative(root, file);
 const parse = (name: string, text: string) => ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 
 const ALLOWED_IMPORTS: Record<string, readonly string[]> = {
-  'src/app/calculator/page.tsx': ['next', '../../domain/calc', '../../i18n', '../../server/rates/currencies', '../../server/rates/http', './Calculator', './logic', './calculator.css'],
-  'src/app/calculator/Calculator.tsx': ['react', '../../i18n', '../../ui/calculator', '../../ui/rates/model', '../../domain/calc', './logic'],
-  'src/app/calculator/logic.ts': ['../../domain/calc'],
-  'src/ui/calculator/CalculatorResult.tsx': [],
+  'src/app/calculator/page.tsx': ['next', '../../domain/calc', '../../i18n', '../../server/rates/currencies', '../public-rates', './CalculatorScreen', './logic', './calculator.css'],
+  'src/app/calculator/CalculatorScreen.tsx': ['next/navigation', 'react', '../../i18n', '../../ui/rates/RateParts', '../products/new/handoff', './conversion', './Converter', './logic', './PriceCalculator'],
+  'src/app/calculator/PriceCalculator.tsx': ['react', '../../i18n', '../../ui/calculator', '../products/new/carried', './AnswerBar', './logic', './PriceForm', './PriceResult', './useAnswerInView'],
+  'src/app/calculator/PriceForm.tsx': ['react', '../../i18n', './Fields', './logic'],
+  'src/app/calculator/PriceResult.tsx': ['react', '../../domain/calc', '../../i18n', '../../i18n/number', '../../ui/calculator', './logic'],
+  'src/app/calculator/Converter.tsx': ['react', '../../domain/calc', '../../i18n', '../../i18n/number', '../../ui/calculator', './AnswerBar', './conversion', './Fields', './logic', './useAnswerInView'],
+  'src/app/calculator/Fields.tsx': ['react', '../../i18n', './logic'],
+  'src/app/calculator/AnswerBar.tsx': ['../../ui/calculator'],
+  'src/app/calculator/useAnswerInView.ts': ['react'],
+  'src/app/calculator/logic.ts': ['../../domain/calc', '../../i18n/number', '../../ui/rates/model'],
+  'src/app/calculator/conversion.ts': ['../../domain/calc', '../../i18n/number', '../../ui/rates/model', './logic'],
+  'src/ui/calculator/CalculatorResult.tsx': ['react', '../../i18n/number', '../rates/RateParts', '../rates/model'],
   'src/ui/calculator/index.ts': ['./CalculatorResult'],
 };
 
@@ -65,7 +73,7 @@ function arithmeticIn(name: string, text: string): string[] {
   return found;
 }
 
-const NON_COPY_ATTRIBUTES = new Set(['className', 'id', 'htmlFor', 'type', 'inputMode', 'autoComplete', 'tone', 'key', 'value', 'aria-live']);
+const NON_COPY_ATTRIBUTES = new Set(['className', 'id', 'htmlFor', 'type', 'inputMode', 'autoComplete', 'tone', 'key', 'value', 'aria-live', 'role']);
 
 /** Consumer copy written in the source: JSX text, or a literal holding words separated by spaces. */
 function copyIn(name: string, text: string): string[] {
@@ -108,7 +116,12 @@ describe('Calculator math boundary (ARC-CALC-6)', () => {
   it('the only number conversion is the engine display helper, used only for display (ARC-NUM-10)', () => {
     const logic = readFileSync(join(root, 'src/app/calculator/logic.ts'), 'utf8');
     expect(logic.match(/toNumberForDisplay\(/g)).toHaveLength(1);
-    expect(logic).toMatch(/CUP_DISPLAY\.format\(toNumberForDisplay\(value\)\)/);
+    expect(logic).toMatch(/formatAmount\(toNumberForDisplay\(value\)\)/);
+    const conversion = readFileSync(join(root, 'src/app/calculator/conversion.ts'), 'utf8');
+    expect(conversion.match(/toNumberForDisplay\(/g)).toHaveLength(1);
+    expect(conversion).toMatch(/formatConverted\(toNumberForDisplay\(value\)\)/);
+    expect(conversion).toMatch(/convert\(\{ amount: value, currency: from \}, to,/);
+    for (const file of sources.filter((path) => !/\/(logic|conversion)\.ts$/.test(path))) expect(readFileSync(file, 'utf8'), rel(file)).not.toContain('toNumberForDisplay');
     expect(logic).toMatch(/valuate\(toValuationInput\(form, rates\)\)/);
   });
 });
@@ -134,23 +147,24 @@ describe('Calculator styles (ARC-UX-1, WCAG 2.1 AA): tokens only, tested contras
     ['--color-on-accent', '--color-accent'],
     ['--color-danger', '--color-surface'],
     ['--color-danger', '--color-bg'],
-    ['--color-info-text', '--color-info-bg'],
+    ['--color-link', '--color-surface'],
+    ['--color-link', '--color-accent-soft'],
+    ['--color-text-muted', '--color-sunken'],
   ];
   const BORDER_PAIRS: ReadonlyArray<readonly [string, string]> = [
     ['--color-accent', '--color-surface'],
-    ['--color-info-text', '--color-surface'],
-    ['--color-danger', '--color-surface'],
-    ['--color-danger', '--color-bg'],
     ['--color-border', '--color-surface'],
   ];
 
   it('no literal colors, no fixed widths, no hidden overflow; inputs and buttons meet the 44 px token', () => {
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i);
-    expect(css).not.toMatch(/(?<![-a-z])(min-)?width:\s*[0-9.]+(px|rem|em)/);
+    expect(css.replace(/@media[^{]*/g, '')).not.toMatch(/(?<![-a-z])(min-)?width:\s*[0-9.]+(px|rem|em)/);
     expect(css).not.toMatch(/overflow-x:\s*hidden|white-space:\s*nowrap/);
-    for (const selector of ['.calc-field__input', '.calc-button']) {
+    const token = (name: string) => Number(/^([0-9.]+)/.exec(themeTokens('light').get(name) as string)?.[1]) * (themeTokens('light').get(name)?.endsWith('rem') ? 16 : 1);
+    for (const [selector, height] of [['.calc-modes__button', '--touch-target-min'], ['.calc-more__summary', '--touch-target-min'], ['.calc-chip', '--field-height'], ['.calc-bar', '--bar-height']] as const) {
       const block = new RegExp(`\\${selector} \\{([^}]*)\\}`).exec(css)?.[1] ?? '';
-      expect(block, selector).toContain('min-height: var(--touch-target-min)');
+      expect(block, selector).toContain(`min-height: var(${height})`);
+      expect(token(height), height).toBeGreaterThanOrEqual(44);
     }
   });
 

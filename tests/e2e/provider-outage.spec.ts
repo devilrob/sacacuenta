@@ -12,7 +12,7 @@ import { TestServer, closedLoopbackPort, evidence, type ProviderEnv } from './su
  * test-only token and an `https://` base URL on a CLOSED loopback port, so the provider is unreachable; `eltoque` snapshots with
  * aged observation times are seeded in the temporary database. The UI must then show the STALE / EXPIRED messaging with age and
  * keep the canonical attribution `Fuente: elTOQUE · Tasas referenciales` (only `elTOQUE` linked) for the provider snapshots it
- * shows, on `/`, `/calculator` and product detail, and none for the user-typed acquisition snapshot of the product.
+ * shows, on `/rates`, `/calculator` and product detail, and none for the user-typed acquisition snapshot of the product.
  * No external network (every browser request goes to 127.0.0.1; the attribution link is never followed), no committed TLS
  * key, no change to the HTTPS requirement or to production behavior.
  */
@@ -70,9 +70,12 @@ test('network isolation: the configured provider endpoint is a closed HTTPS loop
   evidence('outageEndpoint', { baseUrl: provider.ELTOQUE_BASE_URL, connect: refused, tokenIsTestOnly: FAKE_TOKEN.startsWith('test-only-not-a-secret-') });
 });
 
-test('before any snapshot exists the unreachable provider shows UNAVAILABLE and no attribution; create two products through the UI', async () => {
+test('before any snapshot exists the unreachable provider leaves every rate UNAVAILABLE and unattributed; create two products through the UI', async () => {
+  await page.goto(`${server.baseURL}/rates`);
+  await expect(page.getByText(d.rates.emptyTitle)).toBeVisible();
+  await expect(page.locator('.rate-card[data-status="UNAVAILABLE"]')).toHaveCount(await page.locator('.rate-card').count());
   await page.goto(`${server.baseURL}/`);
-  await expect(page.getByText(d.rateStatus.UNAVAILABLE).first()).toBeVisible();
+  await expect(page.getByText(d.rates.noticeNone)).toBeVisible();
   await expect(page.getByText(CANONICAL_TEXT)).toHaveCount(0);
 
   const created: string[] = [];
@@ -105,31 +108,28 @@ test('seed aged eltoque snapshots (USD 7 h = STALE, EUR 3 days = EXPIRED) and re
   await server.start({}, provider);
 });
 
-test('/ : STALE and EXPIRED states with their age, attribution beside the provider rates only', async () => {
-  await page.goto(`${server.baseURL}/`);
-  const usd = page.locator('li.rate-card', { has: page.getByRole('heading', { name: 'USD', exact: true }) });
-  const eur = page.locator('li.rate-card', { has: page.getByRole('heading', { name: 'EUR', exact: true }) });
-  const cad = page.locator('li.rate-card', { has: page.getByRole('heading', { name: 'CAD', exact: true }) });
+test('/rates: STALE and EXPIRED states with their age, attribution beside the provider rates only', async () => {
+  await page.goto(`${server.baseURL}/rates`);
+  const usd = page.locator('.rate-card[data-code="USD"]');
+  const eur = page.locator('.rate-card[data-code="EUR"]');
+  const cad = page.locator('.rate-card[data-code="CAD"]');
 
-  await expect(usd.locator('.rate-badge')).toHaveText(d.rateStatus.STALE);
-  await expect(usd).toContainText('710.00');
-  await expect(usd).toContainText(d.rates.ageHours.replace('{0}', '7'));
-  await expect(usd).toContainText(d.rateStatusHelp.STALE);
-  await expect(attributionIn(usd)).toHaveCount(1);
+  await expect(usd.locator('.tag')).toHaveText(`${d.rateStatus.STALE}, ${d.rates.ageHours.replace('{0}', '7')}`);
+  await expect(usd).toContainText('710');
+  await expect(page.getByText(d.rates.noticeStale.replace('{0}', 'USD'))).toBeVisible();
   await expect(eltoqueLinks(usd)).toHaveText('elTOQUE');
   await expect(usd.locator('a')).toHaveCount(1);
 
-  await expect(eur.locator('.rate-badge')).toHaveText(d.rateStatus.EXPIRED);
-  await expect(eur).toContainText(d.rates.ageDays.replace('{0}', '3'));
-  await expect(eur).toContainText(d.rateStatusHelp.EXPIRED);
-  await expect(attributionIn(eur)).toHaveCount(1);
+  await expect(eur.locator('.tag')).toHaveText(`${d.rateStatus.EXPIRED}, ${d.rates.ageDays.replace('{0}', '3')}`);
+  await expect(page.getByText(d.rates.noticeExpired.replace('{0}', 'EUR'))).toBeVisible();
   await expect(eltoqueLinks(eur)).toHaveText('elTOQUE');
 
   // A code with no snapshot is UNAVAILABLE: nothing to attribute.
-  await expect(cad.locator('.rate-badge')).toHaveText(d.rateStatus.UNAVAILABLE);
+  await expect(cad).toHaveAttribute('data-status', 'UNAVAILABLE');
   await expect(cad).not.toContainText('elTOQUE');
-  await expect(page.getByText(CANONICAL_TEXT)).toHaveCount(2);
-  evidence('home', { usd: await usd.innerText(), eur: await eur.innerText(), attributions: 2 });
+  // Each row links its source; the whole sentence is once, under the table.
+  await expect(attributionIn(page.locator('.rates__footnote'))).toHaveCount(1);
+  evidence('rates', { usd: await usd.innerText(), eur: await eur.innerText(), attributions: 1 });
 });
 
 test('/calculator: STALE rate keeps the attribution and its state; EXPIRED rate gives no price but keeps its provenance', async () => {
@@ -139,15 +139,15 @@ test('/calculator: STALE rate keeps the attribution and its state; EXPIRED rate 
   const result = page.locator('section.calc-result');
 
   await page.getByLabel(c.currencyLabel, { exact: true }).selectOption('USD');
-  const usdRow = result.locator('li.calc-rate', { hasText: 'USD' });
-  await expect(usdRow.locator('.calc-badge')).toHaveText(d.rateStatus.STALE);
+  const usdRow = result.locator('li.calc-rate[data-code="USD"]');
+  await expect(usdRow.locator('.tag')).toHaveAttribute('data-status', 'STALE');
   await expect(attributionIn(usdRow)).toHaveCount(1);
   await expect(eltoqueLinks(usdRow)).toHaveText('elTOQUE');
   await expect(result.locator('dl.calc-figures')).toHaveCount(1); // STALE still prices (existing behavior)
 
   await page.getByLabel(c.currencyLabel, { exact: true }).selectOption('EUR');
-  const eurRow = result.locator('li.calc-rate', { hasText: 'EUR' });
-  await expect(eurRow.locator('.calc-badge')).toHaveText(d.rateStatus.EXPIRED);
+  const eurRow = result.locator('li.calc-rate[data-code="EUR"]');
+  await expect(eurRow.locator('.tag')).toHaveAttribute('data-status', 'EXPIRED');
   await expect(result).toContainText(c.ratesExpired.replace('{0}', 'EUR'));
   await expect(result.locator('dl.calc-figures')).toHaveCount(0); // EXPIRED gives no price (existing behavior)
   await expect(attributionIn(eurRow)).toHaveCount(1);
@@ -162,16 +162,16 @@ test('product detail: the provider rate (STALE / EXPIRED) is attributed; the use
   await page.goto(`${server.baseURL}${productPaths.usd}`);
   const historical = page.locator('section.product-block--historical');
   const current = page.locator('section.product-block--current');
-  await expect(current.locator('.product-rate', { hasText: 'USD' }).locator('.product-chip')).toHaveText(d.rateStatus.STALE);
+  await expect(current.locator('.product-rate', { hasText: 'USD' }).locator('.tag')).toHaveAttribute('data-status', 'STALE');
   await expect(attributionIn(current)).toHaveCount(1);
   await expect(eltoqueLinks(current)).toHaveText('elTOQUE');
-  await expect(historical).toContainText('700.00'); // the user-typed value is shown, as a user snapshot
+  await expect(historical).toContainText('700'); // the user-typed value is shown, as a user snapshot
   await expect(historical).not.toContainText('elTOQUE');
   await expect(historical).not.toContainText('Tasas referenciales');
   await expect(historical.locator('a')).toHaveCount(0);
 
   await page.goto(`${server.baseURL}${productPaths.eur}`);
-  await expect(page.locator('section.product-block--current .product-rate', { hasText: 'EUR' }).locator('.product-chip')).toHaveText(d.rateStatus.EXPIRED);
+  await expect(page.locator('section.product-block--current .product-rate', { hasText: 'EUR' }).locator('.tag')).toHaveAttribute('data-status', 'EXPIRED');
   await expect(page.locator('section.product-block--current')).toContainText(p.statusExpired.replace('{0}', 'EUR'));
   await expect(attributionIn(page.locator('section.product-block--current'))).toHaveCount(1);
   await expect(page.locator('section.product-block--historical')).not.toContainText('elTOQUE');
@@ -180,9 +180,9 @@ test('product detail: the provider rate (STALE / EXPIRED) is attributed; the use
 test('axe: 0 serious and 0 critical violations on the pages that now carry the attribution link (320 and 1024 px)', async () => {
   for (const width of [320, 1024]) {
     await page.setViewportSize({ width, height: 800 });
-    for (const path of ['/', '/calculator', productPaths.usd, productPaths.eur]) {
+    for (const path of ['/', '/calculator', '/rates', productPaths.usd, productPaths.eur]) {
       await page.goto(`${server.baseURL}${path}`);
-      if (path === '/calculator') {
+      if (path === '/' || path === '/calculator') {
         await page.getByLabel(c.amountLabel, { exact: true }).fill('100');
         await page.getByLabel(c.marginPercentLabel).fill('30');
       }
@@ -196,7 +196,7 @@ test('axe: 0 serious and 0 critical violations on the pages that now carry the a
 
 test('no external network and no secret exposure: only loopback was requested, the fake token appears nowhere in the UI or the server log', async () => {
   expect([...requestedHosts].sort()).toEqual(['127.0.0.1']); // the attribution link is rendered, never followed
-  for (const path of ['/', '/calculator', productPaths.usd, productPaths.eur]) {
+  for (const path of ['/', '/calculator', '/rates', productPaths.usd, productPaths.eur]) {
     const html = await (await page.request.get(`${server.baseURL}${path}`)).text();
     expect(html).not.toContain(FAKE_TOKEN);
   }

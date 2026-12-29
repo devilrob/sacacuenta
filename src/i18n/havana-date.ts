@@ -7,3 +7,9 @@ export function havanaDate(instant: string): { readonly date: string; readonly t
   const part = Object.fromEntries(FORMAT.formatToParts(new Date(instant)).map(({ type, value }) => [type, value]));
   return { date: `${part['day']}/${part['month']}/${part['year']}`, time: `${part['hour']}:${part['minute']}` };
 }
+
+/** The calendar day in Cuba as a date field takes it: `2026-12-26`. */
+export function havanaDay(now: Date): string {
+  const { date } = havanaDate(now.toISOString());
+  return date.split('/').reverse().join('-');
+}

@@ -7,8 +7,8 @@ import { describe, expect, it } from 'vitest';
 const root = join(__dirname, '../..');
 
 /**
- * Scope: the UI surface — src/app/layout.tsx and src/ui/**. src/app/page.tsx (placeholder)
- * belongs to another screen, so it is deliberately not audited here.
+ * Scope: the UI surface — src/app/layout.tsx and src/ui/**. The calculator, rates and product screens
+ * have their own audits.
  */
 function auditedFiles(): string[] {
   const walk = (dir: string): string[] =>
@@ -20,20 +20,25 @@ function auditedFiles(): string[] {
 }
 
 /** JSX attributes and object keys whose string values are machine values, never user-facing copy. */
-const NON_COPY_ATTRIBUTES = new Set(['className', 'id', 'href', 'role', 'key', 'rel', 'type', 'lang']);
-const NON_COPY_KEYS = new Set(['href', 'labelKey', 'width', 'colorScheme']);
-const NON_COPY_CONSTANTS = new Set(['privacyNoticeId', 'mainContentId']);
+const NON_COPY_ATTRIBUTES = new Set(['className', 'id', 'href', 'role', 'key', 'rel', 'type', 'lang', 'scope', 'icon', 'name', 'viewBox', 'fill', 'stroke', 'strokeLinecap', 'strokeLinejoin', 'd', 'aria-hidden', 'aria-current', 'aria-live', 'tone']);
+const NON_COPY_KEYS = new Set(['href', 'also', 'icon', 'tone', 'labelKey', 'width', 'colorScheme', 'FRESH', 'STALE', 'EXPIRED', 'UNAVAILABLE']);
+const NON_COPY_CONSTANTS = new Set(['mainContentId', 'privacyPath', 'TONES', 'tone']);
 
 const nameOf = (name: ts.Node): string => (ts.isIdentifier(name) || ts.isStringLiteral(name) ? name.text : name.getText());
+
+/** The drawing of an icon. */
+const SVG_PATH = /^M[0-9][MLHVZlhvz0-9 .-]+$/;
 
 /** Is this literal in a context that can only hold a machine value? */
 function isNonCopyContext(node: ts.Node): boolean {
   for (let p: ts.Node | undefined = node.parent; p; p = p.parent) {
     if (ts.isImportDeclaration(p) || ts.isExportDeclaration(p) || ts.isTypeNode(p)) return true;
+    if (ts.isBinaryExpression(p) && p.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken) return true; // compared, not shown
     if (ts.isJsxAttribute(p)) return NON_COPY_ATTRIBUTES.has(nameOf(p.name));
     if (ts.isPropertyAssignment(p)) return NON_COPY_KEYS.has(nameOf(p.name));
     if (ts.isVariableDeclaration(p)) return NON_COPY_CONSTANTS.has(nameOf(p.name));
     if (ts.isExpressionStatement(p) && ts.isStringLiteral(p.expression)) return true; // directive prologue
+    if (ts.isBindingElement(p) && ts.isIdentifier(p.name) && NON_COPY_ATTRIBUTES.has(p.name.text)) return true; // the default of such a property
     if (ts.isBlock(p) || ts.isSourceFile(p)) return false;
   }
   return false;
@@ -51,7 +56,7 @@ function findHardCodedCopy(fileName: string, source: string): string[] {
         : ts.isTemplateExpression(node)
           ? [node.head.text, ...node.templateSpans.map((s) => s.literal.text)].join('')
           : null;
-    if (text !== null && /\p{L}/u.test(text) && !isNonCopyContext(node)) found.push(`string "${text}"`);
+    if (text !== null && /\p{L}/u.test(text) && !/^h[1-6]$/.test(text) && !SVG_PATH.test(text) && !isNonCopyContext(node)) found.push(`string "${text}"`);
     ts.forEachChild(node, visit);
   };
   visit(file);
@@ -88,7 +93,7 @@ describe('No hard-coded user-facing strings outside src/i18n', () => {
       "export const F = () => <a className='bottom-nav__link' href='/' id='contenido' role='status'>{x}</a>;",
       "export const nav = [{ href: '/', labelKey: 'home' }];",
       "type K = Exclude<'a' | 'label', 'label'>;",
-      "export const privacyNoticeId = 'aviso-privacidad';",
+      "export const mainContentId = 'contenido';",
     ];
     for (const source of ok) expect(findHardCodedCopy('ok.tsx', source), source).toEqual([]);
   });

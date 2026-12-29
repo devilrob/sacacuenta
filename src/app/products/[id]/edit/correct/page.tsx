@@ -25,10 +25,10 @@ export default async function CorrectProductPage({ params }: { params: Promise<{
   const currencies = offeredCurrencies('all');
   return (
     <section className="products">
-      <Link className="products__back" href={productPage(id)}>
+      <Link className="products__back" href={productPage(id)} prefetch={false}>
         {dictionary.productForm.backToProduct}
       </Link>
-      <h1 className="products__title">{dictionary.productForm.correctTitle}</h1>
+      <h1 className="page-title">{dictionary.productForm.correctTitle}</h1>
       <CorrectProduct id={id} currencies={currencies} dictionary={dictionary} />
     </section>
   );

@@ -231,10 +231,10 @@ describe('Live recalculation (every input change is a new state; the outcome is 
 
 describe('Display (ARC-NUM-10: 2 fractional digits, HALF_UP, through the engine display helper)', () => {
   it('formats engine values for Spanish display without feeding them back', () => {
-    expect(formatCup(parseDecimal('92300'))).toBe('92.300,00');
+    expect(formatCup(parseDecimal('92300'))).toBe('92.300');
     expect(formatCup(parseDecimal('23666.666666666667'))).toBe('23.666,67');
     expect(formatCup(parseDecimal('0.125'))).toBe('0,13');
-    expect(formatCup(parseDecimal('130'))).toBe('130,00');
+    expect(formatCup(parseDecimal('130'))).toBe('130');
     expect(toNumberForDisplay(parseDecimal('23666.666666666667'))).toBeCloseTo(23666.6667, 3);
   });
 });

@@ -20,6 +20,8 @@ import {
   type Valuation,
   type ValuationInput,
 } from '../../domain/calc';
+import { formatAmount } from '../../i18n/number';
+import { isUsable, type RateView } from '../../ui/rates/model';
 
 /**
  * Quick-calculator logic (ARC-CALC-6, ARC-NUM-3/10, ARC-UX-2). Pure and framework-free: it turns the text the
@@ -29,20 +31,8 @@ import {
  * ARC-NUM-10 display conversion through the engine's display helper.
  */
 
-export type RateStatus = 'FRESH' | 'STALE' | 'EXPIRED' | 'UNAVAILABLE';
-
 /** One resolved rate as the public rates layer returns it (ARC-RATE-9/10). */
-export type CalculatorRate = {
-  readonly code: string;
-  readonly cupPerUnit: string | null;
-  readonly status: RateStatus;
-  readonly ageSeconds: number | null;
-  /** By age alone; absent in older answers. */
-  readonly freshness?: 'FRESH' | 'STALE' | null;
-  readonly source: string | null;
-  readonly isMock: boolean;
-  readonly isFallback: boolean;
-};
+export type CalculatorRate = RateView;
 
 export type ExtraForm = { readonly label: string; readonly amount: string; readonly currency: string; readonly basis: AmountBasis };
 
@@ -66,7 +56,15 @@ export const DEFAULT_ROUNDING_MODE: RoundingMode = 'HALF_UP';
 export const DEFAULT_ROUNDING_STEP = '1';
 export const MARGIN_MODES: readonly MarginMode[] = Object.freeze(['MARKUP_ON_COST', 'MARGIN_ON_PRICE'] as const);
 export { ROUNDING_MODES };
-export const MAX_EXTRAS = 10;
+/** What each extra is called: `Gasto 1`, `Gasto 2`… */
+export const EXTRA_NUMBERS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'] as const;
+export const MAX_EXTRAS = EXTRA_NUMBERS.length;
+/** Where the public calculator starts; `initialForm` itself assumes no percentage. */
+export const DEFAULT_MARGIN_PERCENT = '30';
+export const MARGIN_PRESETS = ['20', '30', '50'] as const;
+/** The engine always rounds to a step (ARC-NUM-6), so "without rounding" is to the cent. */
+export const NO_ROUNDING_STEP = '0.01';
+export const ROUNDING_STEPS = ['1', '5', '10', '50', '100'] as const;
 
 export function initialForm(currency: string): CalculatorForm {
   return {
@@ -99,12 +97,13 @@ const GRAMMAR = {
   amount: /^(0|[1-9][0-9]{0,11})(\.[0-9]{1,6})?$/,
   percent: /^(0|[1-9][0-9]{0,4})(\.[0-9]{1,4})?$/,
   step: /^(0|[1-9][0-9]{0,8})(\.[0-9]{1,6})?$/,
+  rate: /^(0|[1-9][0-9]{0,8})(\.[0-9]{1,6})?$/,
   quantity: /^[1-9][0-9]{0,6}$/,
 } as const;
 const MAX_QUANTITY = 1_000_000n;
 const ZERO = parseDecimal('0');
 
-export type FieldError = 'number' | 'amountPositive' | 'marginRange' | 'step' | 'quantity';
+export type FieldError = 'number' | 'amountPositive' | 'ratePositive' | 'marginRange' | 'step' | 'quantity';
 
 export type FormErrors = {
   readonly amount?: FieldError;
@@ -117,10 +116,17 @@ export type FormErrors = {
 
 type Parsed = { readonly empty: true } | { readonly error: FieldError } | { readonly value: Decimal };
 
-function parseKind(kind: 'amount' | 'percent' | 'step', text: string): Parsed {
+function parseKind(kind: 'amount' | 'percent' | 'step' | 'rate', text: string): Parsed {
   if (text === '') return { empty: true };
   const normalized = normalizeDecimalText(text);
   return GRAMMAR[kind].test(normalized) ? { value: parseDecimal(normalized) } : { error: 'number' };
+}
+
+/** What is wrong with an amount of money that must be greater than zero, or `null`. */
+export function amountError(text: string): FieldError | null {
+  const parsed = parseKind('amount', text.trim());
+  if (!('value' in parsed)) return 'number';
+  return compareDecimal(parsed.value, ZERO) === 'GT' ? null : 'amountPositive';
 }
 
 /* ------------------------------------------------------------------------------------------------------------------ */
@@ -191,7 +197,7 @@ export function neededCodes(form: CalculatorForm): string[] {
 }
 
 /** The rate row for each needed code; a code the rates layer did not return is UNAVAILABLE (never a guessed rate). */
-function ratesUsed(codes: readonly string[], rates: readonly CalculatorRate[]): CalculatorRate[] {
+export function ratesUsed(codes: readonly string[], rates: readonly CalculatorRate[]): CalculatorRate[] {
   return codes.map(
     (code) => rates.find((rate) => rate.code === code) ?? { code, cupPerUnit: null, status: 'UNAVAILABLE', ageSeconds: null, source: null, isMock: false, isFallback: false },
   );
@@ -224,14 +230,53 @@ export function calculate(form: CalculatorForm, rates: readonly CalculatorRate[]
 }
 
 /* ------------------------------------------------------------------------------------------------------------------ */
+/* What the public screen adds: the reader's own rate, and extras left empty                                           */
+/* ------------------------------------------------------------------------------------------------------------------ */
+
+/** The source of a rate the reader typed. It is never attributed to anybody and is not kept. */
+export const OWN_RATE_SOURCE = 'user';
+
+export type OwnRate = { readonly rates: readonly CalculatorRate[]; readonly error: FieldError | null };
+
+/** Does this currency need a rate that the site cannot give now? */
+export const needsOwnRate = (code: string, rates: readonly CalculatorRate[]): boolean => ratesUsed([code], rates).some((rate) => rate.code !== CUP && !isUsable(rate));
+
+/**
+ * The rates with the reader's own one for `code`, only where the site has none that can be used: it never replaces a usable rate. An expired
+ * value stays out of the calculation, as always. Empty or invalid text changes nothing.
+ */
+export function withOwnRate(code: string, text: string, rates: readonly CalculatorRate[]): OwnRate {
+  const trimmed = text.trim();
+  if (trimmed === '' || !needsOwnRate(code, rates)) return { rates, error: null };
+  const parsed = parseKind('rate', trimmed);
+  if (!('value' in parsed)) return { rates, error: 'number' };
+  if (compareDecimal(parsed.value, ZERO) !== 'GT') return { rates, error: 'ratePositive' };
+  const own: CalculatorRate = { code, cupPerUnit: normalizeDecimalText(trimmed), status: 'FRESH', ageSeconds: null, source: OWN_RATE_SOURCE, isMock: false, isFallback: false };
+  return { rates: [...rates.filter((rate) => rate.code !== code), own], error: null };
+}
+
+/** The public calculator: `calculate` with the reader's own rate and without the empty extras. A missing rate is told even before there is an amount. */
+export function quickCalculate(form: CalculatorForm, ownRateText: string, rates: readonly CalculatorRate[]): { readonly outcome: CalculatorOutcome; readonly ownRateError: FieldError | null } {
+  const own = withOwnRate(form.currency, ownRateText, rates);
+  const outcome = calculate(withoutEmptyExtras(form), own.rates);
+  if (outcome.kind !== 'incomplete' || !needsOwnRate(form.currency, own.rates)) return { outcome, ownRateError: own.error };
+  const used = ratesUsed([form.currency], own.rates);
+  const kind = used.some((rate) => rate.status === 'EXPIRED') ? 'expired' : 'unavailable';
+  return { outcome: { kind, codes: [form.currency], rates: used }, ownRateError: own.error };
+}
+
+/** An extra without an amount is one the reader has not filled in yet: it costs nothing and asks for no rate. */
+export function withoutEmptyExtras(form: CalculatorForm): CalculatorForm {
+  return { ...form, extras: form.extras.map((extra) => (extra.amount.trim() === '' ? { ...extra, amount: '0', currency: CUP } : extra)) };
+}
+
+/* ------------------------------------------------------------------------------------------------------------------ */
 /* Display (ARC-NUM-10)                                                                                                */
 /* ------------------------------------------------------------------------------------------------------------------ */
 
-const CUP_DISPLAY = new Intl.NumberFormat('es', { minimumFractionDigits: 2, maximumFractionDigits: 2, roundingMode: 'halfExpand' });
-
-/** ARC-NUM-10: a final engine value for display only — 2 fractional digits, HALF_UP — via the engine's display helper. */
+/** ARC-NUM-10: a final engine value for display only — 2 fractional digits unless they are zero, HALF_UP — via the engine's display helper. */
 export function formatCup(value: Decimal): string {
-  return CUP_DISPLAY.format(toNumberForDisplay(value));
+  return formatAmount(toNumberForDisplay(value));
 }
 
 /* ------------------------------------------------------------------------------------------------------------------ */

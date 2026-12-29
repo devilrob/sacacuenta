@@ -48,21 +48,21 @@ export function CorrectProductView({ target, state, dispatch, prefix, currencies
     onSubmit();
   };
   const backLink = (
-    <Link className="products__back" href={productPage(target.id)}>
+    <Link className="products__back" href={productPage(target.id)} prefetch={false}>
       {f.backToProduct}
     </Link>
   );
   return (
     <form className="product-form product-form--correction" aria-label={f.correctTitle} noValidate onSubmit={submit}>
-      <p className="products__intro">{fill(f.correctIntro, target.name)}</p>
+      <p className="page-lead">{fill(f.correctIntro, target.name)}</p>
       <FormNote lines={[f.historyNotice, fill(f.currentVersion, `${target.current.version}`)]} />
-      <p id={decimalHintId} className="form-field__hint">
+      <p id={decimalHintId} className="field__hint">
         {f.decimalHint}
       </p>
       <AcquisitionFields ctx={ctx} currencies={currencies} />
       <ReasonField ctx={ctx} />
       <SubmitArea state={state} dictionary={d} label={f.submitCorrect} pendingLabel={f.saving} problemLink={backLink} />
-      <Link className="products__back" href={productPage(target.id)}>
+      <Link className="products__back" href={productPage(target.id)} prefetch={false}>
         {f.cancel}
       </Link>
     </form>

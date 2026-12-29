@@ -4,9 +4,10 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { Dictionary } from '../../i18n';
-import { Empty, ErrorState, Loading } from '../../ui';
-import { ProductCard } from '../../ui/products';
-import { loadProductPage, toCardView, type ApiProduct } from './model';
+import { EmptyPanel, ErrorState, Loading } from '../../ui';
+import { ProductRow } from '../../ui/products';
+import { RateNotices } from '../../ui/rates/RateParts';
+import { loadProductPage, ratesOf, toCardView, type ApiProduct } from './model';
 
 export type ListState =
   | { readonly kind: 'loading' }
@@ -16,8 +17,7 @@ export type ListState =
 /**
  * Product list (client). The user's products are loaded after the page frame renders, from the existing
  * `GET /api/products` (which owns the anonymous identity, ARC-ID-7). Until the API answers only a truthful loading
- * state is shown; a failure is an error state; nothing is invented. Above the list is only the contextual "Añadir producto"
- * link to the create form (`/products/new`); the list itself is unchanged.
+ * state is shown; a failure is an error state; nothing is invented.
  */
 export function ProductList({ dictionary: d }: { dictionary: Dictionary }) {
   const [state, setState] = useState<ListState>({ kind: 'loading' });
@@ -51,17 +51,27 @@ export function ProductList({ dictionary: d }: { dictionary: Dictionary }) {
     );
   };
 
+  const isEmpty = state.kind === 'ready' && state.products.length === 0;
   return (
     <>
-      <Link className="products-button" href="/products/new">
-        {d.productForm.addLink}
-      </Link>
+      <div className="products-head">
+        <div>
+          <h1 className="page-title">{d.products.title}</h1>
+          <p className="page-lead">{d.products.intro}</p>
+        </div>
+        {/* The empty list has the same link in its middle. */}
+        {isEmpty ? null : (
+          <Link className="button button--main" href="/products/new" prefetch={false}>
+            {d.productForm.addLink}
+          </Link>
+        )}
+      </div>
       <ProductListView state={state} dictionary={d} onRetry={retry} onLoadMore={loadMore} />
     </>
   );
 }
 
-/** The list for one state: loading, error (with retry), empty, or the cards (with "load more" while a page follows). */
+/** The list for one state: loading, error (with retry), empty, or the products (with "load more" while a page follows). */
 export function ProductListView({
   state,
   dictionary: d,
@@ -73,45 +83,62 @@ export function ProductListView({
   onRetry: () => void;
   onLoadMore: (state: Extract<ListState, { kind: 'ready' }>) => void;
 }) {
-  if (state.kind === 'loading') return <Loading message={d.products.loading} />;
+  if (state.kind === 'loading') {
+    return (
+      <>
+        <Loading message={d.products.loading} />
+        <div className="products-skeleton" aria-hidden="true" />
+        <div className="products-skeleton" aria-hidden="true" />
+      </>
+    );
+  }
   if (state.kind === 'error') {
     return (
       <>
         <ErrorState message={d.products.error} />
-        <button type="button" className="products-button" onClick={onRetry}>
+        <button type="button" className="button" onClick={onRetry}>
           {d.products.retry}
         </button>
       </>
     );
   }
-  if (state.products.length === 0) return <Empty message={d.products.empty} />;
+  const p = d.products;
+  if (state.products.length === 0) return <EmptyPanel icon="products" title={p.empty} text={p.emptyText} href="/products/new" action={d.productForm.addLink} />;
   return (
     <>
-      <ul className="product-list" aria-label={d.products.listLabel}>
-        {state.products.map((product) => {
-          const card = toCardView(product, d);
-          return (
-            <ProductCard
-              key={card.id}
-              href={card.href}
-              name={card.name}
-              quantity={card.quantity}
-              price={card.price}
-              priceValue={card.priceValue}
-              chip={card.chip}
-              quantityLabel={d.products.quantityLabel}
-              priceLabel={d.products.priceLabel}
-              noValue={d.products.noValue}
-            />
-          );
-        })}
-      </ul>
+      <RateNotices rates={ratesOf(state.products)} partial dictionary={d} />
+      <div className="table-box">
+        <table className="table" aria-label={p.listLabel}>
+          <thead>
+            <tr>
+              <th scope="col">{p.nameLabel}</th>
+              <th scope="col" className="table__number">
+                {p.quantityLabel}
+              </th>
+              <th scope="col" className="table__number">
+                {p.costTodayLabel}
+              </th>
+              <th scope="col" className="table__number">
+                {p.priceLabel}
+              </th>
+              <th scope="col">{p.changeLabel}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {state.products.map((product) => {
+              const { id, ...card } = toCardView(product, d);
+              return <ProductRow key={id} {...card} labels={{ quantity: p.quantityLabel, cost: p.costTodayLabel, price: p.priceLabel, change: p.changeLabel }} noValue={p.noValue} />;
+            })}
+          </tbody>
+        </table>
+      </div>
       {state.moreFailed ? <ErrorState message={d.products.error} /> : null}
       {state.nextCursor === null ? null : (
-        <button type="button" className="products-button" disabled={state.loadingMore} onClick={() => onLoadMore(state)}>
+        <button type="button" className="button" disabled={state.loadingMore} onClick={() => onLoadMore(state)}>
           {d.products.loadMore}
         </button>
       )}
+      <p className="products-note">{p.onlyHere}</p>
     </>
   );
 }

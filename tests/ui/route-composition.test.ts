@@ -4,9 +4,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import RootLayout from '../../src/app/layout';
 import Home from '../../src/app/page';
+import Rates from '../../src/app/rates/page';
 import { getDictionary } from '../../src/i18n';
 import { installMigratedTemplate, newMigratedDataDir } from '../identity/support';
 
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined }), usePathname: () => '/' }));
 installMigratedTemplate();
 afterEach(() => vi.unstubAllEnvs());
 
@@ -39,10 +41,17 @@ describe('Real / route composition (ARC-UX-1)', () => {
     expect(count(html, /id="contenido"/g)).toBe(1);
   });
 
-  it('the page content (the rates landing) composes directly inside the shell main', () => {
-    expect(main.inner.startsWith(`<section class="rates"><h1 class="rates__title">${d.rates.title}</h1>`)).toBe(true);
+  it('the page content (the calculator) composes directly inside the shell main', () => {
+    expect(main.inner.startsWith(`<section><h1 class="page-title">${d.calculator.title}</h1>`)).toBe(true);
     expect(main.inner.endsWith('</section>')).toBe(true);
-    expect(count(main.inner, /<li class="rate-card /g)).toBe(7);
+    expect(count(html, /<h1[\s>]/g)).toBe(1);
+  });
+
+  it('so does the rates page, with every quotable code', async () => {
+    const rates = mainLandmarks(await renderRoute(Rates));
+    expect(rates.opening).toBe(1);
+    expect(rates.inner).toContain(`<h1 class="page-title">${d.rates.title}</h1>`);
+    expect(count(rates.inner, /class="rate-card" data-code=/g)).toBe(7);
   });
 
   it('positive control: a page that brings its own main is detected as a nested main landmark', async () => {

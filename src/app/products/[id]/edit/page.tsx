@@ -25,11 +25,11 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
   const currencies = offeredCurrencies('all');
   return (
     <section className="products">
-      <Link className="products__back" href={productPage(id)}>
+      <Link className="products__back" href={productPage(id)} prefetch={false}>
         {dictionary.productForm.backToProduct}
       </Link>
-      <h1 className="products__title">{dictionary.productForm.editTitle}</h1>
-      <p className="products__intro">{dictionary.productForm.editIntro}</p>
+      <h1 className="page-title">{dictionary.productForm.editTitle}</h1>
+      <p className="page-lead">{dictionary.productForm.editIntro}</p>
       <EditProduct id={id} currencies={currencies} dictionary={dictionary} />
     </section>
   );

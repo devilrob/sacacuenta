@@ -9,7 +9,7 @@ import { formatScryptPhc } from '../../src/server/config/admin';
 import { TestServer, closedLoopbackPort } from './support/harness';
 
 /**
- * Manual rates while elTOQUE does not answer (1.0.2), in real Chromium against the built application: the home page, the calculator and
+ * Manual rates while elTOQUE does not answer (1.0.2), in real Chromium against the built application: the rates page, the calculator and
  * the product page must show the same value, source and age, and the calculated price must use that value.
  * Rates with past dates are written to the temporary database; recent ones are saved and revoked with the admin page.
  */
@@ -54,36 +54,39 @@ function seedManual(code: string, mode: 'OVERRIDE' | 'FALLBACK', cupPerUnit: str
   }
 }
 
-type Shown = { status: keyof typeof d.rateStatus; value: string; age: string; manual: boolean; fallback: boolean; price: string | null };
+type Shown = { status: keyof typeof d.rateStatus; value: string; age: string | RegExp; manual: boolean; fallback: boolean; price: string | null };
 
-/** The same rate on the three pages, for a cost of 100 units and a 30 % margin. */
+/** The same rate on every page that shows it, for a cost of 100 units and a 30 % margin. */
 async function expectEverywhere(code: string, shown: Shown): Promise<void> {
-  const check = async (row: ReturnType<Page['locator']>, badge: string) => {
-    await expect(row.locator(badge)).toHaveText(d.rateStatus[shown.status]);
+  const check = async (row: ReturnType<Page['locator']>, links: number) => {
     await expect(row).toContainText(shown.value);
-    await expect(row).toContainText(shown.age);
-    await expect(row.getByText(d.rateSource.manual)).toHaveCount(shown.manual ? 1 : 0);
-    await expect(row.getByText('elTOQUE')).toHaveCount(shown.manual ? 0 : 1);
-    await expect(row.getByText(d.rateFallback.manual)).toHaveCount(shown.manual && shown.fallback ? 1 : 0);
-    await expect(row.getByText(d.rates.fallback)).toHaveCount(!shown.manual && shown.fallback ? 1 : 0);
+    const tag = row.locator('.tag[data-status]');
+    await expect(tag).toHaveAttribute('data-status', shown.status);
+    await expect(tag).toHaveText(shown.age);
+    await expect(row.locator('a')).toHaveCount(shown.manual ? 0 : links);
+    // The words for a manual rate say whether it is the one in use or a backup.
+    await expect(row.getByText(d.rateSource.manual, { exact: false })).toHaveCount(shown.manual ? 1 : 0);
+    await expect(row.getByText(d.rateFallback.manual, { exact: false })).toHaveCount(shown.manual && shown.fallback ? 1 : 0);
+    await expect(row.getByText(d.rates.fallback, { exact: false })).toHaveCount(!shown.manual && shown.fallback ? 1 : 0);
   };
-  await page.goto(`${server.baseURL}/`);
-  await check(page.locator('li.rate-card', { has: page.getByRole('heading', { name: code, exact: true }) }), '.rate-badge');
+  await page.goto(`${server.baseURL}/rates`);
+  await check(page.locator(`.rate-card[data-code="${code}"]`), 1);
 
-  await page.goto(`${server.baseURL}/calculator`);
-  await page.getByLabel(c.amountLabel, { exact: true }).fill('100');
-  await page.getByLabel(c.marginPercentLabel).fill('30');
-  await page.getByLabel(c.currencyLabel, { exact: true }).selectOption(code);
-  const result = page.locator('section.calc-result');
-  await check(result.locator('li.calc-rate', { hasText: code }), '.calc-badge');
-  if (shown.price === null) await expect(result.locator('dl.calc-figures')).toHaveCount(0);
-  else await expect(result.locator('dl.calc-figures')).toContainText(shown.price);
+  for (const path of ['/', '/calculator']) {
+    await page.goto(server.baseURL + path);
+    await page.getByLabel(c.amountLabel).fill('100');
+    await page.getByLabel(c.currencyLabel).selectOption(code);
+    const result = page.locator('section.calc-result');
+    await check(result.locator(`.calc-rate[data-code="${code}"]`), 1);
+    if (shown.price === null) await expect(result.locator('dl.calc-figures')).toHaveCount(0);
+    else await expect(result.locator('.calc-figures__total')).toContainText(shown.price);
+  }
 
   await page.goto(server.baseURL + product[code]);
   const current = page.locator('section.product-block--current');
-  await check(current.locator('.product-rate', { hasText: code }), '.product-chip');
+  await check(current.locator(`.product-rate[data-code="${code}"]`), 1);
   if (shown.price === null) await expect(current).toContainText(d.products.statusExpired.replace('{0}', code));
-  else await expect(current).toContainText(shown.price);
+  else await expect(page.locator('.product-summary')).toContainText(shown.price);
 }
 
 async function addManual(code: string, mode: string, value: string): Promise<void> {
@@ -122,16 +125,16 @@ test('prepare: one product per currency, and rates with past dates', async () =>
 });
 
 test('a usable elTOQUE rate is not replaced by an older manual fallback', async () => {
-  await expectEverywhere('USD', { status: 'STALE', value: '710.00', age: 'hace 7 h', manual: false, fallback: true, price: '92.300,00' });
+  await expectEverywhere('USD', { status: 'STALE', value: '710', age: `${d.rateStatus.STALE}, hace 7 h`, manual: false, fallback: true, price: '92.300' });
 });
 
 test('an expired elTOQUE rate gives way to the valid manual fallback, although it is older', async () => {
-  await expectEverywhere('EUR', { status: 'STALE', value: '790.00', age: 'hace 7 d', manual: true, fallback: true, price: '102.700,00' });
+  await expectEverywhere('EUR', { status: 'STALE', value: '790', age: `${d.rateStatus.STALE}, hace 7 días`, manual: true, fallback: true, price: '102.700' });
 });
 
 test('a 30-day-old override and a fallback with no automatic rate still give prices', async () => {
-  await expectEverywhere('CAD', { status: 'STALE', value: '480.00', age: 'hace 30 d', manual: true, fallback: false, price: '62.400,00' });
-  await expectEverywhere('MXN', { status: 'STALE', value: '40.00', age: 'hace 30 d', manual: true, fallback: true, price: '5200,00' });
+  await expectEverywhere('CAD', { status: 'STALE', value: '480', age: `${d.rateStatus.STALE}, hace 30 días`, manual: true, fallback: false, price: '62.400' });
+  await expectEverywhere('MXN', { status: 'STALE', value: '40', age: `${d.rateStatus.STALE}, hace 30 días`, manual: true, fallback: true, price: '5.200' });
 });
 
 test('admin page: a fallback saved now replaces an old elTOQUE rate; revoking takes effect on the next page', async () => {
@@ -145,19 +148,19 @@ test('admin page: a fallback saved now replaces an old elTOQUE rate; revoking ta
   await addManual('USD', 'FALLBACK', '695');
   // F1: entered now, so its own age is what the page says; the note says that it is a backup.
   await expect(admin.locator('tr[data-code="USD"]')).toContainText(/Reciente\s*Vigente\s*Manual\s*Respaldo manual/);
-  await expectEverywhere('USD', { status: 'FRESH', value: '695', age: 'Última actualización: hace', manual: true, fallback: true, price: '90.350,00' });
+  await expectEverywhere('USD', { status: 'FRESH', value: '695', age: /^Puesta hace/, manual: true, fallback: true, price: '90.350' });
 
   const old = admin.locator('.admin-rates__list li', { hasText: 'EUR · Respaldo · 790.00' });
   await old.getByRole('button', { name: 'Revocar' }).click();
   await expect(old).toHaveCount(0);
-  await expectEverywhere('EUR', { status: 'EXPIRED', value: '810.00', age: 'hace 3 d', manual: false, fallback: true, price: null });
+  await expectEverywhere('EUR', { status: 'EXPIRED', value: '810', age: `${d.rateStatus.EXPIRED}, hace 3 días`, manual: false, fallback: true, price: null });
 });
 
 test('a manual rate with an end date stops being used when it arrives', async () => {
   seedManual('EUR', 'FALLBACK', '795.00', DAY + 120, 8);
-  const card = page.locator('li.rate-card', { has: page.getByRole('heading', { name: 'EUR', exact: true }) });
-  await page.goto(`${server.baseURL}/`);
-  await expect(card).toContainText('795.00');
-  await expect.poll(async () => { await page.reload(); return card.innerText(); }, { timeout: 20_000 }).toContain('810.00');
-  await expect(card.locator('.rate-badge')).toHaveText(d.rateStatus.EXPIRED);
+  const card = page.locator('.rate-card[data-code="EUR"]');
+  await page.goto(`${server.baseURL}/rates`);
+  await expect(card).toContainText('795');
+  await expect.poll(async () => { await page.reload(); return card.innerText(); }, { timeout: 20_000 }).toContain('810');
+  await expect(card.locator('.tag')).toHaveAttribute('data-status', 'EXPIRED');
 });

@@ -22,10 +22,10 @@ export default async function DeleteProductPage({ params }: { params: Promise<{ 
   const { id } = await params;
   return (
     <section className="products">
-      <Link className="products__back" href={productPage(id)}>
+      <Link className="products__back" href={productPage(id)} prefetch={false}>
         {dictionary.productForm.backToProduct}
       </Link>
-      <h1 className="products__title">{dictionary.productForm.deleteTitle}</h1>
+      <h1 className="page-title">{dictionary.productForm.deleteTitle}</h1>
       <DeleteProduct id={id} dictionary={dictionary} />
     </section>
   );

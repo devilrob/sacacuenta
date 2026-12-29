@@ -46,7 +46,8 @@ describe('Design tokens (src/app/globals.css)', () => {
     expect(css).toMatch(/\*,\s*\*::before,\s*\*::after\s*\{\s*box-sizing:\s*border-box;/);
     expect(/body\s*\{([^}]*)\}/.exec(css)?.[1]).toMatch(/overflow-wrap:\s*anywhere/);
     expect(css).not.toMatch(/overflow-x:\s*hidden/);
-    for (const m of css.matchAll(/(?<![-a-z])(?:width|min-width)\s*:\s*(\d+(?:\.\d+)?)(px|rem|em)/g)) {
+    // A media query is a condition, not a size.
+    for (const m of css.replace(/@media[^{]*/g, '').matchAll(/(?<![-a-z])(?:width|min-width)\s*:\s*(\d+(?:\.\d+)?)(px|rem|em)/g)) {
       expect(Number(m[1]) * (m[2] === 'px' ? 1 : 16), m[0]).toBeLessThanOrEqual(320);
     }
   });

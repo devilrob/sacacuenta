@@ -443,7 +443,7 @@ describe('startup enforcement of ARC-CFG-1 via `npm start`', () => {
     expect(app.output()).not.toContain(CANARY);
   }, 90_000);
 
-  it('valid (default) configuration starts, serves the rates landing page with HTTP 200, and stops cleanly', async () => {
+  it('valid (default) configuration starts, serves the first page, the calculator, with HTTP 200, and stops cleanly', async () => {
     const port = await freePort();
     const app = startApp({ PORT: String(port) });
     const deadline = Date.now() + 60_000;
@@ -455,9 +455,9 @@ describe('startup enforcement of ARC-CFG-1 via `npm start`', () => {
       if (response === null || response.status !== 200) await new Promise((resolve) => setTimeout(resolve, 50));
     }
     expect(response.body).toContain('<html lang="es">');
-    expect(response.body).toContain('<a class="app-header__brand" href="/">SacaCuenta</a>');
-    expect(response.body).toContain('<h1 class="rates__title">Tasas de cambio</h1>');
-    expect(response.body).toContain('<ul class="rates__list" aria-label="Tasas por moneda">');
+    expect(response.body).toMatch(/<a class="app-header__brand" href="\/">.*?SacaCuenta<\/a>/);
+    expect(response.body).toContain('<h1 class="page-title">¿A cuánto lo vendo?</h1>');
+    expect(response.body).toContain('<form class="panel calc__form" aria-label="Datos de la cuenta"');
     expect(app.output()).not.toContain('invalid configuration');
     killGroup(app.child);
     await app.exited;
@@ -517,7 +517,7 @@ describe('strict PORT contract on the real `npm start` path', () => {
       response = await httpGet(port, 1000);
       if (response === null || response.status !== 200) await new Promise((resolve) => setTimeout(resolve, 50));
     }
-    expect(response.body).toContain('<h1 class="rates__title">Tasas de cambio</h1>');
+    expect(response.body).toContain('<h1 class="page-title">¿A cuánto lo vendo?</h1>');
     expect(app.output()).not.toContain('invalid configuration');
     killGroup(app.child);
     await app.exited;
@@ -633,12 +633,12 @@ describe('operational endpoints over real HTTP (ARC-API-1, ARC-OBS-3)', () => {
       expect(answer.text).not.toContain(dataDir);
     }
     // The readiness probe left nothing behind, the database file is at its ARC-DB-1 path, and the
-    // home page (the rates landing) is served without a cookie.
+    // home page (the calculator) is served without a cookie.
     expect(readdirSync(dataDir).filter((name) => name.startsWith('.ready-probe'))).toEqual([]);
     expect(readdirSync(dataDir)).toContain('sacacuenta.sqlite');
     const home = await request(port, '/');
     expect(home.status).toBe(200);
-    expect(home.text).toContain('<h1 class="rates__title">Tasas de cambio</h1>');
+    expect(home.text).toContain('<h1 class="page-title">¿A cuánto lo vendo?</h1>');
     expect(home.headers.get('set-cookie')).toBeNull();
     await stop(app);
   }, 120_000);

@@ -58,11 +58,11 @@ describe('Create form: rendering (labels, required marks, no preselected basis)'
     for (const label of [f.nameLabel, f.notesLabel, f.quantityOnHandLabel, f.purchaseAmountLabel, f.purchaseCurrencyLabel, f.quantityPurchasedLabel, f.purchasedAtLabel, f.snapshotLabel, f.marginModeLabel, f.marginPercentLabel, f.roundingModeLabel, f.roundingStepLabel]) {
       expect(html, label).toContain(`>${label}<`);
     }
-    expect(html).toContain(`<legend class="form-group__legend">${f.amountBasisLegend}`);
+    expect(html).toContain(`<legend class="field__label">${f.amountBasisLegend}`);
     expect(html).toContain(f.basisPerUnit);
     expect(html).toContain(f.basisPerLot);
-    expect(html).toContain(`<legend class="form-section__legend">${f.extrasLegend}</legend>`);
-    expect(html).toContain(`<button type="button" class="form-button form-button--secondary">${f.addExtra}</button>`);
+    expect(html).toContain(`<legend class="section-title form-section__legend">${f.extrasLegend}</legend>`);
+    expect(html).toContain(`<button type="button" class="button">${f.addExtra}</button>`);
     expect((html.match(/<button type="submit"/g) ?? []).length).toBe(1);
     expect(html).toContain(`>${f.submitCreate}</button>`);
     // Every control id has a <label for>: keyboard and screen-reader users reach each control by its name.
@@ -74,7 +74,7 @@ describe('Create form: rendering (labels, required marks, no preselected basis)'
 
   it('ARC-COST-7 / no amount basis is selected — no radio is checked and the request carries no basis', () => {
     expect(createInitialValues().fields[FIELD.amountBasis]).toBe('');
-    const radios = [...html.matchAll(/<input[^>]*type="radio"[^>]*>/g)].map((m) => m[0]);
+    const radios = [...html.matchAll(/<input id="p-acquisition-amountBasis-[^>]*type="radio"[^>]*>/g)].map((m) => m[0]);
     expect(radios).toHaveLength(2);
     for (const radio of radios) expect(radio).not.toContain('checked');
     expect(html).toContain(f.amountBasisHelp);
@@ -88,12 +88,12 @@ describe('Create form: rendering (labels, required marks, no preselected basis)'
     expect(select).toContain('<option value="CUP">CUP</option>');
   });
 
-  it('required controls say so (visible mark + aria-required); decimal inputs reference the separator hint', () => {
-    expect(html).toContain(`<span class="form-field__mark"> ${f.required}</span>`);
+  it('optional controls say so, required ones have aria-required; decimal inputs reference the separator hint', () => {
+    // What is optional is marked in words, and so everything else is required.
     expect(html).toContain(`<span class="form-field__mark"> ${f.optional}</span>`);
     expect(html).toMatch(/<input id="p-name"[^>]*aria-required="true"/);
     expect(html).toMatch(/<input id="p-acquisition-purchaseAmount"[^>]*inputMode="decimal"[^>]*aria-describedby="p-decimal-hint"/);
-    expect(html).toContain(`<p id="p-decimal-hint" class="form-field__hint">${f.decimalHint}</p>`);
+    expect(html).toContain(`<p id="p-decimal-hint" class="field__hint">${f.decimalHint}</p>`);
   });
 
   it('submitting the form calls onSubmit once and prevents the browser navigation', () => {
@@ -183,14 +183,14 @@ describe('Create: the API validation errors mapped to the fields in Spanish (ARC
     expect(after.status).toBe('idle');
     expect(after.problem).toBe('invalid');
     const html = render(after);
-    expect(html).toContain(`<div class="form-alert" role="alert"><p class="form-alert__message">${f.invalid}</p></div>`);
+    expect(html).toContain(`<div class="notice notice--bad form-alert" role="alert"><p class="form-alert__message">${f.invalid}</p></div>`);
     expect(html).toMatch(/<input id="p-name"[^>]*aria-invalid="true" aria-describedby="p-name-error"/);
-    expect(html).toContain(`<p id="p-name-error" class="form-field__error">${d.productFieldError.REQUIRED}</p>`);
+    expect(html).toContain(`<p id="p-name-error" class="field__error">${d.productFieldError.REQUIRED}</p>`);
     expect(html).toMatch(/<fieldset class="form-group form-group--invalid" aria-describedby="p-acquisition-amountBasis-hint p-acquisition-amountBasis-error">/);
-    expect(html).toContain(`<p id="p-acquisition-amountBasis-error" class="form-field__error">${d.productFieldError.REQUIRED}</p>`);
+    expect(html).toContain(`<p id="p-acquisition-amountBasis-error" class="field__error">${d.productFieldError.REQUIRED}</p>`);
     expect(html).not.toMatch(/This field|The request/);
     // The form stays usable with what the user typed.
-    expect(html).toMatch(/<button type="submit" class="form-button" aria-disabled="false">/);
+    expect(html).toMatch(/<button type="submit" class="button button--main" aria-disabled="false">/);
   });
 
   it('field-specific wording for real API codes: integer quantity, future date, decimal grammar, margin range', async () => {
@@ -199,10 +199,10 @@ describe('Create: the API validation errors mapped to the fields in Spanish (ARC
     const result = await mutate(rig.fetch, createRequest(state.values));
     const after = formReducer(state, { type: 'result', result });
     const html = render(after);
-    expect(html).toContain(`<p id="p-acquisition-quantityPurchased-error" class="form-field__error">${d.productFieldErrorSpecific.integer}</p>`);
-    expect(html).toContain(`<p id="p-acquisition-purchasedAt-error" class="form-field__error">${d.productFieldErrorSpecific.dateFuture}</p>`);
-    expect(html).toContain(`<p id="p-acquisition-purchaseAmount-error" class="form-field__error">${d.productFieldError.INVALID_DECIMAL}</p>`);
-    expect(html).toContain(`<p id="p-marginPercent-error" class="form-field__error">${d.productFieldErrorSpecific.marginRange}</p>`);
+    expect(html).toContain(`<p id="p-acquisition-quantityPurchased-error" class="field__error">${d.productFieldErrorSpecific.integer}</p>`);
+    expect(html).toContain(`<p id="p-acquisition-purchasedAt-error" class="field__error">${d.productFieldErrorSpecific.dateFuture}</p>`);
+    expect(html).toContain(`<p id="p-acquisition-purchaseAmount-error" class="field__error">${d.productFieldError.INVALID_DECIMAL}</p>`);
+    expect(html).toContain(`<p id="p-marginPercent-error" class="field__error">${d.productFieldErrorSpecific.marginRange}</p>`);
   });
 
   it('an issue on a path no field produced, or an unknown code, is reported truthfully without inventing a field error', () => {
@@ -215,7 +215,7 @@ describe('Create: the API validation errors mapped to the fields in Spanish (ARC
     expect(Object.keys(after.errors)).toEqual(['name']);
     const html = render(after);
     expect(html).toContain(f.invalidOther);
-    expect(html).toContain(`<p id="p-name-error" class="form-field__error">${d.productFieldError.UNKNOWN}</p>`);
+    expect(html).toContain(`<p id="p-name-error" class="field__error">${d.productFieldError.UNKNOWN}</p>`);
   });
 
   it('a new cost row error lands on that row (the API path additionalCosts[i].field)', async () => {
@@ -232,7 +232,7 @@ describe('Create: no optimistic update, double-submit protection, redirect only 
   it('pending: the submit button is disabled and a "saving" status is announced', () => {
     const html = render(formReducer(typed(VALID), { type: 'pending' }));
     expect(html).toContain(`<p class="form-status" role="status">${f.saving}</p>`);
-    expect(html).toMatch(/<button type="submit" class="form-button" disabled="" aria-disabled="true">/);
+    expect(html).toMatch(/<button type="submit" class="button button--main" disabled="" aria-disabled="true">/);
   });
 
   it('a second submit while the first is in flight sends nothing; the redirect waits for the 2xx', async () => {

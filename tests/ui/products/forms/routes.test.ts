@@ -37,11 +37,15 @@ const inRouter = (node: ReturnType<typeof createElement>) => renderToStaticMarku
 describe('Contextual entry points (no global navigation entry)', () => {
   it('/products: the "Añadir producto" link to /products/new is part of the list in every state (server-rendered too)', () => {
     const html = renderToStaticMarkup(createElement(ProductList, { dictionary: d }));
-    expect(html).toBe(
-      `<a class="products-button" href="/products/new">${f.addLink}</a><div class="ui-state ui-state--loading" role="status"><p class="ui-state__message">${d.products.loading}</p></div>`,
+    expect(html).toContain(`<a class="button button--main" href="/products/new">${f.addLink}</a>`);
+    expect(html).toContain(
+      `<div class="ui-state ui-state--loading" role="status"><p class="ui-state__message">${d.products.loading}</p></div>`,
     );
     // The list states themselves are unchanged (the view has no link of its own).
-    expect(renderToStaticMarkup(createElement(ProductListView, { state: { kind: 'loading' }, dictionary: d, onRetry: () => {}, onLoadMore: () => {} }))).not.toContain('/products/new');
+    const view = (state: Parameters<typeof ProductListView>[0]['state']) => renderToStaticMarkup(createElement(ProductListView, { state, dictionary: d, onRetry: () => {}, onLoadMore: () => {} }));
+    expect(view({ kind: 'loading' })).not.toContain('/products/new');
+    // An empty list has it in its middle instead, once.
+    expect(view({ kind: 'ready', products: [], nextCursor: null, loadingMore: false, moreFailed: false }).match(/\/products\/new/g)).toHaveLength(1);
   });
 
   it('the detail offers Editar, Corregir costo original and Eliminar, as links (visiting the detail changes nothing)', async () => {
@@ -55,23 +59,18 @@ describe('Contextual entry points (no global navigation entry)', () => {
     const html = renderToStaticMarkup(createElement(ProductDetailBody, { result: { kind: 'ok', product }, dictionary: d }));
     const id = product.id;
     expect(html).toContain(
-      `<nav aria-label="${f.actionsLabel}"><ul class="product-list">` +
-        `<li><a class="products__back" href="/products/${id}/edit">${f.editLink}</a></li>` +
-        `<li><a class="products__back" href="/products/${id}/edit/correct">${f.correctLink}</a></li>` +
-        `<li><a class="products__back" href="/products/${id}/edit/delete">${f.deleteLink}</a></li></ul></nav>`,
+      `<nav class="product-actions" aria-label="${f.actionsLabel}">` +
+        `<a class="button" href="/products/${id}/edit">${f.editLink}</a>` +
+        `<a class="button" href="/products/${id}/edit/correct">${f.correctLink}</a>` +
+        `<a class="button button--danger" href="/products/${id}/edit/delete">${f.deleteLink}</a></nav>`,
     );
     expect(html).not.toMatch(/<form|<button/);
   });
 
-  it('the global/bottom navigation is unchanged: no "Añadir" destination', () => {
-    expect(primaryNavigation.map((item) => item.href)).toEqual(['/', '/calculator', '/products', '#aviso-privacidad']);
+  it('the global/bottom navigation has no "Añadir" destination', () => {
+    expect(primaryNavigation.map((item) => item.href)).toEqual(['/', '/products', '/rates']);
     const shell = inRouter(createElement(RootLayout, null, NewProductPage()));
-    expect(shell.match(/<a class="bottom-nav__link" href="[^"]*">/g)).toEqual([
-      '<a class="bottom-nav__link" href="/">',
-      '<a class="bottom-nav__link" href="/calculator">',
-      '<a class="bottom-nav__link" href="/products">',
-      '<a class="bottom-nav__link" href="#aviso-privacidad">',
-    ]);
+    expect(shell.match(/<a class="bottom-nav__link" href="[^"]*">/g)).toEqual(['<a class="bottom-nav__link" href="/">', '<a class="bottom-nav__link" href="/products">', '<a class="bottom-nav__link" href="/rates">']);
   });
 });
 
@@ -81,7 +80,7 @@ describe('Server-rendered frames (no user data, no session, no request during se
     const html = inRouter(createElement(RootLayout, null, NewProductPage()));
     expect((html.match(/<main[\s>]/g) ?? []).length).toBe(1);
     expect((html.match(/<h1[\s>]/g) ?? []).length).toBe(1);
-    expect(html).toContain(`<section class="products"><a class="products__back" href="/products">${d.products.backToList}</a><h1 class="products__title">${f.createTitle}</h1>`);
+    expect(html).toContain(`<section class="products"><a class="products__back" href="/products">${d.products.backToList}</a><h1 class="page-title">${f.createTitle}</h1>`);
     expect(html).toContain(`<form class="product-form" aria-label="${f.createTitle}" noValidate="">`);
     expect(newMetadata.title).toBe(`${f.createTitle} · ${d.app.name}`);
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -98,7 +97,7 @@ describe('Server-rendered frames (no user data, no session, no request during se
     const html = inRouter(createElement(RootLayout, null, await Page({ params: Promise.resolve({ id: 'abc' }) })));
     expect((html.match(/<main[\s>]/g) ?? []).length).toBe(1);
     expect((html.match(/<h1[\s>]/g) ?? []).length).toBe(1);
-    expect(html).toContain(`<a class="products__back" href="/products/abc">${f.backToProduct}</a><h1 class="products__title">${title}</h1>`);
+    expect(html).toContain(`<a class="products__back" href="/products/abc">${f.backToProduct}</a><h1 class="page-title">${title}</h1>`);
     expect(html).toContain(`<div class="ui-state ui-state--loading" role="status"><p class="ui-state__message">${d.products.loadingOne}</p></div>`);
     expect(html).not.toMatch(/<form|<input|product-block/);
     expect(metadata.title).toBe(`${title} · ${d.app.name}`);

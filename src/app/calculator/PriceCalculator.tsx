@@ -1,0 +1,60 @@
+/** Author: Roberto Martin — www.getconnection.us */
+import { useState, type Dispatch } from 'react';
+import type { Dictionary } from '../../i18n';
+import { ResultPanel } from '../../ui/calculator';
+import type { CarriedCalculation } from '../products/new/carried';
+import { AnswerBar } from './AnswerBar';
+import { needsOwnRate, quickCalculate, type CalculatorAction, type CalculatorForm, type CalculatorOutcome, type CalculatorRate } from './logic';
+import { PriceForm } from './PriceForm';
+import { priceFigure, PriceResult } from './PriceResult';
+import { useAnswerInView } from './useAnswerInView';
+
+/** What the product form receives: the text the reader typed, without the empty extras, and the rate that was used. */
+export function calculationToCarry(form: CalculatorForm, outcome: CalculatorOutcome): CarriedCalculation {
+  const rates = outcome.kind === 'ok' ? outcome.rates : [];
+  return {
+    amount: form.amount.trim(),
+    currency: form.currency,
+    cupPerUnit: rates.find((rate) => rate.code === form.currency)?.cupPerUnit ?? null,
+    marginMode: form.marginMode,
+    marginPercent: form.marginPercent,
+    roundingMode: form.roundingMode,
+    roundingStep: form.roundingStep,
+    extras: form.extras.filter((extra) => extra.amount.trim() !== '').map(({ label, amount, currency }) => ({ label, amount, currency })),
+  };
+}
+
+export type PriceCalculatorProps = {
+  form: CalculatorForm;
+  dispatch: Dispatch<CalculatorAction>;
+  currencies: readonly string[];
+  rates: readonly CalculatorRate[];
+  dictionary: Dictionary;
+  onSave: (calculation: CarriedCalculation) => void;
+};
+
+/** The selling price. The outcome is derived from the form on every render, with no request, so it follows what the reader types. */
+export function PriceCalculator({ form, dispatch, currencies, rates, dictionary: d, onSave }: PriceCalculatorProps) {
+  /** One per currency, so that the rate typed for one is never used for another. */
+  const [ownRates, setOwnRates] = useState<Readonly<Record<string, string>>>({});
+  const answer = useAnswerInView();
+  const ownRate = ownRates[form.currency] ?? '';
+  const { outcome, ownRateError } = quickCalculate(form, ownRate, rates);
+  const price = priceFigure(outcome);
+  return (
+    <div className="calc">
+      <PriceForm
+        form={form}
+        dispatch={dispatch}
+        errors={outcome.kind === 'invalid' ? outcome.errors : {}}
+        currencies={currencies}
+        ownRate={needsOwnRate(form.currency, rates) ? { value: ownRate, error: ownRateError, onChange: (value) => setOwnRates({ ...ownRates, [form.currency]: value }) } : null}
+        dictionary={d}
+      />
+      <ResultPanel label={d.calculator.resultTitle}>
+        <PriceResult outcome={outcome} form={form} dictionary={d} totalRef={answer.ref} onSave={() => onSave(calculationToCarry(form, outcome))} />
+      </ResultPanel>
+      {price === null ? null : <AnswerBar label={d.calculator.priceLabel} figure={price} unit={d.rates.unit} visible={answer.below} onShow={answer.show} />}
+    </div>
+  );
+}

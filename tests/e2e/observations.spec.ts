@@ -49,9 +49,9 @@ test.afterAll(async () => {
   await server?.dispose();
 });
 
-const card = (code: string) => page.locator('li.rate-card', { has: page.getByRole('heading', { name: code, exact: true }) });
+const card = (code: string) => page.locator(`.rate-card[data-code="${code}"]`);
 const cardText = async (code: string): Promise<string> => {
-  await page.goto(server.baseURL);
+  await page.goto(`${server.baseURL}/rates`);
   return card(code).innerText();
 };
 
@@ -84,7 +84,7 @@ for (const source of ['simulated', 'real'] as const) {
       expect.soft(text, when).not.toMatch(ABSENT);
       expect.soft(text, when).toContain('se descartó');
       expect.soft(NAMES_REAL.test(text), when).toBe(source === 'real');
-      expect(await cardText('USD')).toMatch(source === 'real' ? /Fuente: elTOQUE/ : /Fuente: datos de prueba/);
+      expect(await cardText('USD')).toMatch(source === 'real' ? /elTOQUE(?! simulado)/ : /Datos de prueba/);
     }
   });
 }

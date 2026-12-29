@@ -1,27 +1,30 @@
 /** Author: Roberto Martin — www.getconnection.us */
-import type { Dictionary } from '../i18n';
+import type { IconName } from './icons';
 
-export type NavLabelKey = Exclude<keyof Dictionary['navigation'], 'label'>;
+export type NavLabelKey = 'calculator' | 'products' | 'rates';
 
 export type NavItem = {
   href: string;
   labelKey: NavLabelKey;
+  icon: IconName;
+  /** Other paths, with everything below them, that belong to this item. */
+  also?: readonly string[];
 };
-
-/** DOM id of the privacy notice in the shell; the second destination is an in-page anchor to it. */
-export const privacyNoticeId = 'aviso-privacidad';
 
 /** DOM id of the main content area (skip-link target). */
 export const mainContentId = 'contenido';
 
-/**
- * Bottom-navigation destinations. Only destinations that exist today are listed: the home route, the quick
- * calculator, the product list
- * and the shell's own privacy notice, so no link points at a missing page.
- */
+export const privacyPath = '/privacy';
+
+/** The destinations of the site. Only pages that exist; the header shows them on a wide screen and the bottom bar on a phone. */
 export const primaryNavigation: readonly NavItem[] = [
-  { href: '/', labelKey: 'home' },
-  { href: '/calculator', labelKey: 'calculator' },
-  { href: '/products', labelKey: 'products' },
-  { href: `#${privacyNoticeId}`, labelKey: 'privacy' },
+  { href: '/', labelKey: 'calculator', icon: 'calculator', also: ['/calculator'] },
+  { href: '/products', labelKey: 'products', icon: 'products' },
+  { href: '/rates', labelKey: 'rates', icon: 'rates' },
 ];
+
+/** Is `path` this item's page, or one below it? */
+export function isCurrent({ href, also = [] }: Pick<NavItem, 'href' | 'also'>, path: string | null): boolean {
+  if (path === null) return false;
+  return path === href || [...(href === '/' ? [] : [href]), ...also].some((base) => path === base || path.startsWith(`${base}/`));
+}

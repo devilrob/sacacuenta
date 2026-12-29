@@ -21,7 +21,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
   const { id } = await params;
   return (
     <section className="products">
-      <Link className="products__back" href="/products">
+      <Link className="products__back" href="/products" prefetch={false}>
         {dictionary.products.backToList}
       </Link>
       <ProductDetail id={id} dictionary={dictionary} />

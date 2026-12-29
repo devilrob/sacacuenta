@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AdImpression } from '../../src/app/AdImpression';
 import * as clickRoute from '../../src/app/api/ads/click/route';
 import * as impressionRoute from '../../src/app/api/ads/impression/route';
-import Home from '../../src/app/page';
+import RatesPage from '../../src/app/rates/page';
 import type { AdClock, AdRepository } from '../../src/domain/ads/repository';
 import { loadAdSlot } from '../../src/server/ads/service';
 import {
@@ -702,7 +702,7 @@ describe('Rendering: the trigger lives only inside a rendered slot and POSTs onc
   });
 
   it('the page passes the selected creative\'s impression token as the one slot child; no second slot or placement', () => {
-    const page = code('src/app/page.tsx');
+    const page = code('src/app/rates/page.tsx');
     expect(page).toMatch(/<AdSlot slot=\{HOME_AD_SLOT\} enabled=\{ad\.enabled\} label=\{dictionary\.ads\.label\} creative=\{ad\.creative\}>\s*\{ad\.creative === null \? null : <AdImpression token=\{ad\.creative\.impressionToken\} \/>\}\s*<\/AdSlot>/);
     expect(page.match(/<AdImpression\b/g)).toHaveLength(1);
     expect(page.match(/<AdSlot\b/g)).toHaveLength(1);
@@ -926,7 +926,7 @@ if (SCENARIO !== undefined) describe(FRESH, () => {
     repo.createCreative({ campaignId: campaign.id, kind: 'TEXT', headline: 'Real', body: null, imageUrl: null, targetUrl: 'https://example.com/real', active: true });
     closeDatabase();
 
-    const markup = renderToStaticMarkup(await Home());
+    const markup = renderToStaticMarkup(await RatesPage());
     const href = /<a class="ad-slot__link" href="([^"]+)"/.exec(markup)?.[1]?.replace(/&amp;/g, '&');
     expect(href).toMatch(/^\/api\/ads\/click\?token=/);
     expect(markup).not.toContain('https://example.com/real');

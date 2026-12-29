@@ -60,7 +60,7 @@ const button = (name: string) => page.getByRole('button', { name, exact: true })
 const result = () => page.getByTestId('result');
 const state = () => page.getByTestId('state');
 const row = (code: string) => page.locator(`tr[data-code="${code}"]`);
-const card = (code: string) => page.locator('li.rate-card', { has: page.getByRole('heading', { name: code, exact: true }) });
+const card = (code: string) => page.locator(`.rate-card[data-code="${code}"]`);
 const open = (path: string) => page.goto(`${server.baseURL}${path}`);
 /** Each button works once a minute. Restarting the server clears that wait, as an operator could. */
 async function restart(): Promise<void> {
@@ -96,17 +96,18 @@ test('the right key works without a restart: the test changes nothing, the synch
 });
 
 test('visitors see source, date, calculation and the unpublished currency; the calculator uses the rates', async () => {
-  await open('/');
+  await open('/rates');
   await expect(card('USD')).toContainText('501');
-  await expect(card('USD')).toContainText('Fuente: elTOQUE');
-  await expect(card('USD')).toContainText(/Fecha del dato: \d\d\/\d\d\/\d{4}, \d\d:\d\d \(hora de La Habana\)/);
-  await expect(card('USD')).toContainText('Mediana de las ofertas de 24 horas');
+  await expect(card('USD')).toContainText('elTOQUE');
+  await expect(card('USD')).toContainText(/\d\d\/\d\d\/\d{4}, \d\d:\d\d \(hora de La Habana\)/);
+  await expect(card('USD')).toContainText('Mediana de ofertas');
   await expect(card('CAD')).toContainText('Promedio móvil');
   await expect(card('MLC')).toContainText('elTOQUE no publica esta moneda ahora.');
-  await expect(page.getByRole('heading', { name: 'BTC', exact: true })).toHaveCount(0);
+  await expect(card('BTC')).toHaveCount(0);
   const before = simulator.state.requests;
   for (let visit = 0; visit < 5; visit += 1) await open('/calculator');
-  await page.getByLabel('Monto', { exact: false }).first().fill('100');
+  await page.getByLabel('¿Cuánto te costó cada uno?').fill('100');
+  await expect(page.locator('dl.calc-figures')).toContainText('65.130'); // 100 × 501, and 30 %
   expect(simulator.state.requests).toBe(before); // visits never ask elTOQUE
 });
 
@@ -117,12 +118,12 @@ test('a new currency waits for the owner, then appears on the site and in the fo
   await expect(result()).toContainText('USD: 501 → 512,5');
   await expect(result()).toContainText('Aparecen por primera vez: GBP');
   await expect(row('GBP')).toContainText('Nueva, sin activar');
-  await open('/');
+  await open('/rates');
   await expect(card('GBP')).toHaveCount(0);
   await open('/admin/eltoque');
   await button('Activar GBP').click();
   await expect(result()).toContainText('GBP ya se muestra en el sitio.');
-  await open('/');
+  await open('/rates');
   await expect(card('GBP')).toContainText('640');
   await open('/calculator');
   await expect(page.locator('option[value="GBP"]').first()).toBeAttached();
@@ -139,7 +140,7 @@ test('a new currency waits for the owner, then appears on the site and in the fo
   await open('/admin/eltoque');
   await button('Desactivar GBP').click();
   await expect(row('GBP')).toContainText('Desactivada');
-  await open('/');
+  await open('/rates');
   await expect(card('GBP')).toHaveCount(0);
   await open(product); // a product that already uses it keeps its price
   await expect(page.locator('section.product-block--current')).toContainText('640');
@@ -157,9 +158,9 @@ test('a currency elTOQUE stops publishing uses the manual backup', async () => {
   await page.getByLabel('Modo').selectOption('FALLBACK');
   await page.getByLabel('Motivo').fill('prueba');
   await page.getByRole('button', { name: 'Crear' }).click();
-  await open('/');
+  await open('/rates');
   await expect(card('CAD')).toContainText('345');
-  await expect(card('CAD')).not.toContainText('Fuente: elTOQUE');
+  await expect(card('CAD').locator('a')).toHaveCount(0);
   await expect(card('CAD')).toContainText('elTOQUE no publica esta moneda ahora.');
   await open('/admin/eltoque');
   await expect(page.getByText('Usan tu tasa manual de respaldo: CAD.')).toBeVisible();
@@ -178,32 +179,32 @@ for (const [scenario, words, outcome] of [
     // The click may join the automatic attempt that follows a restart: three tries of 5 s when nobody answers.
     await expect(result()).toContainText(outcome, { timeout: 30_000 });
     await expect(state()).toContainText(words);
-    await open('/');
-    await expect(card('USD')).toContainText('512.5');
+    await open('/rates');
+    await expect(card('USD')).toContainText('512,50');
     // The accepted rule of 1.0.2: after a failure it is the last known value, a fallback, never shown as recent.
-    await expect(card('USD').locator('.rate-badge')).toHaveText('Desactualizada');
-    await expect(card('USD')).toContainText('es el último dato conocido');
+    await expect(card('USD').locator('.tag')).toHaveText(/^Desactualizada/);
+    await expect(card('USD')).toContainText('Último dato conocido');
   });
 }
 
 test('after changing to manual rates, the site still says what elTOQUE withdrew and how each value was calculated', async () => {
   await server.restart({}, { ...provider, RATE_PROVIDER: 'manual' }, admin);
-  await open('/');
+  await open('/rates');
   await expect(card('CAD')).toContainText('345');
   await expect(card('CAD')).toContainText('elTOQUE no publica esta moneda ahora.');
   await expect(card('MXN')).toContainText('Promedio móvil');
-  await expect(card('MXN')).toContainText('Fuente: elTOQUE');
+  await expect(card('MXN')).toContainText('elTOQUE');
   await restart();
 });
 
 test('axe finds nothing serious and nothing scrolls sideways, from 320 to 1280 px', async () => {
   for (const width of [320, 640, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
-    for (const path of ['/admin/eltoque', '/admin/rates', '/']) {
+    for (const path of ['/admin/eltoque', '/admin/rates', '/', '/rates']) {
       await open(path);
-      await expect(path === '/' ? card('USD') : row('USD')).toBeVisible();
+      if (path !== '/') await expect(path === '/rates' ? card('USD') : row('USD')).toBeVisible();
       // No label is broken inside a word: every button is one line high.
-      if (path !== '/') for (const box of await page.locator('.eltoque button').all()) expect((await box.boundingBox())?.height).toBeLessThanOrEqual(48);
+      if (path === '/admin/eltoque') for (const box of await page.locator('.eltoque button').all()) expect((await box.boundingBox())?.height).toBeLessThanOrEqual(48);
       if (path === '/admin/rates') {
         const broken = await page.locator('.admin-rates__table').evaluate((table, cells) =>
           [...table.querySelectorAll(cells)].flatMap((cell) => {
@@ -237,12 +238,13 @@ test('a server declared as a simulation says so to the owner and to visitors, an
   try {
     await empty.start({}, { ...provider, ELTOQUE_SIMULATED: 'true' }, admin);
     const visitor = await page.context().browser()!.newPage();
-    for (const path of ['/', '/calculator', '/products', '/products/new', '/admin/login', '/no-existe']) {
+    for (const path of ['/', '/calculator', '/rates', '/privacy', '/products', '/products/new', '/admin/login', '/no-existe']) {
       await visitor.goto(`${empty.baseURL}${path}`);
       await expect(visitor.getByRole('complementary', { name: 'Aviso de demostración' }), path).toContainText('sus tasas son inventadas');
     }
-    await visitor.goto(empty.baseURL);
-    await expect(visitor.locator('data.rate-card__amount')).toHaveCount(0);
+    await visitor.goto(`${empty.baseURL}/rates`);
+    await expect(visitor.getByText('Aún no hay tasas')).toBeVisible();
+    await expect(visitor.locator('.rate-card data')).toHaveCount(0);
     expect(await (await visitor.request.get(`${empty.baseURL}/api/rates`)).json()).toMatchObject({ meta: { anyMock: false, simulated: true } });
     await visitor.close();
   } finally {
@@ -262,16 +264,16 @@ test('a server declared as a simulation says so to the owner and to visitors, an
   await expect(page.getByRole('link', { name: 'elTOQUE' }).and(page.locator('[href^="https:"]'))).toHaveCount(0);
   await open('/admin/rates');
   await expect(page.locator('tr[data-code="USD"]')).toContainText('Datos simulados');
-  await open('/');
+  await open('/rates');
   await expect(page.getByText('Estás viendo datos de prueba')).toBeVisible();
-  await expect(card('USD')).toContainText('Fuente: datos de prueba');
-  await expect(card('USD')).not.toContainText('Fuente: elTOQUE');
-  await expect(card('USD')).toContainText('Mediana de las ofertas de 24 horas (cálculo simulado)');
+  await expect(card('USD')).toContainText('Datos de prueba');
+  await expect(card('USD')).not.toContainText('elTOQUE');
+  await expect(card('USD')).toContainText('Mediana de ofertas (cálculo simulado)');
   await expect(card('MLC')).toContainText('El elTOQUE simulado no publica esta moneda ahora.');
   await expect(notice).toBeVisible();
   for (const width of [320, 1280]) {
     await page.setViewportSize({ width, height: 900 });
-    for (const path of ['/', '/admin/eltoque']) {
+    for (const path of ['/', '/rates', '/admin/eltoque']) {
       await open(path);
       await expect(notice).toBeVisible();
       const { violations } = await new AxeBuilder({ page }).analyze();
@@ -295,12 +297,12 @@ test('limited: a wait that a connection test got holds after a restart, and the 
   await button('Actualizar ahora').click();
   await expect(result()).toContainText('Límite alcanzado.');
   expect(simulator.state.requests).toBe(asked);
-  await open('/');
+  await open('/rates');
   await expect(card('USD')).toContainText('501');
 });
 
 test('the key reached no page, answer, log or database, and nothing left this computer', async () => {
-  for (const path of ['/', '/admin/eltoque', '/api/admin/eltoque', '/api/rates']) expect(await (await page.request.get(server.baseURL + path)).text()).not.toContain(KEY);
+  for (const path of ['/', '/rates', '/admin/eltoque', '/api/admin/eltoque', '/api/rates']) expect(await (await page.request.get(server.baseURL + path)).text()).not.toContain(KEY);
   expect(server.logText()).not.toContain(KEY);
   await server.stop();
   const db = new DatabaseSync(join(server.dataDir, 'sacacuenta.sqlite'), { timeout: 5000 });

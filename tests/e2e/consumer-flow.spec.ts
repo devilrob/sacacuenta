@@ -1,6 +1,7 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import { expect, test, type BrowserContext, type Page, type Response } from '@playwright/test';
 import { getDictionary } from '../../src/i18n';
+import { formatDecimalText } from '../../src/i18n/number';
 import { TestServer, evidence } from './support/harness';
 
 /**
@@ -105,7 +106,7 @@ test('session A and B (ARC-ID-7/10): public / sets no cookie and creates no user
 test('add a product through the UI (existing POST /api/products), reload, it persists', async () => {
   await page.goto(`${server.baseURL}/products`);
   await expect(page.getByText(p.empty)).toBeVisible();
-  await page.getByRole('link', { name: f.addLink }).click();
+  await page.getByRole('main').getByRole('link', { name: f.addLink }).first().click();
   await expect(page).toHaveURL(`${server.baseURL}/products/new`);
   await expect(page.getByRole('heading', { level: 1, name: f.createTitle })).toBeVisible();
   // ARC-COST-7 / no amount basis preselected in the real browser.
@@ -143,10 +144,10 @@ test('change the mock rate (temporary fixture + restart): the suggested price ch
   const current = page.locator('section.product-block--current');
   await expect(historical).toBeVisible();
   historicalBefore = await historical.innerText();
-  priceBefore = (await current.locator('.product-facts data').first().getAttribute('value')) as string;
+  priceBefore = (await page.locator('.product-summary data').first().getAttribute('value')) as string;
   const usdBefore = await current.locator('.product-rate', { hasText: 'USD' }).innerText();
-  expect(usdBefore).toContain(server.mockRate('USD'));
-  // The mock state stays visible: chip on the product, source note on the rate, banner on the landing page.
+  expect(usdBefore).toContain(formatDecimalText(server.mockRate('USD')));
+  // The mock state stays visible: chip on the product, source note on the rate, banner on the rates page.
   await expect(page.locator('.product-chip--mock').first()).toHaveText(p.mock);
   await expect(current.locator('.product-rate', { hasText: 'USD' })).toContainText(d.rateSource.mock);
 
@@ -156,16 +157,16 @@ test('change the mock rate (temporary fixture + restart): the suggested price ch
 
   await page.reload();
   await expect(historical).toBeVisible();
-  const priceAfter = (await current.locator('.product-facts data').first().getAttribute('value')) as string;
+  const priceAfter = (await page.locator('.product-summary data').first().getAttribute('value')) as string;
   const usdAfter = await current.locator('.product-rate', { hasText: 'USD' }).innerText();
-  expect(usdAfter).toContain('800.00');
+  expect(usdAfter).toContain('800');
   expect(priceAfter).not.toBe(priceBefore);
   expect(await historical.innerText()).toBe(historicalBefore);
   // The API agrees with what is shown (the UI computes nothing, ARC-CALC-6).
   const api = await (await page.request.get(`${server.baseURL}/api${productPath}`)).json();
   expect(api.data.valuation.current.suggestedPrice.price).toBe(priceAfter);
   expect(api.data.valuation.historical.rateSnapshot).toMatchObject({ cupPerUnit: '700.00', source: 'user' });
-  await page.goto(`${server.baseURL}/`);
+  await page.goto(`${server.baseURL}/rates`);
   await expect(page.locator('.rates-banner')).toContainText(d.rates.mockBanner);
   evidence('rateChange', { usdBefore: oldRate, usdAfter: '800.00', priceBefore, priceAfter, historicalUnchanged: true, historicalSnapshot: api.data.valuation.historical.rateSnapshot, mockBanner: true });
 });
@@ -177,12 +178,13 @@ test('stale scenario: the existing "Desactualizada" state appears only once the 
   expect(server.validateConfig(rates)).toBe(0);
   await server.restart(rates);
   const started = Date.now();
-  // Both readers of the rates (the landing page and the product API) fetch once now; after that nothing refetches
+  // Both readers of the rates (the rates page and the product API) fetch once now; after that nothing refetches
   // for an hour, so the fetched rates simply age past the 60 s fresh window.
-  await page.goto(`${server.baseURL}/`);
-  await expect(page.locator('.rate-card', { hasText: 'USD' }).locator('.rate-badge--fresh')).toHaveText(d.rateStatus.FRESH);
+  await page.goto(`${server.baseURL}/rates`);
+  const usdRate = page.locator('.rate-card[data-code="USD"]');
+  await expect(usdRate.locator('.tag')).toHaveAttribute('data-status', 'FRESH');
   await page.goto(`${server.baseURL}${productPath}`);
-  const chip = page.locator('.product-detail .product-chips').first();
+  const chip = page.locator('section.product-block--current .product-rate[data-code="USD"] .tag');
   await expect(chip).toContainText(d.rateStatus.FRESH);
   await expect(chip).not.toContainText(d.rateStatus.STALE);
 
@@ -192,18 +194,15 @@ test('stale scenario: the existing "Desactualizada" state appears only once the 
   }).toPass({ timeout: 120_000, intervals: [5_000] });
   const elapsedSeconds = Math.round((Date.now() - started) / 1000);
   expect(elapsedSeconds).toBeGreaterThanOrEqual(60);
-  const usdRow = page.locator('section.product-block--current .product-rate', { hasText: 'USD' });
-  await expect(usdRow.locator('.product-chip--stale')).toHaveText(d.rateStatus.STALE);
-  await expect(chip.locator('.product-chip--stale')).toHaveText(d.rateStatus.STALE);
+  await expect(page.locator('.product-detail > .product-chips .tag[data-status]')).toHaveAttribute('data-status', 'STALE');
   // Stale is never styled or labelled as fresh; the historical block is still the recorded one.
-  await expect(page.locator('.product-chip--fresh')).toHaveCount(0);
+  await expect(page.locator('[data-status="FRESH"]')).toHaveCount(0);
   expect(await page.locator('section.product-block--historical').innerText()).toBe(historicalBefore);
 
-  await page.goto(`${server.baseURL}/`);
-  const usdCard = page.locator('.rate-card', { hasText: 'USD' });
-  await expect(usdCard.locator('.rate-badge--stale')).toHaveText(d.rateStatus.STALE);
-  await expect(usdCard).toContainText(d.rateStatusHelp.STALE);
-  evidence('stale', { elapsedSeconds, detailChip: d.rateStatus.STALE, usdRow: d.rateStatus.STALE, landingBadge: d.rateStatus.STALE, landingHelp: d.rateStatusHelp.STALE });
+  await page.goto(`${server.baseURL}/rates`);
+  await expect(usdRate.locator('.tag')).toHaveAttribute('data-status', 'STALE');
+  await expect(page.locator('.rates-notice')).toContainText('USD');
+  evidence('stale', { elapsedSeconds, detailChip: d.rateStatus.STALE, ratesPage: d.rateStatus.STALE });
 });
 
 test('delete with explicit confirmation (existing DELETE /api/products/{id}); the list no longer shows it', async () => {

@@ -2,8 +2,11 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useId, useReducer, useState, type FormEvent } from 'react';
+import { useEffect, useId, useReducer, useState, type FormEvent } from 'react';
 import type { Dictionary } from '../../../i18n';
+import { FormNote } from '../../../ui/products/forms';
+import { carriedInitialValues } from './carried';
+import { forgetCarried, readCarried } from './handoff';
 import { AcquisitionFields, NewExtrasFields, PricingFields, ProductFields, SubmitArea, type FieldsContext } from './FormFields';
 import { LIST_PAGE, createInitialValues, createRequest, createSubmission, formReducer, initialState, productPage, type FormAction, type FormState } from './forms';
 
@@ -13,11 +16,13 @@ export type CreateProductViewProps = {
   prefix: string;
   currencies: readonly string[];
   dictionary: Dictionary;
+  /** The form starts with a calculation. */
+  carried?: boolean;
   onSubmit: () => void;
 };
 
 /** The create form for one state (rendered by the client component; testable without a browser). */
-export function CreateProductView({ state, dispatch, prefix, currencies, dictionary: d, onSubmit }: CreateProductViewProps) {
+export function CreateProductView({ state, dispatch, prefix, currencies, dictionary: d, carried = false, onSubmit }: CreateProductViewProps) {
   const f = d.productForm;
   const decimalHintId = `${prefix}-decimal-hint`;
   const ctx: FieldsContext = { prefix, state, dispatch, dictionary: d, decimalHintId };
@@ -27,7 +32,8 @@ export function CreateProductView({ state, dispatch, prefix, currencies, diction
   };
   return (
     <form className="product-form" aria-label={f.createTitle} noValidate onSubmit={submit}>
-      <p id={decimalHintId} className="form-field__hint">
+      {carried ? <FormNote lines={[f.carriedNote]} /> : null}
+      <p id={decimalHintId} className="field__hint">
         {f.decimalHint}
       </p>
       <ProductFields ctx={ctx} />
@@ -42,11 +48,14 @@ export function CreateProductView({ state, dispatch, prefix, currencies, diction
 /**
  * Create form (client). Submits `POST /api/products` through the existing API (project data-path ruling); the
  * API owns identity, CSRF and validation. Nothing is shown as saved until the API answers 2xx; then the page moves to
- * the new product (or the list when the answer carries no id). A validation answer marks the fields it names.
+ * the new product (or the list when the answer carries no id). It may start with a calculation from the calculator. A validation answer marks the fields it names.
  */
 export function CreateProduct({ currencies, dictionary }: { currencies: readonly string[]; dictionary: Dictionary }) {
   const router = useRouter();
-  const [state, dispatch] = useReducer(formReducer, undefined, () => initialState(createInitialValues()));
+  const [carried] = useState(readCarried);
+  const [state, dispatch] = useReducer(formReducer, undefined, () => initialState(carried === null ? createInitialValues() : carriedInitialValues(carried, new Date())));
+  // It is used once: "Añadir producto" later starts an empty form.
+  useEffect(forgetCarried, []);
   const [submission] = useState(() => createSubmission(fetch, dispatch, (result) => router.push(result.id === null ? LIST_PAGE : productPage(result.id))));
   const prefix = useId();
   return (
@@ -56,6 +65,7 @@ export function CreateProduct({ currencies, dictionary }: { currencies: readonly
       prefix={prefix}
       currencies={currencies}
       dictionary={dictionary}
+      carried={carried !== null}
       onSubmit={() => submission.submit(createRequest(state.values))}
     />
   );

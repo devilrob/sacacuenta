@@ -5,14 +5,14 @@
  * table. CUP is the base currency and deliberately has no quote.
  */
 export const CURRENCIES = [
-  { code: 'CUP', displayName: 'Cuban peso', quotable: false },
-  { code: 'USD', displayName: 'United States dollar', quotable: true },
-  { code: 'EUR', displayName: 'Euro', quotable: true },
-  { code: 'MLC', displayName: 'Moneda Libremente Convertible', quotable: true },
-  { code: 'CAD', displayName: 'Canadian dollar', quotable: true },
-  { code: 'MXN', displayName: 'Mexican peso', quotable: true },
-  { code: 'ZELLE', displayName: 'Zelle', quotable: true },
-  { code: 'CLA', displayName: 'Clasico', quotable: true },
+  { code: 'CUP', displayName: 'Cuban peso', kind: 'CURRENCY', quotable: false },
+  { code: 'USD', displayName: 'United States dollar', kind: 'CURRENCY', quotable: true },
+  { code: 'EUR', displayName: 'Euro', kind: 'CURRENCY', quotable: true },
+  { code: 'MLC', displayName: 'Moneda Libremente Convertible', kind: 'PAYMENT_METHOD', quotable: true },
+  { code: 'CAD', displayName: 'Canadian dollar', kind: 'CURRENCY', quotable: true },
+  { code: 'MXN', displayName: 'Mexican peso', kind: 'CURRENCY', quotable: true },
+  { code: 'ZELLE', displayName: 'Zelle', kind: 'PAYMENT_METHOD', quotable: true },
+  { code: 'CLA', displayName: 'Clasico', kind: 'PAYMENT_METHOD', quotable: true },
 ] as const;
 
 /** A stable registry code. CUP is valid currency data but is not quotable. */

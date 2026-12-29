@@ -2,9 +2,9 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { getDictionary, type Dictionary } from '../i18n';
-import { BottomNav } from './BottomNav';
-import { mainContentId, privacyNoticeId } from './navigation';
-import { Notice } from './Notice';
+import { BottomNav, HeaderNav } from './BottomNav';
+import { Logo } from './icons';
+import { mainContentId, privacyPath } from './navigation';
 
 export type AppShellProps = {
   children: ReactNode;
@@ -14,9 +14,8 @@ export type AppShellProps = {
 };
 
 /**
- * Responsive application shell (ARC-UX-1/3): header, main content area, privacy notice and bottom
- * navigation. A server component: it renders its baseline content without client JavaScript and needs no account,
- * cookie access or request data.
+ * Responsive application shell (ARC-UX-1/3): header, main content area, footer and the bottom navigation of a phone. A server component:
+ * it renders its baseline content without client JavaScript and needs no account, cookie access or request data.
  */
 export function AppShell({ children, dictionary = getDictionary(), notice }: AppShellProps) {
   return (
@@ -25,18 +24,20 @@ export function AppShell({ children, dictionary = getDictionary(), notice }: App
         {dictionary.app.skipToContent}
       </a>
       <header className="app-header">
-        <Link className="app-header__brand" href="/">
+        <Link className="app-header__brand" href="/" prefetch={false}>
+          <Logo />
           {dictionary.app.name}
         </Link>
+        <HeaderNav dictionary={dictionary} />
       </header>
       {notice}
       <main id={mainContentId} className="app-main">
         {children}
       </main>
       <footer className="app-footer">
-        <Notice id={privacyNoticeId} label={dictionary.privacy.label}>
-          {dictionary.privacy.notice}
-        </Notice>
+        <Link className="app-footer__link" href={privacyPath} prefetch={false}>
+          {dictionary.navigation.privacy}
+        </Link>
       </footer>
       <BottomNav dictionary={dictionary} />
     </div>

@@ -11,7 +11,7 @@ import { eltoqueStatus } from '../../src/server/admin/eltoque-service';
 import { migrationExecutor } from '../../src/server/db/connection';
 import { composeRates, handleRatesRequest } from '../../src/server/rates/http';
 import type { RateView } from '../../src/ui/rates';
-import { RateCard } from '../../src/ui/rates/RatesLanding';
+import { RatesLanding } from '../../src/ui/rates/RatesLanding';
 import { INTERVAL, cleanUp, environment, instrument } from './support';
 
 /** Where each stored fact comes from: records older than the marks, and what the administration says. */
@@ -47,7 +47,7 @@ describe('records whose origin was not stored', () => {
     expect(of('CAD')).toMatchObject({ cupPerUnit: null, notPublished: true, unverified: true });
     for (const code of ['USD', 'CAD', 'MLC']) {
       expect(of(code)).not.toHaveProperty('simulated');
-      const html = renderToStaticMarkup(createElement(RateCard, { rate: of(code), dictionary: es }));
+      const html = renderToStaticMarkup(createElement(RatesLanding, { rates: [of(code)], anyMock: false, dictionary: es }));
       expect(html, code).not.toMatch(/elTOQUE|eltoque/);
       expect(html, code).toContain('sin confirmar');
     }

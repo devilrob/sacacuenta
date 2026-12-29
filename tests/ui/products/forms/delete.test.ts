@@ -54,7 +54,7 @@ describe('Delete confirmation', () => {
     expect(html).toMatch(new RegExp(`^<form class="product-form product-form--delete" aria-label="${f.deleteTitle}" noValidate="">`));
     expect(html).toContain(`<p class="form-question">${f.deleteQuestion.replace('{0}', 'Arroz')}</p>`);
     expect(html).toContain(f.deleteExplanation);
-    expect(html).toContain(`<button type="submit" class="form-button form-button--danger" aria-disabled="false">${f.deleteConfirm}</button>`);
+    expect(html).toContain(`<button type="submit" class="button button--solid-danger" aria-disabled="false">${f.deleteConfirm}</button>`);
     expect(html).toContain(`<a class="products__back" href="/products/p-1">${f.cancel}</a>`);
     expect(onConfirm).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -73,7 +73,7 @@ describe('Delete confirmation', () => {
   it('pending: the confirm button is disabled and "Eliminando…" is announced', () => {
     const html = render(formReducer(idle(), { type: 'pending' }));
     expect(html).toContain(`<p class="form-status" role="status">${f.deleting}</p>`);
-    expect(html).toMatch(/<button type="submit" class="form-button form-button--danger" disabled="" aria-disabled="true">/);
+    expect(html).toMatch(/<button type="submit" class="button button--solid-danger" disabled="" aria-disabled="true">/);
   });
 });
 
@@ -123,7 +123,7 @@ describe('Delete submission (existing DELETE /api/products/{id})', () => {
     state = formReducer(state, { type: 'result', result: await mutate(async () => json({ error: { code: 'INTERNAL_ERROR', message: 'An unexpected error occurred.', requestId: 'r' } }, 500), deleteRequest('p-1')) });
     let html = render(state);
     expect(html).toContain(`<p class="form-alert__message">${f.deleteError}</p>`);
-    expect(html).toMatch(/<button type="submit" class="form-button form-button--danger" aria-disabled="false">/);
+    expect(html).toMatch(/<button type="submit" class="button button--solid-danger" aria-disabled="false">/);
     state = formReducer(state, { type: 'result', result: { kind: 'notFound' } });
     html = render(state);
     expect(html).toContain(f.notFound);

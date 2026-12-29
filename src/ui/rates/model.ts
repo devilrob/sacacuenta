@@ -1,4 +1,5 @@
 /** Author: Roberto Martin — www.getconnection.us */
+import type { Dictionary } from '../../i18n';
 import { havanaDate } from '../../i18n/havana-date';
 
 /**
@@ -34,41 +35,19 @@ export type RateView = {
   readonly unverified?: boolean;
 };
 
-/** The dictionary sections the rate screen reads (src/i18n). */
-export type RatesDictionary = {
-  readonly rates: {
-    readonly title: string;
-    readonly intro: string;
-    readonly listLabel: string;
-    readonly unit: string;
-    readonly noValue: string;
-    readonly mockBannerLabel: string;
-    readonly mockBanner: string;
-    readonly serviceUnavailable: string;
-    readonly ageJustNow: string;
-    readonly ageMinutes: string;
-    readonly ageHours: string;
-    readonly ageDays: string;
-    readonly fallback: string;
-    readonly observedAt: string;
-    readonly notPublished: string;
-    readonly notPublishedSimulated: string;
-    readonly notPublishedUnverified: string;
-    readonly calculationSimulated: string;
-  };
-  /** Notes by state and origin (`REJECTED_PROVIDER`). A state that is not here, `NOT_PUBLISHED`, has its own text in `rates`. */
-  readonly rateAvailability: Readonly<Record<string, string>>;
-  readonly rateCalculation: Readonly<Record<'MEDIAN' | 'EMA', string>>;
-  readonly rateStatus: Readonly<Record<RateStatus, string>>;
-  readonly rateStatusHelp: Readonly<Record<RateStatus, string>>;
-  readonly rateSource: { readonly mock: string; readonly manual: string; readonly provider: string; readonly unknown: string };
-  /** Fallback notes keyed by the recorded source id; any other source uses `rates.fallback`. */
-  readonly rateFallback: Readonly<Record<string, string>>;
-  /** Attribution tables keyed by the recorded source id: the line with `{0}` for the name, the name, the link target. */
-  readonly rateAttribution: Readonly<Record<string, string>>;
-  readonly rateAttributionName: Readonly<Record<string, string>>;
-  readonly rateAttributionUrl: Readonly<Record<string, string>>;
+/** The dictionary sections the rate screens read (src/i18n). The tables keyed by a source id are looked up with whatever id was recorded. */
+export type RatesDictionary = Pick<Dictionary, 'rates' | 'rateStatus' | 'rateCalculation'> & {
+  readonly rateAvailability: Table;
+  readonly rateSource: Dictionary['rateSource'];
+  readonly rateFallback: Table;
+  readonly rateAttribution: Table;
+  readonly rateAttributionName: Table;
+  readonly rateAttributionUrl: Table;
 };
+type Table = Readonly<Record<string, string>>;
+
+/** Can this rate give a price? Only the service's status says so (ARC-RATE-4). */
+export const isUsable = (rate: Pick<RateView, 'status' | 'cupPerUnit'>): boolean => rate.cupPerUnit !== null && (rate.status === 'FRESH' || rate.status === 'STALE');
 
 /** How the provider computed the value, saying so when it is invented. */
 export function calculationText({ calculation, isMock }: Pick<RateView, 'calculation' | 'isMock'>, copy: RatesDictionary): string | null {
@@ -96,7 +75,7 @@ export type RateAttribution = { readonly before: string; readonly name: string; 
 
 const PLACEHOLDER = '{0}';
 
-/** "Updated N ago" copy from the service's `ageSeconds` (display only: whole minutes, hours or days, truncated). */
+/** "N ago" copy from the service's `ageSeconds` (display only: whole minutes, hours or days, truncated). */
 export function formatAge(ageSeconds: number, copy: RatesDictionary['rates']): string {
   const minutes = Math.floor(ageSeconds / 60);
   if (minutes < 1) return copy.ageJustNow;
@@ -121,9 +100,47 @@ export function shownStatus(rate: Pick<RateView, 'status' | 'source' | 'isFallba
   return ownBackup && rate.freshness ? rate.freshness : rate.status;
 }
 
-/** The note of a fallback value: a manual rate is not "the last known value" of a provider. */
-export function fallbackNote(source: string | null, copy: Pick<RatesDictionary, 'rates' | 'rateFallback'>): string {
-  return (source !== null && Object.hasOwn(copy.rateFallback, source) ? copy.rateFallback[source] : undefined) ?? copy.rates.fallback;
+export type RateTone = 'ok' | 'neutral' | 'warn' | 'bad';
+
+/** The state of a rate in a few words, `Desactualizada, hace 7 h`. A manual rate is not measured against a market, so a recent one says when it was put. */
+export function rateTag(rate: Pick<RateView, 'status' | 'source' | 'isFallback' | 'freshness' | 'ageSeconds'>, copy: Pick<RatesDictionary, 'rates' | 'rateStatus' | 'rateFallback'>): { readonly status: RateStatus; readonly tone: RateTone; readonly text: string } {
+  const status = shownStatus(rate, copy);
+  const age = rate.ageSeconds === null ? null : formatAge(rate.ageSeconds, copy.rates);
+  if (status === 'FRESH' && rate.source === 'manual' && age !== null) return { status, tone: rate.isFallback ? 'warn' : 'neutral', text: `${copy.rates.entered} ${age}` };
+  const tone = status === 'FRESH' ? 'ok' : status === 'STALE' ? 'warn' : 'bad';
+  return { status, tone, text: age === null ? copy.rateStatus[status] : `${copy.rateStatus[status]}, ${age}` };
+}
+
+export type RateOrigin = { readonly attribution: RateAttribution | null; readonly source: string | null; readonly note: string | null };
+
+/** Where a rate comes from. A manual backup is told as such; any other fallback is the last value its source gave. */
+export function rateOrigin(rate: Pick<RateView, 'source' | 'isMock' | 'isFallback'>, copy: RatesDictionary): RateOrigin {
+  const attribution = rateAttribution(rate.source, rate.isMock, copy);
+  const backup = rate.isFallback && rate.source !== null && Object.hasOwn(copy.rateFallback, rate.source) ? (copy.rateFallback[rate.source] as string) : null;
+  return {
+    attribution,
+    source: attribution === null ? (backup ?? sourceText(rate, copy.rateSource)) : null,
+    note: rate.isFallback && backup === null ? copy.rates.fallback : null,
+  };
+}
+
+/**
+ * What to know before using these rates, for the top of a page. It names currencies, never a culprit: a failure may be anybody's.
+ * `partial` rates are only some of the site's (those of a few products), so they cannot say that there are none.
+ */
+export function rateNotices(rates: readonly RateView[], copy: Pick<RatesDictionary, 'rates' | 'rateFallback'>, partial = false): string[] {
+  const codes = (list: readonly RateView[]) => list.map((rate) => rate.code).join(', ');
+  const usable = rates.filter(isUsable);
+  const isBackup = (rate: RateView) => rate.isFallback && rate.source !== null && Object.hasOwn(copy.rateFallback, rate.source);
+  const backup = usable.filter(isBackup);
+  const stale = usable.filter((rate) => !isBackup(rate) && rate.status === 'STALE');
+  const expired = rates.filter((rate) => rate.status === 'EXPIRED');
+  return [
+    !partial && usable.length === 0 ? copy.rates.noticeNone : null,
+    stale.length === 0 ? null : copy.rates.noticeStale.replace(PLACEHOLDER, codes(stale)),
+    backup.length === 0 ? null : copy.rates.noticeBackup.replace(PLACEHOLDER, codes(backup)),
+    expired.length === 0 ? null : copy.rates.noticeExpired.replace(PLACEHOLDER, codes(expired)),
+  ].filter((notice) => notice !== null);
 }
 
 /**

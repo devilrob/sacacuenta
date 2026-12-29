@@ -3,9 +3,9 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { ProductDetailBody } from '../../../src/app/products/[id]/ProductDetail';
-import { parseDetailBody, parseListBody, toCardView, toDetailView, type ApiProduct } from '../../../src/app/products/model';
+import { parseDetailBody, parseListBody, toCardView, toDetailView, type ApiProduct, formatCup } from '../../../src/app/products/model';
 import { getDictionary } from '../../../src/i18n';
-import { ProductCard } from '../../../src/ui/products';
+import { ProductRow } from '../../../src/ui/products';
 import { installMigratedTemplate } from '../../identity/support';
 import { SwitchableProvider, mockProvider, productBody, rig } from './support';
 
@@ -30,18 +30,23 @@ const detailOf = async (response: Response): Promise<ApiProduct> => {
 const renderDetail = (product: ApiProduct) => renderToStaticMarkup(createElement(ProductDetailBody, { result: { kind: 'ok', product }, dictionary: d }));
 const renderCard = (product: ApiProduct) => {
   const card = toCardView(product, d);
-  return renderToStaticMarkup(createElement('ul', null, createElement(ProductCard, { ...card, quantityLabel: p.quantityLabel, priceLabel: p.priceLabel, noValue: p.noValue })));
+  return renderToStaticMarkup(createElement('table', null, createElement('tbody', null, createElement(ProductRow, { ...card, labels: LABELS, noValue: p.noValue }))));
 };
+const LABELS = { quantity: p.quantityLabel, cost: p.costTodayLabel, price: p.priceLabel, change: p.changeLabel };
+/** The text of one cell of the row, by its label. */
+const cell = (html: string, label: string) => new RegExp(`<span class="table__label">${label}</span>([\\s\\S]*?)</td>`).exec(html)?.[1]?.replace(/<[^>]*>/g, '');
+/** The three figures at the top of the detail. */
+const summary = (html: string) => [...(/<dl class="product-summary">[\s\S]*?<\/dl>/.exec(html)?.[0] ?? '').matchAll(/<dt>([^<]+)<\/dt><dd class="number">([\s\S]*?)<\/dd>/g)].map((m) => [m[1], m[2]!.replace(/<[^>]*>/g, '')]);
 /** The markup of one detail block, by its title. */
 const block = (html: string, title: string) => {
-  const start = html.indexOf(`<h2 class="product-block__title">${title}</h2>`);
+  const start = html.indexOf(`<h2 class="section-title">${title}</h2>`);
   expect(start, title).toBeGreaterThan(-1);
   return html.slice(start, html.indexOf('</section>', start));
 };
-const chips = (html: string) => [...html.matchAll(/<span class="product-chip product-chip--([a-z]+)">([^<]+)<\/span>/g)].map((m) => [m[1], m[2]]);
+const chips = (html: string) => [...html.matchAll(/<span class="tag tag--[a-z]+(?: product-chip--([a-z]+))?"(?: data-status="([A-Z]+)")?>([^<]+)<\/span>/g)].filter((m) => m[1] ?? m[2]).map((m) => [m[1] ?? m[2], m[3]]);
 
 describe('Over real API responses: normal product (FRESH, provider rates, snapshot, extras)', () => {
-  it('card: name, quantity, current suggested price and a FRESH chip; detail: separated historical/current blocks and extras', async () => {
+  it('card: name, quantity, current suggested price and, being recent, no remark about its rates; detail: separated historical/current blocks and extras', async () => {
     const r = rig('products-normal', new SwitchableProvider());
     const created = await r.create(productBody({ additionalCosts: [{ label: 'Flete', amount: '10', currency: 'EUR', basis: 'PER_LOT' }] }));
     const list = parseListBody(await r.list());
@@ -53,29 +58,38 @@ describe('Over real API responses: normal product (FRESH, provider rates, snapsh
 
     const card = renderCard(product);
     expect(card).toContain(`<a class="product-card__link" href="/products/${created.id}">Arroz</a>`);
-    expect(card).toContain(`<dt>${p.quantityLabel}</dt><dd>5</dd>`);
+    expect(cell(card, p.quantityLabel)).toBe('5');
+    expect(cell(card, p.costTodayLabel)).toBe(formatCup(current.unitCostCup!, d.rates.unit));
+    expect(cell(card, p.changeLabel)).toBe('Subió 1 %');
     expect(card).toContain(`<data value="${current.suggestedPrice!.price}">`);
-    expect(chips(card)).toEqual([['fresh', d.rateStatus.FRESH]]);
+    expect(chips(card)).toEqual([]);
 
     const html = renderDetail(await detailOf(await r.get(created.id)));
     const hist = block(html, p.historicalTitle);
     expect(hist).toContain(`100 USD ${d.productBasis.PER_LOT}`);
     // the recorded, user-typed snapshot (API source "user"), not today's 710 — and not attributed to a provider
     expect(product.valuation!.historical.rateSnapshot).toEqual({ cupPerUnit: '700.00', source: 'user', isMock: false });
-    expect(hist).toContain(`<dt>${p.snapshotLabel}</dt><dd>700.00 ${d.rates.unit}</dd>`);
+    expect(hist).toContain(`<dt>${p.snapshotLabel}</dt><dd>700 ${d.rates.unit}</dd>`);
     expect(hist).not.toContain(d.rateSource.provider);
     expect(hist).toContain(`<data value="${historical.historicalBasisCup}">`);
     expect(historical.historicalBasisCup).toBe('70000');
-    expect(hist).not.toContain('710.00');
+    expect(hist).not.toContain('710');
     const cur = block(html, p.currentTitle);
-    expect(cur).toContain(`<data value="${current.suggestedPrice!.price}">`);
-    expect(cur).toContain('<data value="710.00">710.00</data>');
-    expect(cur).toContain(`${p.variationLabel}</dt><dd>+1000,00 ${d.rates.unit}`);
-    expect(chips(cur)).toEqual([['fresh', d.rateStatus.FRESH], ['fresh', d.rateStatus.FRESH]]);
+    expect(summary(html)).toEqual([
+      [p.sellAt, formatCup(current.suggestedPrice!.price, d.rates.unit)],
+      [p.replaceCost, formatCup(current.unitCostCup!, d.rates.unit)],
+      [p.unitProfit, formatCup(current.suggestedPrice!.marginCup, d.rates.unit)],
+    ]);
+    expect(html).toContain(`<data value="${current.suggestedPrice!.price}">`);
+    expect(cur).toContain('1 USD = 710 CUP.');
+    expect(cur).toContain('Subió 1 %');
+    expect(cur).toContain(`+1.000 ${d.rates.unit}`);
+    const recent = ['FRESH', `${d.rateStatus.FRESH}, ${d.rates.ageJustNow}`];
+    expect(chips(cur)).toEqual([recent, recent]); // USD and, for the extra, EUR
     const extras = block(html, p.additionalCostsTitle);
     expect(extras).toContain('<span class="product-extras__label">Flete</span>');
     expect(extras).toContain(`10 EUR ${d.productBasis.PER_LOT}`);
-    expect(extras).toContain(`8100,00 ${d.rates.unit}`);
+    expect(extras).toContain(`8.100 ${d.rates.unit}`);
   });
 });
 
@@ -90,7 +104,7 @@ describe('Over real API responses: no acquisition snapshot (ARC-COST-5)', () => 
     const hist = block(html, p.historicalTitle);
     expect(hist).toContain(`<dt>${p.snapshotLabel}</dt><dd><span class="product-unavailable">${p.noValue}</span></dd>`);
     expect(hist).toContain(`<dt>${p.historicalBasisLabel}</dt><dd><span class="product-unavailable">${p.noValue}</span></dd>`);
-    expect(block(html, p.currentTitle)).toContain(`<dt>${p.variationLabel}</dt><dd><span class="product-unavailable">${p.noValue}</span></dd>`);
+    expect(block(html, p.currentTitle)).toContain(`<dt>${p.variationLabel}</dt><dd><span>${p.changeUnknown}</span></dd>`);
     expect(html).not.toMatch(/>0,00|>0 |value="0"/);
   });
 });
@@ -106,10 +120,10 @@ describe('Over real API responses: stale and expired rates (ARC-RATE-4)', () => 
     const product = await detailOf(await r.get(created.id));
     expect(product.valuation!.current).toMatchObject({ status: 'OK', rateStatus: 'STALE' });
     const card = renderCard(product);
-    expect(chips(card)).toEqual([['stale', d.rateStatus.STALE], ['fallback', p.fallback]]);
-    expect(card).not.toContain('--fresh');
+    expect(chips(card)).toEqual([['STALE', d.rateStatus.STALE], ['fallback', p.fallback]]);
+    expect(card).not.toMatch(/FRESH|tag--ok/);
     const cur = block(renderDetail(product), p.currentTitle);
-    expect(cur).toContain(`<span class="product-chip product-chip--stale">${d.rateStatus.STALE}</span>`);
+    expect(cur).toContain(`<span class="tag tag--warn" data-status="STALE">${d.rateStatus.STALE}, hace 5 min</span>`);
     expect(cur).toContain(d.rates.fallback);
   });
 
@@ -122,11 +136,13 @@ describe('Over real API responses: stale and expired rates (ARC-RATE-4)', () => 
     r.clock.set(r.clock.now().getTime() + 49 * HOUR);
     const product = await detailOf(await r.get(created.id));
     expect(product.valuation!.current).toMatchObject({ status: 'RATES_EXPIRED', rateStatus: 'EXPIRED' });
-    expect(renderCard(product)).toContain(`<dt>${p.priceLabel}</dt><dd><span class="product-unavailable">${p.noValue}</span></dd>`);
+    expect(cell(renderCard(product), p.priceLabel)).toBe(p.noValue);
+    expect(cell(renderCard(product), p.costTodayLabel)).toBe(p.rateExpired.replace('{0}', 'USD'));
     const html = renderDetail(product);
     const cur = block(html, p.currentTitle);
     expect(cur).toContain(p.statusExpired.replace('{0}', 'USD'));
-    expect(cur).not.toMatch(/<data value="(?!710)/);
+    expect(cur).not.toMatch(/<data/);
+    expect(summary(html).map(([, value]) => value)).toEqual([p.noValue, p.noValue, p.noValue]);
     expect(block(html, p.historicalTitle)).toContain('<data value="70000">');
   });
 });
@@ -138,15 +154,17 @@ describe('Over real API responses: unavailable rates (ARC-COST-5)', () => {
     const product = await detailOf(await r.get(created.id));
     expect(product.valuation!.current).toMatchObject({ status: 'RATES_UNAVAILABLE', rateStatus: 'UNAVAILABLE' });
     const card = renderCard(product);
-    expect(card).toContain(`<dt>${p.priceLabel}</dt><dd><span class="product-unavailable">${p.noValue}</span></dd>`);
-    expect(chips(card)).toEqual([['unavailable', d.rateStatus.UNAVAILABLE]]);
+    expect(cell(card, p.priceLabel)).toBe(p.noValue);
+    expect(cell(card, p.costTodayLabel)).toBe(p.rateMissing.replace('{0}', 'USD'));
+    expect(chips(card)).toEqual([['UNAVAILABLE', d.rateStatus.UNAVAILABLE]]);
     const html = renderDetail(product);
     const cur = block(html, p.currentTitle);
     expect(cur).toContain(p.statusUnavailable.replace('{0}', 'USD'));
-    for (const label of [p.unitCostLabel, p.totalCostLabel, p.priceLabel, p.marginLabel, p.variationLabel]) {
+    for (const label of [p.totalCostLabel, p.marginLabel, p.variationLabel]) {
       expect(cur).toContain(`<dt>${label}</dt><dd><span class="product-unavailable">${p.noValue}</span></dd>`);
     }
     expect(cur).not.toMatch(/<data|>0,00/);
+    expect(summary(html).map(([, value]) => value)).toEqual([p.noValue, p.noValue, p.noValue]);
     expect(block(html, p.historicalTitle)).toContain('<data value="70000">'); // history survives unavailable current rates
   });
 });
@@ -157,17 +175,18 @@ describe('Over real API responses: mock rates (ARC-RATE-5)', () => {
     const created = await r.create(productBody());
     const product = await detailOf(await r.get(created.id));
     expect(product.valuation!.current.rates).toEqual([expect.objectContaining({ code: 'USD', isMock: true })]);
-    expect(chips(renderCard(product))).toEqual([['fresh', d.rateStatus.FRESH], ['mock', p.mock]]);
+    expect(chips(renderCard(product))).toEqual([['FRESH', d.rateStatus.FRESH], ['mock', p.mock]]);
     expect(block(renderDetail(product), p.currentTitle)).toContain(d.rateSource.mock);
   });
 });
 
 describe('Over real API responses: all-CUP product, empty list, missing product', () => {
-  it('an all-CUP product needs no rate: "Solo CUP" chip, no rates used, and a historical basis equal to the purchase', async () => {
+  it('an all-CUP product needs no rate: no remark, no rates used, and a historical basis equal to the purchase', async () => {
     const r = rig('products-cup', null);
     const created = await r.create(productBody({}, { purchaseAmount: '500', purchaseCurrency: 'CUP', rateSnapshot: undefined }));
     const product = await detailOf(await r.get(created.id));
-    expect(chips(renderCard(product))).toEqual([['none', p.onlyCup]]);
+    expect(chips(renderCard(product))).toEqual([]);
+    expect(cell(renderCard(product), p.changeLabel)).toBe(p.changeNone);
     const html = renderDetail(product);
     expect(block(html, p.currentTitle)).toContain(p.noRateNeeded);
     expect(block(html, p.historicalTitle)).toContain('<data value="500">');

@@ -153,3 +153,8 @@ export function replacementCost(input: ReplacementCostInput, rates: readonly Rat
     breakdown: Object.freeze([purchaseLine, ...additionalLines]) as readonly [PurchaseCostLine, ...AdditionalCostLine[]],
   });
 }
+
+/** What the additional costs of a replacement cost add up to in CUP: the same lines and the same exact addition as `totalCostCup`. */
+export function additionalCostsCup({ breakdown }: Pick<ReplacementCost, 'breakdown'>): Decimal {
+  return breakdown.reduce((sum, line) => (line.kind === 'ADDITIONAL' ? add(sum, line.totalCup) : sum), ZERO);
+}

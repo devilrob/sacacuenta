@@ -79,10 +79,11 @@ describe('Edit form: loads through the existing API and shows non-basis fields o
   it('ARC-COST-3: no acquisition-basis control, label or value in the normal edit form; a note points to the correction flow', async () => {
     const { id, product } = await seeded('p06t05-edit-nobasis');
     const html = render(product, initialState(editInitialValues(product)));
-    expect(html).not.toMatch(/acquisition|type="radio"|type="date"/);
+    expect(html).not.toMatch(/acquisition|type="date"/);
+    for (const [radio] of html.matchAll(/<input[^>]*type="radio"[^>]*>/g)) expect(radio).toMatch(/id="e-marginMode-/);
     for (const label of [f.purchaseAmountLabel, f.purchaseCurrencyLabel, f.amountBasisLegend, f.quantityPurchasedLabel, f.purchasedAtLabel, f.snapshotLabel, f.reasonLabel]) expect(html, label).not.toContain(label);
     for (const label of [f.nameLabel, f.notesLabel, f.quantityOnHandLabel, f.marginModeLabel, f.marginPercentLabel, f.roundingModeLabel, f.roundingStepLabel]) expect(html, label).toContain(`>${label}<`);
-    expect(html).toContain(`<div class="form-note" role="note"><p class="form-note__line">${f.editBasisNote}</p><a class="products__back" href="/products/${id}/edit/correct">${f.correctLink}</a></div>`);
+    expect(html).toContain(`<div class="notice form-note" role="note"><p class="form-note__line">${f.editBasisNote}</p><a class="products__back" href="/products/${id}/edit/correct">${f.correctLink}</a></div>`);
     expect(html).toContain(`>${f.submitEdit}</button>`);
     expect(html).toContain(`<a class="products__back" href="/products/${id}">${f.cancel}</a>`);
   });
@@ -116,7 +117,7 @@ describe('Edit submission (existing PATCH /api/products/{id})', () => {
     const { rig, id, product } = await seeded('p06t05-edit-extras', true);
     expect(product.savedExtras).toHaveLength(1);
     const html = render(product, initialState(editInitialValues(product)));
-    expect(html).toContain(`<legend class="form-section__legend">${f.savedExtrasLegend}</legend>`);
+    expect(html).toContain(`<legend class="section-title form-section__legend">${f.savedExtrasLegend}</legend>`);
     expect(html).toContain(`«Transporte»`);
     let state = initialState(editInitialValues(product));
     state = formReducer(state, { type: 'toggleRemove', id: product.savedExtras[0]!.id });
@@ -135,7 +136,7 @@ describe('Edit submission (existing PATCH /api/products/{id})', () => {
     const result = await mutate(rig.fetch, patchRequest(id, state.values));
     expect(result).toEqual({ kind: 'invalid', issues: [{ path: 'name', code: 'TOO_SHORT' }] });
     const html = render(product, formReducer(state, { type: 'result', result }));
-    expect(html).toContain(`<p id="e-name-error" class="form-field__error">${d.productFieldError.TOO_SHORT}</p>`);
+    expect(html).toContain(`<p id="e-name-error" class="field__error">${d.productFieldError.TOO_SHORT}</p>`);
     expect(html).not.toContain('This field');
   });
 
@@ -145,7 +146,7 @@ describe('Edit submission (existing PATCH /api/products/{id})', () => {
     expect(result).toEqual({ kind: 'basisImmutable' });
     const html = render(product, formReducer(initialState(editInitialValues(product)), { type: 'result', result }));
     expect(html).toContain(
-      `<div class="form-alert" role="alert"><p class="form-alert__message">${f.basisImmutable}</p><a class="products__back" href="/products/${id}/edit/correct">${f.correctLink}</a></div>`,
+      `<div class="notice notice--bad form-alert" role="alert"><p class="form-alert__message">${f.basisImmutable}</p><a class="products__back" href="/products/${id}/edit/correct">${f.correctLink}</a></div>`,
     );
     expect(html).not.toContain('Acquisition fields cannot be patched');
     expect(((await rig.get(id)).acquisition as { purchaseAmount: string }).purchaseAmount).toBe('100');

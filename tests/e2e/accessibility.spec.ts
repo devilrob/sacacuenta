@@ -42,7 +42,7 @@ test.afterAll(async () => {
 });
 
 /** The plan's axe pages, plus the form routes for the viewport check. */
-const AXE_PAGES = () => ['/', '/calculator', '/products', '/products/new', detailPath];
+const AXE_PAGES = () => ['/', '/rates', '/privacy', '/products', '/products/new', detailPath];
 const ALL_PAGES = () => [...AXE_PAGES(), `${detailPath}/edit`, `${detailPath}/edit/correct`, `${detailPath}/edit/delete`];
 
 /** Waits until client-loaded product content (or the form) is on the page, so audits see the real content. */
@@ -53,7 +53,7 @@ async function settle(page: Page, path: string): Promise<void> {
   if (path.endsWith('/edit') || path.endsWith('/correct') || path.endsWith('/delete') || path.endsWith('/new')) await expect(page.locator('form')).toBeVisible();
 }
 
-test('axe: 0 serious and 0 critical violations on /, /calculator, /products, /products/new and the product detail (320 and 1024 px)', async ({ browser }) => {
+test('axe: 0 serious and 0 critical violations on /, /rates, /privacy, /products, /products/new and the product detail (320 and 1024 px)', async ({ browser }) => {
   const results: Record<string, unknown> = {};
   for (const width of [320, 1024]) {
     const context = await browser.newContext({ storageState: state, viewport: { width, height: 800 } });
@@ -93,12 +93,12 @@ test('viewports 320, 375, 768, 1024: no horizontal scroll (document scrollWidth 
 /** The document-order tabbable elements (one stop per radio group), as a keyboard user should meet them. */
 async function tabbables(page: Page): Promise<string[]> {
   return page.evaluate(() => {
-    const selector = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const selector = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
     const seenGroups = new Set<string>();
     const out: string[] = [];
     for (const el of Array.from(document.querySelectorAll<HTMLElement>(selector))) {
-      const style = getComputedStyle(el);
-      if (style.visibility === 'hidden' || style.display === 'none' || el.closest('[hidden]')) continue;
+      // Also what an ancestor hides: the navigation of the other width, and what is folded away.
+      if (!el.checkVisibility({ visibilityProperty: true })) continue;
       if (el instanceof HTMLInputElement && el.type === 'radio') {
         const group = document.querySelectorAll<HTMLInputElement>(`input[type="radio"][name="${CSS.escape(el.name)}"]`);
         const checked = Array.from(group).find((r) => r.checked);
