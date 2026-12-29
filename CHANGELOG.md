@@ -15,7 +15,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - Failures, waits, the last success and new currencies are told in the administration in the name of the source they came from, real or simulated, whatever is configured now. Those recorded before this was stored name nobody.
 - New public interface. The first page is the calculator: cost, profit and the selling price at once, with the sum written out. On a phone the price stays in sight while typing.
 - Currency converter, in the same page as the calculator.
-- When the site has no usable rate for a currency, the calculator accepts the reader's own rate, only for that calculation. It is never stored as a rate of the site nor attributed to anyone.
+- When the site has no usable rate for a currency, the calculator accepts the reader's own rate, only for that calculation. It is told as "Tasa personal", also in the copied prices and in the product it is saved with. It never replaces a usable rate of the site, nor becomes one.
 - "Precio en otras monedas", under the suggested price of the calculator and of each product: the same price in every currency and payment method the site offers with a usable rate, with the value, source, state and age of each rate. Currencies without a usable rate are named and get no figure. "Copiar precios" copies them as text, with old and manual rates marked.
 - `GET /api/products/{id}` adds `meta.rates`: the public rates, as in `GET /api/rates`, from the same moment as the valuation.
 - "Guardar como producto" takes the calculation to the form of a new product.

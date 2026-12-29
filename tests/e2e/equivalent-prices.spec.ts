@@ -94,6 +94,46 @@ test('the reader\'s own rate gives its equivalent only in that calculation, and 
   await expect(row(page, 'MXN')).toHaveCount(0);
 });
 
+test('a personal rate stays in its calculation and its product: public rates, other visits and other products do not see it', async ({ browser }) => {
+  const context = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
+  const page = await context.newPage();
+  const site = async () => ((await (await page.request.get(`${server.baseURL}/api/rates`)).json()) as { data: { rates: { code: string; cupPerUnit: string | null; source: string | null }[] } }).data.rates.map(({ code, cupPerUnit, source }) => ({ code, cupPerUnit, source }));
+  const before = await site();
+  await open(page, '/');
+  await page.getByLabel(c.amountLabel).fill('10');
+  await page.getByLabel(c.currencyLabel).selectOption('MXN');
+  await page.getByLabel(c.ownRateLabel.replace('{0}', 'MXN')).fill('25');
+  await page.getByText(q.title).click();
+  await page.getByRole('button', { name: q.copy }).click();
+  await expect(page.locator('.equivalents__status')).toHaveText(q.copied);
+  const copied = (await page.evaluate(() => navigator.clipboard.readText())).split('\n');
+  expect(copied).toContain('13 MXN (Tasa personal)');
+  expect(copied).toContain('0,813 MLC (Tasa manual. Puesta hace 3 h)');
+  await page.getByRole('button', { name: c.save }).click();
+  await page.getByLabel(f.nameLabel).fill('Con tasa personal');
+  await page.getByLabel(f.quantityOnHandLabel).fill('1');
+  await page.getByLabel(f.quantityPurchasedLabel).fill('1');
+  await page.getByRole('button', { name: f.submitCreate }).click();
+  await page.waitForURL(/\/products\/[0-9a-f-]{36}$/);
+  await expect(page.locator('section.product-block--historical')).toContainText('25 CUP · Tasa personal');
+  // It is the rate of the purchase: today's price still needs a rate of the site.
+  await expect(page.locator('section.product-block--current')).toContainText(d.products.statusUnavailable.replace('{0}', 'MXN'));
+  await expect(page.locator('.equivalents')).toHaveCount(0);
+  const other = await page.request.post(`${server.baseURL}/api/products`, {
+    headers: { origin: server.baseURL },
+    data: { name: 'Otro', quantityOnHand: 1, marginPercent: '30', acquisition: { purchaseAmount: '12.50', purchaseCurrency: 'USD', amountBasis: 'PER_UNIT', quantityPurchased: 1, purchasedAt: '2026-01-15', rateSnapshot: { cupPerUnit: '1' } }, additionalCosts: [] },
+  });
+  await open(page, `/products/${((await other.json()) as { data: { id: string } }).data.id}`);
+  await expect(page.locator('.product-summary')).toContainText('8.125 CUP'); // the site's rate, not the personal one of the purchase
+  await page.getByText(q.title).click();
+  await expect(row(page, 'MXN')).toHaveCount(0);
+  expect(await site()).toEqual(before);
+  await open(page, '/');
+  await page.getByLabel(c.currencyLabel).selectOption('MXN');
+  await expect(page.getByLabel(c.ownRateLabel.replace('{0}', 'MXN'))).toHaveValue('');
+  await context.close();
+});
+
 test('copies the prices with what must be known of each rate, and says so; a new price can be copied again', async ({ browser }) => {
   const context = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
   const page = await context.newPage();

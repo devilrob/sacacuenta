@@ -69,7 +69,7 @@ describe('Over real API responses: normal product (FRESH, provider rates, snapsh
     expect(hist).toContain(`100 USD ${d.productBasis.PER_LOT}`);
     // the recorded, user-typed snapshot (API source "user"), not today's 710 — and not attributed to a provider
     expect(product.valuation!.historical.rateSnapshot).toEqual({ cupPerUnit: '700.00', source: 'user', isMock: false });
-    expect(hist).toContain(`<dt>${p.snapshotLabel}</dt><dd>700 ${d.rates.unit}</dd>`);
+    expect(hist).toContain(`<dt>${p.snapshotLabel}</dt><dd>700 ${d.rates.unit} · ${d.rateSource.user}</dd>`);
     expect(hist).not.toContain(d.rateSource.provider);
     expect(hist).toContain(`<data value="${historical.historicalBasisCup}">`);
     expect(historical.historicalBasisCup).toBe('70000');

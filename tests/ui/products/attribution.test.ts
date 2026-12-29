@@ -74,7 +74,7 @@ describe('Product detail: the recorded acquisition snapshot', () => {
   });
 
   it.each([
-    ['user (P06T04-B-001)', snap('user'), null],
+    ['user (P06T04-B-001)', snap('user'), d.rateSource.user],
     ['manual', snap('manual'), d.rateSource.manual],
     ['mock', snap('mock', true), d.rateSource.mock],
     ['another source', snap('something-new'), null],
@@ -96,7 +96,7 @@ describe('Product detail: the recorded acquisition snapshot', () => {
     const html = renderDetail(product(snap('user'), { source: 'eltoque' }));
     const hist = block(html, p.historicalTitle);
     expect(hist).not.toMatch(/elTOQUE|Fuente|proveedor|Tasas referenciales/);
-    expect(hist).toContain(`<dt>${p.snapshotLabel}</dt><dd>690 ${d.rates.unit}</dd>`);
+    expect(hist).toContain(`<dt>${p.snapshotLabel}</dt><dd>690 ${d.rates.unit} · ${d.rateSource.user}</dd>`);
     expect(block(html, p.currentTitle)).toContain(LINK); // the current rate IS from the provider, in its own block
   });
 });

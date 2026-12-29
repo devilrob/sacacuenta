@@ -96,6 +96,17 @@ describe('which rates are used', () => {
     expect(texts('5200', used.rates)).toEqual(['10,40 USD', '13 MLC', '8,67 EUR']);
     expect(copiedNote(used.rates[1]!, d)).toBe(d.rateSource.user);
     expect(quickCalculate({ ...form, currency: 'USD' }, '', rates).rates).toEqual(rates);
+    const labels = [d.rateSource.user, d.rateSource.manual, d.rateFallback.manual, d.rateSource.provider, d.rateAttributionName.eltoque];
+    expect(new Set(labels).size).toBe(labels.length);
+    expect(textToCopy('5200', equivalentPrices('5200', used.rates).prices, d).split('\n')).toContain('13 MLC (Tasa personal)');
+  });
+
+  it('a personal rate never replaces a rate of the site that can be used, whatever its source or age', () => {
+    for (const site of [rate('EUR', '600'), rate('EUR', '600', { status: 'STALE', freshness: 'STALE', isFallback: true }), manual('EUR', '600'), manual('EUR', '600', { isFallback: true })]) {
+      const used = quickCalculate({ ...initialForm('EUR'), amount: '10', marginPercent: '30' }, '1', [site]);
+      expect(used.rates).toEqual([site]);
+      expect(used.outcome.kind === 'ok' && serializeDecimal(used.outcome.valuation.price.price)).toBe('7800');
+    }
   });
 
   it('takes the resolver\'s word at every step: automatic, outdated, manual backup, expired; hidden currencies are left out', async () => {

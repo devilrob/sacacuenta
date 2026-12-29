@@ -174,11 +174,11 @@ function formatDate(date: string): string {
 /**
  * Provenance of the ACQUISITION snapshot. The snapshot records `user` when the rate was typed by the
  * user (the only source the product API writes), otherwise the source of a resolved rate. Only what the record itself proves is
- * stated: mock data and a manual rate keep their labels; any other source — `user` above all — gets no provenance text,
- * never a rate-provider claim. The snapshot value itself is always shown.
+ * stated: mock data, a manual rate and a personal one (saved by the user with this product) have their labels; any other source gets no provenance
+ * text, never a rate-provider claim. The snapshot value itself is always shown.
  */
 const snapshotSourceLabel = (source: string, isMock: boolean, d: Dictionary): string | null =>
-  isMock ? d.rateSource.mock : source === 'manual' ? d.rateSource.manual : null;
+  isMock ? d.rateSource.mock : source === 'manual' ? d.rateSource.manual : source === 'user' ? d.rateSource.user : null;
 
 /* ------------------------------------------------------------------------------------------------------------------ */
 /* View models                                                                                                         */
