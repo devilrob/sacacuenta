@@ -51,6 +51,8 @@ export const es = {
     observedAt: 'Fecha del dato: {0}, {1} (hora de La Habana)',
     notPublished: 'elTOQUE no publica esta moneda ahora.',
     notPublishedSimulated: 'El elTOQUE simulado no publica esta moneda ahora.',
+    /** The notice is older than the record of where each one comes from. */
+    notPublishedUnverified: 'No se publica ahora, según un dato guardado de origen sin confirmar.',
     calculationSimulated: '{0} (cálculo simulado)',
   },
   /** How elTOQUE computed a value; keys are the calculation identifiers. */
@@ -81,6 +83,7 @@ export const es = {
     mock: 'Fuente: datos de prueba',
     manual: 'Fuente: tasa manual',
     provider: 'Fuente: proveedor de tasas',
+    unknown: 'Fuente: sin confirmar. No consta si el dato es real o de prueba.',
   },
   /**
    * Canonical attribution for rates whose recorded source is the keyed id (6.1): SacaCuenta's

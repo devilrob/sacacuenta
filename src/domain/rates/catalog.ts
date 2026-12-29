@@ -46,6 +46,8 @@ export interface ProviderAnswer {
   readonly unidentified: number;
   /** Entries the answer carried, of any kind. When absent it is the sum of the three lists above. */
   readonly received?: number;
+  /** Entries discarded because their code came more than once, all of them counted. Their codes are in `rejectedCodes`, once each. */
+  readonly repeated?: number;
   /** The values are invented: they come from a simulated source. */
   readonly isMock?: boolean;
 }
@@ -70,6 +72,12 @@ export interface CurrentRatesProvider {
   quota(): ProviderQuota | null;
 }
 
+/**
+ * Who said something that is stored: the real service, a simulation, or nobody knows, because it was written before the origin was recorded. It is a
+ * stored fact, never deduced from the provider configured now. What is `UNKNOWN` is attributed to nobody.
+ */
+export type Origin = 'PROVIDER' | 'SIMULATION' | 'UNKNOWN';
+
 /** An instrument as it is stored. */
 export interface StoredInstrument extends PublishedInstrument {
   /** Was it in the last valid answer? */
@@ -80,6 +88,10 @@ export interface StoredInstrument extends PublishedInstrument {
   readonly ownerVisible: boolean | null;
   /** The value is simulated. */
   readonly isMock: boolean;
+  /** Origin of the value. */
+  readonly origin: Origin;
+  /** Origin of the last observation that it is not published; `null` while it is. It can differ from the origin of the value. */
+  readonly withdrawalOrigin: Origin | null;
   /** First time an administrator offered an instrument outside the built-in list; from then on products may use it. */
   readonly activatedAt: string | null;
   readonly firstSeenAt: string;
@@ -110,6 +122,10 @@ export interface SyncState {
   /** The synchronization whose values are current, or `null`: after a failure, or when an earlier one never got its result stored. */
   readonly current: SyncAttempt | null;
   readonly wait: ProviderWait | null;
+  /** Origin of the last valid answer. */
+  readonly answerOrigin: Origin;
+  /** Origin of the last answer that could say what is not published: every entry had a readable code. */
+  readonly absenceOrigin: Origin;
 }
 
 export interface AppliedAnswer {

@@ -55,6 +55,7 @@ describe('reading of GET /v2/tasas', () => {
     const result = parse(answer([rate('USD', 111), rate('EUR', 120), rate('EUR', 90), rate('EUR', 91)]));
     expect(result.instruments.map((instrument) => instrument.code)).toEqual(['USD']);
     expect(result.rejectedCodes).toEqual(['EUR']);
+    expect(result).toMatchObject({ received: 4, repeated: 3 });
   });
 
   it('a usable type with a code the rate tables cannot hold is listed without a value', () => {

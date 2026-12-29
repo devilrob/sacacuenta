@@ -42,6 +42,9 @@ export const SITE: Readonly<Record<EltoqueStatus['instruments'][number]['site'],
   NOT_USABLE: 'No se usa',
 };
 
+/** Who says that it is not published, when that is not the real service. */
+export const withdrawalNote = (origin: EltoqueStatus['instruments'][number]['origin']): string => (origin === 'SIMULATION' ? ' (simulado)' : origin === 'UNKNOWN' ? ' (sin confirmar)' : '');
+
 export function stateMessage(status: EltoqueStatus): Message {
   const { connection } = status;
   if (connection === null) return { tone: 'warn', title: 'Apagado', text: 'Este servidor no usa elTOQUE (RATE_PROVIDER). Las tasas manuales funcionan igual.' };
@@ -76,7 +79,12 @@ function outcomeMessage(action: 'test' | 'sync', result: ActionResult, published
   const wait = duration(result.retryInSeconds ?? 60);
   switch (result.outcome) {
     case 'OK': {
-      const rejected = (result.rejected ?? 0) === 0 ? '' : ` ${plural(result.rejected ?? 0, 'dato llegó dañado y se ignoró', 'datos llegaron dañados y se ignoraron')}.`;
+      const repeated = result.repeated ?? 0;
+      const damaged = (result.rejected ?? 0) - repeated;
+      const rejected = [
+        damaged === 0 ? '' : ` ${plural(damaged, 'dato llegó dañado y se ignoró', 'datos llegaron dañados y se ignoraron')}.`,
+        repeated === 0 ? '' : ` ${repeated} datos llegaron con la moneda repetida y se descartaron todos.`,
+      ].join('');
       const tone = rejected === '' ? 'ok' : 'warn';
       const accepted = result.rates ?? 0;
       const counts = `En esta respuesta: ${plural(result.received ?? 0, 'dato recibido', 'datos recibidos')}, ${plural(accepted, 'tasa aceptada', 'tasas aceptadas')}.`;

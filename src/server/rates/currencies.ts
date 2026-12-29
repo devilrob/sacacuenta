@@ -1,5 +1,5 @@
 /** Author: Roberto Martin — www.getconnection.us */
-import { isEligible, isUsableInstrument, isWantedVisible, type InstrumentRepository, type StoredInstrument } from '../../domain/rates/catalog';
+import { isEligible, isUsableInstrument, isWantedVisible, type InstrumentRepository, type Origin, type StoredInstrument } from '../../domain/rates/catalog';
 import { CURRENCIES, isCurrencyCode, isQuotableCurrency } from '../../domain/rates/currencies';
 import type { QuotableCurrencyCode } from '../../domain/rates/manual';
 import type { RateQuote } from '../../domain/rates/model';
@@ -13,6 +13,9 @@ import { createInstrumentRepository } from '../db/instrument-repository';
  */
 
 type Catalog = Pick<InstrumentRepository, 'list'>;
+
+/** `source` of an automatic value stored before its origin was recorded. It is not an id of any provider, so nothing attributes it. */
+export const UNKNOWN_SOURCE = 'unknown';
 
 const BUILT_IN = CURRENCIES.filter((currency) => currency.quotable).map((currency) => currency.code as QuotableCurrencyCode);
 
@@ -35,8 +38,8 @@ export interface CatalogRule {
   readonly ineligible: boolean;
   /** The last valid answer did not include it. */
   readonly notPublished: boolean;
-  /** What is known about it comes from a simulation. */
-  readonly simulated: boolean;
+  /** Who said the last thing known about it: its value while it is published, otherwise its withdrawal. */
+  readonly origin: Origin;
   /** The last automatic value that may still be used, or `null`. */
   readonly lastKnown: RateQuote | null;
 }
@@ -45,12 +48,13 @@ export interface CatalogRule {
  * The rules of the catalog as it is now. Once a valid answer exists, elTOQUE's value of a code is the one in the catalog and only while it is published:
  * a history row of a withdrawn currency is never a price again. Before the first answer (`null` here) the history is all there is.
  */
-export function catalogRules(catalog: Catalog): ((code: string, latestSnapshot: () => RateQuote | null) => CatalogRule) | null {
+export function catalogRules(catalog: Pick<InstrumentRepository, 'list' | 'syncState'>): ((code: string, latestSnapshot: () => RateQuote | null) => CatalogRule) | null {
   const instruments = catalog.list();
   if (instruments.length === 0) return null;
   const stored = new Map(instruments.map((instrument) => [instrument.code, instrument]));
   const hidden = hiddenCodes({ list: () => instruments });
-  const anySimulated = instruments.some((instrument) => instrument.isMock);
+  // A currency that was never announced has no row: its absence is what the last complete answer said.
+  const absence = catalog.syncState()?.absenceOrigin ?? 'UNKNOWN';
   return (code, latestSnapshot) => {
     const instrument = stored.get(code);
     const snapshot = latestSnapshot();
@@ -59,11 +63,17 @@ export function catalogRules(catalog: Catalog): ((code: string, latestSnapshot: 
       hidden: hidden.has(code),
       ineligible: instrument !== undefined && !isEligible(instrument),
       notPublished: instrument?.published !== true,
-      simulated: instrument?.isMock ?? anySimulated,
+      origin: instrument === undefined ? absence : (instrument.withdrawalOrigin ?? instrument.origin),
       lastKnown: snapshot !== null && snapshot.source !== 'eltoque' ? snapshot : publishedQuote(instrument),
     };
   };
 }
+
+/** What a resolved rate says about the catalog, whichever source its value has. */
+export const catalogProvenance = ({ notPublished, hidden, origin }: CatalogRule) => ({ notPublished, hidden, simulated: origin === 'SIMULATION', unverified: origin === 'UNKNOWN' });
+
+/** Is it an automatic value of the catalog? Only those have a calculation. */
+export const isCatalogSource = (source: string | null): boolean => source === 'eltoque' || source === UNKNOWN_SOURCE;
 
 /** The value of a published, usable instrument as a quote; otherwise `null`. */
 function publishedQuote(instrument: StoredInstrument | undefined): RateQuote | null {
@@ -73,7 +83,7 @@ function publishedQuote(instrument: StoredInstrument | undefined): RateQuote | n
     cupPerUnit: instrument.cupPerUnit,
     observedAt: instrument.observedAt,
     fetchedAt: instrument.fetchedAt,
-    source: 'eltoque',
+    source: instrument.origin === 'UNKNOWN' ? UNKNOWN_SOURCE : 'eltoque',
     isMock: instrument.isMock,
   };
 }

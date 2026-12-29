@@ -8,6 +8,7 @@ import {
   type AppliedAnswer,
   type InstrumentKind,
   type InstrumentRepository,
+  type Origin,
   type ProviderAnswer,
   type RateCalculation,
   type StoredInstrument,
@@ -18,7 +19,7 @@ import { PROVIDER_HEALTH_CATEGORIES, type ProviderHealthCategory } from '../../d
 import { migrationExecutor, type Database, type SqlRow } from './connection';
 
 /**
- * SQLite adapter of the `InstrumentRepository` port over `migrations/0011_provider_instruments.sql`, `0012` and `0013`, on the one managed connection. A
+ * SQLite adapter of the `InstrumentRepository` port over `migrations/0011_provider_instruments.sql`, `0012` to `0014`, on the one managed connection. A
  * history row goes to `rate_snapshots` only when a value changes or its last row is a day old, so asking every few minutes does not grow
  * the database; how recent the current value is comes from `provider_instruments.observed_at`.
  * Whether a value belongs to the last answer comes from `provider_instruments.sync_id` and `provider_sync_state`, written in one transaction.
@@ -65,7 +66,7 @@ export function createInstrumentRepository(db: Database): InstrumentRepository {
             `INSERT INTO provider_instruments (provider, code, name, kind, calculation, cup_per_unit, published, visible, first_seen_at, observed_at, fetched_at, unpublished_at, is_mock, sync_id)
              VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, NULL, ?, ?)
              ON CONFLICT (provider, code) DO UPDATE SET name = excluded.name, kind = excluded.kind, calculation = excluded.calculation, cup_per_unit = excluded.cup_per_unit,
-               published = 1, visible = excluded.visible, observed_at = excluded.observed_at, fetched_at = excluded.fetched_at, unpublished_at = NULL, is_mock = excluded.is_mock, sync_id = excluded.sync_id`,
+               published = 1, visible = excluded.visible, observed_at = excluded.observed_at, fetched_at = excluded.fetched_at, unpublished_at = NULL, unpublished_is_mock = NULL, is_mock = excluded.is_mock, sync_id = excluded.sync_id`,
             PROVIDER,
             code,
             name,
@@ -101,22 +102,27 @@ export function createInstrumentRepository(db: Database): InstrumentRepository {
         // Absence means "no longer published", except for an entry that came malformed, or when one could not even be identified.
         if (answer.unidentified === 0) {
           const present = new Set([...answer.instruments.map((instrument) => instrument.code), ...answer.rejectedCodes]);
-          for (const { code, published } of before.values()) {
-            if (!published || present.has(code)) continue;
-            sql.run('UPDATE provider_instruments SET published = 0, unpublished_at = ? WHERE provider = ? AND code = ?', answer.receivedAt, PROVIDER, code);
-            unpublished.push(code);
+          const origin = originOf(isMock);
+          for (const { code, published, withdrawalOrigin } of before.values()) {
+            // Already withdrawn by the same source: that observation, with its date, stands. By another one, or by nobody knows whom: this is the one that counts.
+            if (present.has(code) || (!published && withdrawalOrigin === origin)) continue;
+            sql.run('UPDATE provider_instruments SET published = 0, unpublished_at = ?, unpublished_is_mock = ? WHERE provider = ? AND code = ?', answer.receivedAt, isMock, PROVIDER, code);
+            if (published) unpublished.push(code);
           }
         }
         const at = attempt?.at ?? answer.receivedAt;
         sql.run(
-          `INSERT INTO provider_sync_state (provider, attempt_id, attempt_at, outcome, current_id, current_at) VALUES (?, ?, ?, 'SUCCESS', ?, ?)
+          `INSERT INTO provider_sync_state (provider, attempt_id, attempt_at, outcome, current_id, current_at, answer_is_mock, absence_is_mock) VALUES (?, ?, ?, 'SUCCESS', ?, ?, ?, ?)
            ON CONFLICT (provider) DO UPDATE SET attempt_id = excluded.attempt_id, attempt_at = excluded.attempt_at, outcome = 'SUCCESS', error_category = NULL,
-             current_id = excluded.current_id, current_at = excluded.current_at, wait_from = NULL, wait_until = NULL, unknown_waits = 0`,
+             current_id = excluded.current_id, current_at = excluded.current_at, wait_from = NULL, wait_until = NULL, unknown_waits = 0,
+             answer_is_mock = excluded.answer_is_mock, absence_is_mock = coalesce(excluded.absence_is_mock, absence_is_mock)`,
           PROVIDER,
           setId,
           at,
           setId,
           at,
+          isMock,
+          answer.unidentified === 0 ? isMock : null,
         );
         within?.();
         return { changes, discovered, unpublished };
@@ -170,6 +176,9 @@ export function createInstrumentRepository(db: Database): InstrumentRepository {
   };
 }
 
+/** The stored mark of an origin. */
+const originOf = (isMock: unknown): Origin => (isMock === 1 ? 'SIMULATION' : isMock === 0 ? 'PROVIDER' : 'UNKNOWN');
+
 function toInstrument(row: SqlRow): StoredInstrument {
   const text = (key: string): string => {
     const value = row[key];
@@ -182,6 +191,7 @@ function toInstrument(row: SqlRow): StoredInstrument {
   if (!(INSTRUMENT_KINDS as readonly string[]).includes(kind) || (calculation !== null && !(RATE_CALCULATIONS as readonly string[]).includes(calculation))) {
     throw new TypeError('provider_instruments returned an unexpected row shape');
   }
+  const syncId = optional('sync_id');
   return {
     code: text('code'),
     name: text('name'),
@@ -192,12 +202,15 @@ function toInstrument(row: SqlRow): StoredInstrument {
     visible: row['visible'] === 1,
     ownerVisible: row['owner_visible'] === null ? null : row['owner_visible'] === 1,
     isMock: row['is_mock'] === 1,
+    // Without the identity of a synchronization, 0 may only be the default that 0012 gave to the rows it found: it proves nothing.
+    origin: syncId === null && row['is_mock'] === 0 ? 'UNKNOWN' : originOf(row['is_mock']),
+    withdrawalOrigin: row['published'] === 1 ? null : originOf(row['unpublished_is_mock']),
     activatedAt: optional('activated_at'),
     firstSeenAt: text('first_seen_at'),
     observedAt: text('observed_at'),
     fetchedAt: text('fetched_at'),
     unpublishedAt: optional('unpublished_at'),
-    syncId: optional('sync_id'),
+    syncId,
   };
 }
 
@@ -221,5 +234,7 @@ function toSyncState(row: SqlRow): SyncState {
     attempt: id === null || at === null || outcome === null ? null : { id, at, outcome, errorCategory: category as ProviderHealthCategory | null },
     current: currentId === null || currentAt === null ? null : { id: currentId, at: currentAt },
     wait: from === null || until === null ? null : { from, until, unknownWaits },
+    answerOrigin: originOf(row['answer_is_mock']),
+    absenceOrigin: originOf(row['absence_is_mock']),
   };
 }

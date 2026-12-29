@@ -1,7 +1,7 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import { parseDecimal, toNumberForDisplay } from '../../domain/calc';
 import type { Dictionary } from '../../i18n';
-import { fallbackNote, formatAge, rateAttribution, shownStatus, type RateAttribution } from '../../ui/rates/model';
+import { fallbackNote, formatAge, rateAttribution, shownStatus, sourceText, type RateAttribution } from '../../ui/rates/model';
 
 /**
  * Product screens: reading the EXISTING product API (representation + `valuation`, ARC-ENT-11)
@@ -150,8 +150,6 @@ function formatDate(date: string): string {
   return /^\d{4}-\d{2}-\d{2}$/.test(date) ? DATE_DISPLAY.format(new Date(`${date}T00:00:00Z`)) : date;
 }
 
-const sourceLabel = (source: string, isMock: boolean, d: Dictionary): string =>
-  isMock ? d.rateSource.mock : source === 'manual' ? d.rateSource.manual : d.rateSource.provider;
 
 /**
  * Provenance of the ACQUISITION snapshot. The snapshot records `user` when the rate was typed by the
@@ -296,7 +294,11 @@ export function toCurrentView(current: ApiCurrent, d: Dictionary): CurrentView {
       value: rate.cupPerUnit,
       status: shownStatus(rate, d),
       statusLabel: d.rateStatus[shownStatus(rate, d)],
-      notes: [...(rate.source === null || rateAttribution(rate.source, rate.isMock, d) !== null ? [] : [sourceLabel(rate.source, rate.isMock, d)]), ...(typeof rate.ageSeconds === 'number' ? [formatAge(rate.ageSeconds, d.rates)] : []), ...(rate.isFallback ? [fallbackNote(rate.source, d)] : [])],
+      notes: [
+        rateAttribution(rate.source, rate.isMock, d) === null ? sourceText(rate, d.rateSource) : null,
+        typeof rate.ageSeconds === 'number' ? formatAge(rate.ageSeconds, d.rates) : null,
+        rate.isFallback ? fallbackNote(rate.source, d) : null,
+      ].filter((note) => note !== null),
       attribution: rateAttribution(rate.source, rate.isMock, d),
     })),
   };

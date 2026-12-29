@@ -1,6 +1,6 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import { createHash } from 'node:crypto';
-import type { AppliedAnswer, CurrentRatesProvider, InstrumentRepository, ProviderAnswer, ProviderQuota, ProviderWait, SyncAttempt } from '../../domain/rates/catalog';
+import type { AppliedAnswer, CurrentRatesProvider, InstrumentRepository, ProviderAnswer, ProviderQuota, ProviderWait, SyncAttempt, SyncState as StoredSyncState } from '../../domain/rates/catalog';
 import { ProviderAuthFailed, ProviderInvalidResponse, ProviderRateLimited } from '../../domain/rates/errors';
 import type { ProviderHealthRepository } from '../../domain/rates/provider-health';
 import type { EltoqueCredential } from '../config';
@@ -16,7 +16,8 @@ import { providerErrorCategory, type ProviderErrorCategory } from './service';
  * - After a rejected key the automatic calls stop until the key changes, or a test or manual synchronization works.
  * - Waits inside the process are measured on a monotonic clock, so adjusting the server's clock neither shortens nor stretches them.
  * - The wait of a 429, also one a connection test got, is stored: after a restart the rest of it is respected, by the server's clock and never longer
- *   than the original wait. After a restart, too: a success keeps its interval, and a synchronization that got a 429 waits at least one; any other
+ *   than the original wait. After a restart, too: a success keeps its interval, unless it came from a simulation and
+ *   the real service is configured now, or the other way round; and a synchronization that got a 429 waits at least one; any other
  *   failure is tried at once. The rejected key and the one-minute pause of the buttons live in memory.
  * - A failure never removes or changes a stored rate. It only stops being the current one.
  *
@@ -47,8 +48,10 @@ export interface SyncResult {
   readonly received: number | null;
   /** Accepted: entries with a value that can be used as a rate, for `OK`. Says nothing about their age or whether the site shows them. */
   readonly rates: number | null;
-  /** Entries the answer carried malformed, for `OK`. */
+  /** Discarded: every entry that was malformed or whose code came more than once, for `OK`. The rest of `received` was accepted or is of a type that is not used. */
   readonly rejected: number | null;
+  /** How many of `rejected` had a code that came more than once. */
+  readonly repeated?: number | null;
   /** What a synchronization changed; `null` for a test, which stores no rate. */
   readonly applied: AppliedAnswer | null;
   /** `false`: this outcome is right, but the database refused to store it, so a restart will not know it. */
@@ -148,11 +151,14 @@ export function createProviderSync(deps: ProviderSyncDependencies): ProviderSync
     return waitUntil !== null && waitUntil > monotonic() ? waitUntil : null;
   }
 
+  /** The last valid answer came from what is configured now: the success of a simulation says nothing about the real service, nor the other way round. */
+  const ownAnswer = (state: StoredSyncState): boolean => state.answerOrigin === (provider.simulated === true ? 'SIMULATION' : 'PROVIDER');
+
   function dueAt(): number {
     if (nextAt === null) {
       const state = instruments.syncState();
       const attempt = state?.attempt ?? null;
-      const spaced = (attempt?.outcome === 'SUCCESS' && state?.current != null) || attempt?.errorCategory === 'ProviderRateLimited' ? attempt : null;
+      const spaced = (attempt?.outcome === 'SUCCESS' && state?.current != null && ownAnswer(state)) || attempt?.errorCategory === 'ProviderRateLimited' ? attempt : null;
       // Also on the server's clock: never more than one interval, wherever that clock is.
       const remaining = spaced === null ? 0 : Date.parse(spaced.at) + intervalMs - clock.now().getTime();
       nextAt = monotonic() + Math.min(Math.max(remaining, 0), intervalMs);
@@ -248,11 +254,14 @@ export function createProviderSync(deps: ProviderSyncDependencies): ProviderSync
     waitUntil = null;
     unknownWaits = 0;
     rejectedKey = null;
+    const received = answer.received ?? answer.instruments.length + answer.rejectedCodes.length + answer.unidentified;
     const result = {
       ...plain('OK'),
-      received: answer.received ?? answer.instruments.length + answer.rejectedCodes.length + answer.unidentified,
+      received,
       rates: answer.instruments.filter((instrument) => instrument.cupPerUnit !== null).length,
-      rejected: answer.rejectedCodes.length + answer.unidentified,
+      // Entries, not codes: one code can come several times.
+      rejected: received - answer.instruments.length,
+      repeated: answer.repeated ?? 0,
     };
     if (attempt === null) {
       // The next 429 starts again from the shortest wait, also after a restart. The stored wait itself is already over.
@@ -289,14 +298,15 @@ export function createProviderSync(deps: ProviderSyncDependencies): ProviderSync
 
   /** What the stored state says about the last synchronization, apart from the key and the wait. */
   function storedState(): SyncState {
-    const attempt = instruments.syncState()?.attempt ?? null;
-    if (attempt === null) return 'PENDING';
+    const state = instruments.syncState();
+    const attempt = state?.attempt ?? null;
+    if (state === null || attempt === null) return 'PENDING';
     if (attempt.outcome === 'PENDING') {
       if (awaited?.id === attempt.id) return awaited.before;
       // This process may still know the outcome it could not store.
       return lastOutcome === null || lastOutcome === 'OK' || lastOutcome === 'WAIT' ? 'INTERRUPTED' : lastOutcome;
     }
-    if (attempt.outcome === 'SUCCESS') return 'OK';
+    if (attempt.outcome === 'SUCCESS') return ownAnswer(state) ? 'OK' : 'PENDING';
     if (lastOutcome === 'CLOCK_SKEW') return 'CLOCK_SKEW';
     switch (attempt.errorCategory) {
       case 'ProviderInvalidResponse':

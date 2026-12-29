@@ -36,8 +36,10 @@ export interface RateProvenance {
   readonly calculation?: RateCalculation | null;
   /** The provider's last valid answer did not include this currency. */
   readonly notPublished?: boolean;
-  /** What the provider says about this currency, a withdrawal included, comes from a simulation. `isMock` is only about the value. */
+  /** What was last said about this currency, its value or its withdrawal, comes from a simulation. `isMock` is only about the value. */
   readonly simulated?: boolean;
+  /** The same, when it is not known whether it came from the real service or from a simulation. */
+  readonly unverified?: boolean;
   /** Not offered on the public site; it still values the products that already use it. */
   readonly hidden?: boolean;
   /** The provider now classifies this instrument as something that is never priced, so no source gives it a rate. */

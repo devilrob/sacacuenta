@@ -9,7 +9,7 @@ import type { ProviderHealthRepository } from '../../domain/rates/provider-healt
 import type { RateSnapshotRepository } from '../../domain/rates/repository';
 import { resolveRate, unavailableRate, type ResolvedRate } from '../../domain/rates/resolver';
 import type { RatesConfig } from '../config/rates';
-import { catalogRules } from './currencies';
+import { catalogProvenance, catalogRules, isCatalogSource } from './currencies';
 
 /**
  * Rate refresh orchestration and resolution (ARC-RATE-4/6/9/10/11, ARC-STACK-3). No background scheduler:
@@ -74,7 +74,7 @@ export interface RateServiceDependencies {
    * service: a withdrawn automatic value does not come back from the history, and a hidden currency stays hidden. What it said about each currency
    * (withdrawn, how it was calculated) is still told.
    */
-  readonly catalog?: Pick<InstrumentRepository, 'list'>;
+  readonly catalog?: Pick<InstrumentRepository, 'list' | 'syncState'>;
 }
 
 export interface RateService {
@@ -204,7 +204,7 @@ export function createRateService(deps: RateServiceDependencies): ObservableRate
 
   function resolve(code: QuotableCurrencyCode, now: Date, rules: ReturnType<typeof catalogRules>): ResolvedRate {
     const rule = rules?.(code, () => snapshots.latest(code));
-    if (rule?.ineligible === true) return { ...unavailableRate(code), hidden: true, ineligible: true, notPublished: rule.notPublished, simulated: rule.simulated };
+    if (rule?.ineligible === true) return { ...unavailableRate(code), ...catalogProvenance(rule), hidden: true, ineligible: true };
     const active = manualRates.activeFor(code, now);
     const rate = resolveRate({
       code,
@@ -217,8 +217,8 @@ export function createRateService(deps: RateServiceDependencies): ObservableRate
     });
     if (rule === undefined) return rate;
     // The catalog says nothing about the value of another fetched source.
-    if (rate.source !== null && rate.source !== 'manual' && rate.source !== 'eltoque') return { ...rate, hidden: rule.hidden };
-    return { ...rate, hidden: rule.hidden, notPublished: rule.notPublished, simulated: rule.simulated, calculation: rate.source === 'eltoque' ? (rule.instrument?.calculation ?? null) : null };
+    if (rate.source !== null && rate.source !== 'manual' && !isCatalogSource(rate.source)) return { ...rate, hidden: rule.hidden };
+    return { ...rate, ...catalogProvenance(rule), calculation: isCatalogSource(rate.source) ? (rule.instrument?.calculation ?? null) : null };
   }
 
   const currentRules = (): ReturnType<typeof catalogRules> => (catalog === undefined ? null : catalogRules(catalog));

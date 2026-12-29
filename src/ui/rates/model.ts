@@ -26,8 +26,10 @@ export type RateView = {
   readonly calculation?: 'MEDIAN' | 'EMA' | null;
   /** The provider answers, but no longer (or not) with this currency. */
   readonly notPublished?: boolean;
-  /** What the provider says about this currency comes from a simulation. */
+  /** What was last said about this currency comes from a simulation. */
   readonly simulated?: boolean;
+  /** It is not known whether that came from the real service or from a simulation. */
+  readonly unverified?: boolean;
 };
 
 /** The dictionary sections the rate screen reads (src/i18n). */
@@ -49,12 +51,13 @@ export type RatesDictionary = {
     readonly observedAt: string;
     readonly notPublished: string;
     readonly notPublishedSimulated: string;
+    readonly notPublishedUnverified: string;
     readonly calculationSimulated: string;
   };
   readonly rateCalculation: Readonly<Record<'MEDIAN' | 'EMA', string>>;
   readonly rateStatus: Readonly<Record<RateStatus, string>>;
   readonly rateStatusHelp: Readonly<Record<RateStatus, string>>;
-  readonly rateSource: { readonly mock: string; readonly manual: string; readonly provider: string };
+  readonly rateSource: { readonly mock: string; readonly manual: string; readonly provider: string; readonly unknown: string };
   /** Fallback notes keyed by the recorded source id; any other source uses `rates.fallback`. */
   readonly rateFallback: Readonly<Record<string, string>>;
   /** Attribution tables keyed by the recorded source id: the line with `{0}` for the name, the name, the link target. */
@@ -69,6 +72,10 @@ export function calculationText({ calculation, isMock }: Pick<RateView, 'calcula
   const text = copy.rateCalculation[calculation];
   return isMock ? copy.rates.calculationSimulated.replace(PLACEHOLDER, text) : text;
 }
+
+/** Who no longer publishes the currency. Only a withdrawal known to come from the real service names it. */
+export const notPublishedText = ({ simulated, unverified }: Pick<RateView, 'simulated' | 'unverified'>, copy: RatesDictionary['rates']): string =>
+  simulated ? copy.notPublishedSimulated : unverified ? copy.notPublishedUnverified : copy.notPublished;
 
 /** The three attribution tables of the dictionary (a whole dictionary satisfies it). */
 export type RateAttributionCopy = Pick<RatesDictionary, 'rateAttribution' | 'rateAttributionName' | 'rateAttributionUrl'>;
@@ -126,7 +133,7 @@ export function rateAttribution(source: string | null, isMock: boolean, copy: Ra
  * Source line: mock data is always labelled as such (ARC-RATE-5); a source identifier with its own dictionary entry
  * (the manual rate) uses it; any other provider gets the generic provider wording. No source when UNAVAILABLE.
  */
-export function sourceText(rate: RateView, copy: RatesDictionary['rateSource']): string | null {
+export function sourceText(rate: Pick<RateView, 'source' | 'isMock'>, copy: RatesDictionary['rateSource']): string | null {
   if (rate.source === null) return null;
   if (rate.isMock) return copy.mock;
   const bySource: Readonly<Record<string, string>> = copy;

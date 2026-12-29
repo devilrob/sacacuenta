@@ -2,7 +2,7 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import { useCallback, useEffect, useState } from 'react';
 import { leaveIfSignedOut } from '../session-expired';
-import { CALCULATION, KIND, SITE, STATUS_URL, actionUrl, ago, instrumentUrl, manualRateUrl, pending, postRequest, resultMessage, stateMessage, type ActionResult, type EltoqueStatus, type Message } from './logic';
+import { CALCULATION, KIND, SITE, STATUS_URL, actionUrl, ago, instrumentUrl, manualRateUrl, pending, postRequest, resultMessage, stateMessage, withdrawalNote, type ActionResult, type EltoqueStatus, type Message } from './logic';
 import { ERROR, duration, named, value } from '../words';
 
 const FAILED: Message = { tone: 'bad', title: 'No se pudo completar.', text: 'Inténtalo de nuevo.' };
@@ -73,7 +73,9 @@ export function EltoqueAdmin() {
   const { connection, summary, instruments, recentErrors, simulated } = status;
   const name = named('elTOQUE', simulated);
   /** Left from a demonstration on a server that now asks the real service. */
-  const leftovers = simulated ? [] : instruments.filter((instrument) => instrument.isMock).map((instrument) => instrument.code);
+  const leftovers = simulated ? [] : instruments.filter((instrument) => instrument.isMock || instrument.origin === 'SIMULATION').map((instrument) => instrument.code);
+  /** Stored before the origin was recorded. The next synchronization settles it. */
+  const unverified = instruments.filter((instrument) => instrument.origin === 'UNKNOWN').map((instrument) => instrument.code);
   const state = stateMessage(status);
   const crypto = instruments.filter((instrument) => instrument.site === 'NOT_USABLE');
   const todo = pending(status);
@@ -89,6 +91,11 @@ export function EltoqueAdmin() {
       {leftovers.length === 0 ? null : (
         <p className="eltoque__note eltoque__note--warn" role="note" data-testid="leftovers">
           <strong>Quedan datos inventados</strong> de una simulación anterior: {leftovers.join(', ')}. No vienen de elTOQUE.
+        </p>
+      )}
+      {unverified.length === 0 ? null : (
+        <p className="eltoque__note eltoque__note--warn" role="note" data-testid="unverified">
+          <strong>Datos de origen sin confirmar:</strong> {unverified.join(', ')}. Se guardaron antes de anotar si eran reales o simulados. Se corrige con la próxima sincronización.
         </p>
       )}
       {connection === null ? null : (
@@ -188,7 +195,7 @@ export function EltoqueAdmin() {
                       {instrument.isMock ? <span className="eltoque__muted"> simulado</span> : null}
                     </td>
                     <td data-label="Cálculo">{gone ? '—' : (CALCULATION[instrument.calculation ?? ''] ?? 'Sin indicar')}</td>
-                    <td data-label="En el sitio">{SITE[instrument.site]}{gone && instrument.hidden ? ' y oculta' : ''}{instrument.unpublishedAt === null ? null : <span className="eltoque__muted">, desde {ago(instrument.unpublishedAt, now).toLowerCase()}</span>}</td>
+                    <td data-label="En el sitio">{SITE[instrument.site]}{gone ? withdrawalNote(instrument.origin) : ''}{gone && instrument.hidden ? ' y oculta' : ''}{instrument.unpublishedAt === null ? null : <span className="eltoque__muted">, desde {ago(instrument.unpublishedAt, now).toLowerCase()}</span>}</td>
                     <td>
                       {gone ? <a href={manualRateUrl(instrument.code)} aria-label={`Poner tasa manual de ${instrument.code}`}>Tasa manual</a> : null}
                       {gone && !instrument.hidden ? null : (
@@ -206,7 +213,7 @@ export function EltoqueAdmin() {
           {simulated ? (
             <p className="eltoque__muted">Fuente: simulación. Son valores inventados, no tasas de elTOQUE.</p>
           ) : (
-            <p className="eltoque__muted">Fuente: <a href="https://eltoque.com/tasas-de-cambio-cuba" rel="noreferrer">elTOQUE</a>. Tasas referenciales del mercado informal, sin modificar.{leftovers.length === 0 ? '' : ' Las marcadas como simuladas son inventadas.'}</p>
+            <p className="eltoque__muted">Fuente: <a href="https://eltoque.com/tasas-de-cambio-cuba" rel="noreferrer">elTOQUE</a>. Tasas referenciales del mercado informal, sin modificar.{leftovers.length === 0 ? '' : ' Lo marcado como simulado es inventado.'}</p>
           )}
         </section>
       )}

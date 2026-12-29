@@ -24,6 +24,6 @@ export const ERROR: Readonly<Record<string, string>> = {
 export const named = (text: string, simulated: boolean): string => (simulated ? text.replaceAll('elTOQUE', 'elTOQUE simulado') : text);
 
 /** Where a rate comes from, by its `source`. */
-export const SOURCE: Readonly<Record<string, string>> = { manual: 'Manual', eltoque: 'elTOQUE' };
+export const SOURCE: Readonly<Record<string, string>> = { manual: 'Manual', eltoque: 'elTOQUE', unknown: 'Sin confirmar' };
 /** The configured provider, by its `kind`. */
 export const PROVIDER: Readonly<Record<string, string>> = { eltoque: 'elTOQUE', mock: 'datos de prueba' };

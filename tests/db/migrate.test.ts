@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { closeDatabase, openDatabase } from '../../src/server/db';
+import { createInstrumentRepository } from '../../src/server/db/instrument-repository';
 import { migrationExecutor } from '../../src/server/db/connection';
 import {
   MigrationError,
@@ -146,7 +147,7 @@ describe('runMigrations: fresh apply and clean re-run (ARC-DB-2, ARC-DB-5)', () 
     const dataDir = tempDir();
     const at = new Date('2026-09-21T01:02:03.456Z');
     const result = runMigrations(openDatabase({ dataDir }), { migrationsDir: REAL_MIGRATIONS, now: () => at });
-    expect(result.applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+    expect(result.applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
     expect(tables(dataDir)).toEqual(['ad_clicks', 'ad_impressions', 'ad_slots', 'ad_tracking_uses', 'admin_audit', 'admin_sessions', 'advertisers', 'campaign_slots', 'campaigns', 'creatives', 'daily_counters', 'manual_rates', 'product_acquisition_versions', 'product_additional_costs', 'products', 'provider_health', 'provider_instruments', 'provider_sync_state', 'rate_snapshots', 'schema_migrations', 'sessions', 'users']);
     const rows = inspect(dataDir, (db) => db.prepare('SELECT id, name, checksum, applied_at FROM schema_migrations').all());
     expect(rows).toEqual([
@@ -163,6 +164,7 @@ describe('runMigrations: fresh apply and clean re-run (ARC-DB-2, ARC-DB-5)', () 
       { id: 11, name: 'provider_instruments', checksum: sha256(readFileSync(join(REAL_MIGRATIONS, '0011_provider_instruments.sql'))), applied_at: '2026-09-21T01:02:03.456Z' },
       { id: 12, name: 'instrument_decisions', checksum: sha256(readFileSync(join(REAL_MIGRATIONS, '0012_instrument_decisions.sql'))), applied_at: '2026-09-21T01:02:03.456Z' },
       { id: 13, name: 'provider_sync_state', checksum: sha256(readFileSync(join(REAL_MIGRATIONS, '0013_provider_sync_state.sql'))), applied_at: '2026-09-21T01:02:03.456Z' },
+      { id: 14, name: 'withdrawal_provenance', checksum: sha256(readFileSync(join(REAL_MIGRATIONS, '0014_withdrawal_provenance.sql'))), applied_at: '2026-09-21T01:02:03.456Z' },
     ]);
   });
 
@@ -269,7 +271,7 @@ describe('checksum mismatch (ARC-DB-2 refuse to start, ARC-DB-3 never edit an ap
     const discovered = discoverMigrations(REAL_MIGRATIONS);
     expect(sha256(readFileSync(join(REAL_MIGRATIONS, REAL_FILE)))).toBe(discovered[0]?.checksum);
     expect(sha256(readFileSync(join(REAL_MIGRATIONS, REAL_FILE_2)))).toBe(discovered[1]?.checksum);
-    expect(readdirSync(REAL_MIGRATIONS)).toEqual([REAL_FILE, REAL_FILE_2, '0003_manual_rates.sql', '0004_inventory.sql', '0005_ads.sql', '0006_ad_tracking_uses.sql', '0007_admin_sessions.sql', '0008_admin_audit.sql', '0009_provider_health.sql', '0010_daily_counters.sql', '0011_provider_instruments.sql', '0012_instrument_decisions.sql', '0013_provider_sync_state.sql']);
+    expect(readdirSync(REAL_MIGRATIONS)).toEqual([REAL_FILE, REAL_FILE_2, '0003_manual_rates.sql', '0004_inventory.sql', '0005_ads.sql', '0006_ad_tracking_uses.sql', '0007_admin_sessions.sql', '0008_admin_audit.sql', '0009_provider_health.sql', '0010_daily_counters.sql', '0011_provider_instruments.sql', '0012_instrument_decisions.sql', '0013_provider_sync_state.sql', '0014_withdrawal_provenance.sql']);
   });
 });
 
@@ -467,7 +469,7 @@ describe('areMigrationsCurrent (readiness helper, ARC-OBS-3)', () => {
 describe('migrateOnStartup (the startup gate the instrumentation hook awaits)', () => {
   it('opens the database, applies everything and reports the applied ids', async () => {
     const dataDir = tempDir();
-    expect(await migrateOnStartup({ dataDir, migrationsDir: REAL_MIGRATIONS })).toEqual({ status: 'complete', applied: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13] });
+    expect(await migrateOnStartup({ dataDir, migrationsDir: REAL_MIGRATIONS })).toEqual({ status: 'complete', applied: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14] });
     expect(await migrateOnStartup({ dataDir, migrationsDir: REAL_MIGRATIONS })).toEqual({ status: 'complete', applied: [] });
   });
 
@@ -693,7 +695,7 @@ describe('identity schema 0001 (ARC-ENT-1, ARC-ENT-2 users, ARC-ENT-3 sessions)'
     const statements = text.replace(/^--.*$/gm, '').split(';').map((s) => s.trim()).filter(Boolean);
     expect(statements.map((s) => s.split(/\s+/).slice(0, 3).join(' '))).toEqual(['CREATE TABLE users', 'CREATE TABLE sessions', 'CREATE INDEX sessions_user_id_idx']);
     expect(text).not.toMatch(/\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRIGGER|VIEW|BEGIN|COMMIT)\b/i);
-    expect(readdirSync(REAL_MIGRATIONS)).toEqual(['0001_identity.sql', '0002_rate_snapshots.sql', '0003_manual_rates.sql', '0004_inventory.sql', '0005_ads.sql', '0006_ad_tracking_uses.sql', '0007_admin_sessions.sql', '0008_admin_audit.sql', '0009_provider_health.sql', '0010_daily_counters.sql', '0011_provider_instruments.sql', '0012_instrument_decisions.sql', '0013_provider_sync_state.sql']);
+    expect(readdirSync(REAL_MIGRATIONS)).toEqual(['0001_identity.sql', '0002_rate_snapshots.sql', '0003_manual_rates.sql', '0004_inventory.sql', '0005_ads.sql', '0006_ad_tracking_uses.sql', '0007_admin_sessions.sql', '0008_admin_audit.sql', '0009_provider_health.sql', '0010_daily_counters.sql', '0011_provider_instruments.sql', '0012_instrument_decisions.sql', '0013_provider_sync_state.sql', '0014_withdrawal_provenance.sql']);
   });
 });
 
@@ -714,7 +716,7 @@ describe('0012 instrument decisions, over a database that ran 0011', () => {
     }
     const old = 'provider, code, name, kind, calculation, cup_per_unit, published, visible, activated_at, first_seen_at, observed_at, fetched_at, unpublished_at';
     const snapshot = sql.all(`SELECT ${old} FROM provider_instruments ORDER BY code`);
-    expect(runMigrations(db, { migrationsDir: REAL_MIGRATIONS }).applied).toEqual([12, 13]);
+    expect(runMigrations(db, { migrationsDir: REAL_MIGRATIONS }).applied).toEqual([12, 13, 14]);
     expect(sql.all(`SELECT ${old} FROM provider_instruments ORDER BY code`)).toEqual(snapshot);
     const decided = Object.fromEntries(sql.all('SELECT code, owner_visible, is_mock FROM provider_instruments').map((row) => [row['code'], row['owner_visible']]));
     expect(decided).toEqual({ USD: null, CAD: 0, GBP: 1, CHF: 0, JPY: 0, SEK: null, BTC: null });
@@ -736,7 +738,7 @@ describe('0013 synchronization state, over a database that ran 0012 (the previou
     health.forEach(([provider, time, category], index) => sql.run('INSERT INTO provider_health VALUES (?, ?, ?, ?, ?)', id(index), provider, time, category === null ? 'SUCCESS' : 'FAILURE', category));
     const old = () => [sql.all('SELECT provider, code, name, kind, calculation, cup_per_unit, published, visible, activated_at, first_seen_at, observed_at, fetched_at, unpublished_at, owner_visible, is_mock FROM provider_instruments'), sql.all('SELECT * FROM provider_health ORDER BY rowid')];
     const rows = old();
-    expect(runMigrations(db, { migrationsDir: REAL_MIGRATIONS }).applied).toEqual([13]);
+    expect(runMigrations(db, { migrationsDir: REAL_MIGRATIONS }).applied).toEqual([13, 14]);
     expect(old()).toEqual(rows);
     expect(sql.all('SELECT sync_id FROM provider_instruments')).toEqual([{ sync_id: null }]);
     return { sql, id, state: sql.all('SELECT * FROM provider_sync_state') };
@@ -744,7 +746,7 @@ describe('0013 synchronization state, over a database that ran 0012 (the previou
 
   it('keeps the attempt written last, whatever its time, and calls no old value current', () => {
     const { state, id } = upgraded([['eltoque-v2', '2026-12-26T11:00:00.000Z', null], ['eltoque-v2', '2026-12-26T09:00:00.000Z', 'ProviderRateLimited'], ['mock-rate-provider', '2026-12-26T12:00:00.000Z', null]]);
-    expect(state).toEqual([{ provider: 'eltoque', attempt_id: id(1), attempt_at: '2026-12-26T09:00:00.000Z', outcome: 'FAILURE', error_category: 'ProviderRateLimited', current_id: null, current_at: null, wait_from: null, wait_until: null, unknown_waits: 0 }]);
+    expect(state).toEqual([{ provider: 'eltoque', attempt_id: id(1), attempt_at: '2026-12-26T09:00:00.000Z', outcome: 'FAILURE', error_category: 'ProviderRateLimited', current_id: null, current_at: null, wait_from: null, wait_until: null, unknown_waits: 0, answer_is_mock: null, absence_is_mock: null }]);
     expect(upgraded([['eltoque-v2', '2026-12-26T11:00:00.000Z', null]]).state).toMatchObject([{ outcome: 'SUCCESS', current_id: null }]);
   });
 
@@ -757,5 +759,47 @@ describe('0013 synchronization state, over a database that ran 0012 (the previou
     expect(insert('SUCCESS', null, id(2))).toThrow(/CHECK/); // another one is current
     expect(insert('SUCCESS', 'ProviderTimeout', id(1))).toThrow(/CHECK/);
     expect(insert('SUCCESS', null, id(1))).not.toThrow();
+  });
+});
+
+describe('0014 origin of the withdrawals, over a database that ran 0013 (the previous candidate)', () => {
+  const at = '2026-12-28T10:00:00.000Z';
+  const [current, older] = ['00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002'];
+  /** code, published, is_mock, sync_id */
+  const upgraded = (rows: readonly (readonly [string, 0 | 1, 0 | 1, string | null])[]) => {
+    closeDatabase(); // one open database at a time
+    const before = tempDir();
+    for (const name of readdirSync(REAL_MIGRATIONS).filter((file) => file < '0014')) copyFileSync(join(REAL_MIGRATIONS, name), join(before, name));
+    const db = openDatabase({ dataDir: tempDir() });
+    runMigrations(db, { migrationsDir: before });
+    const sql = migrationExecutor(db);
+    for (const [code, published, isMock, syncId] of rows) {
+      sql.run("INSERT INTO provider_instruments VALUES ('eltoque', ?, ?, 'CURRENCY', 'MEDIAN', '500', ?, 1, NULL, ?, ?, ?, ?, NULL, ?, ?)", code, code, published, at, at, at, published === 1 ? null : at, isMock, syncId);
+    }
+    sql.run("INSERT INTO provider_sync_state (provider, attempt_id, attempt_at, outcome, current_id, current_at) VALUES ('eltoque', ?, ?, 'SUCCESS', ?, ?)", current, at, current, at);
+    const old = () => sql.all('SELECT code, name, cup_per_unit, published, unpublished_at, is_mock, sync_id FROM provider_instruments ORDER BY code');
+    const values = old();
+    expect(runMigrations(db, { migrationsDir: REAL_MIGRATIONS }).applied).toEqual([14]);
+    expect(old()).toEqual(values);
+    const instruments = createInstrumentRepository(db);
+    return { sql, state: instruments.syncState(), origins: Object.fromEntries(instruments.list().map((row) => [row.code, [row.origin, row.withdrawalOrigin]])) };
+  };
+
+  it('keeps what is certain and calls unknown whatever was not recorded, never real', () => {
+    const { sql, state, origins } = upgraded([['CAD', 0, 0, older], ['EUR', 1, 1, null], ['MXN', 1, 0, null], ['USD', 1, 0, current], ['ZELLE', 0, 1, older]]);
+    expect(origins).toEqual({
+      CAD: ['PROVIDER', 'UNKNOWN'], // the value was real; who withdrew it was not stored
+      EUR: ['SIMULATION', null],
+      MXN: ['UNKNOWN', null], // no identity: 0 may be the default of 0012
+      USD: ['PROVIDER', null],
+      ZELLE: ['SIMULATION', 'UNKNOWN'],
+    });
+    expect(state).toMatchObject({ current: { id: current }, answerOrigin: 'PROVIDER', absenceOrigin: 'UNKNOWN' });
+    expect(() => sql.run('UPDATE provider_instruments SET unpublished_is_mock = 2')).toThrow(/CHECK/);
+  });
+
+  it('knows the last answer of a demonstration as simulated, and one without values as unknown', () => {
+    expect(upgraded([['USD', 1, 1, current]]).state?.answerOrigin).toBe('SIMULATION');
+    expect(upgraded([['USD', 1, 1, older]]).state?.answerOrigin).toBe('UNKNOWN');
   });
 });

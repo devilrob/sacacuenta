@@ -5,7 +5,7 @@ import type { ProviderHealthLog } from '../../domain/rates/provider-health';
 import type { RateSnapshotRepository } from '../../domain/rates/repository';
 import { resolveRate, unavailableRate, type ResolvedRate } from '../../domain/rates/resolver';
 import type { RatesConfig } from '../config/rates';
-import { catalogRules, quotableCodes } from './currencies';
+import { catalogProvenance, catalogRules, isCatalogSource, quotableCodes } from './currencies';
 import type { ObservableRateService, RateServiceClock, RefreshRecord } from './service';
 
 /**
@@ -55,7 +55,7 @@ export function createStoredRateService(deps: StoredRateServiceDependencies): Ob
       // Another source's history (`mock` in development) says nothing about this provider.
       const rule = rules?.(code, () => null);
       const instrument = rule?.instrument;
-      const provenance = { notPublished: rule?.notPublished ?? false, hidden: rule?.hidden ?? false, simulated: rule?.simulated ?? false, calculation: null };
+      const provenance = { ...(rule === undefined ? { notPublished: false, hidden: false, simulated: false, unverified: false } : catalogProvenance(rule)), calculation: null };
       if (rule?.ineligible === true) return { ...unavailableRate(code), ...provenance, ineligible: true };
       const lastKnown = rule === undefined ? snapshots.latest(code) : rule.lastKnown;
       const active = manualRates.activeFor(code, now);
@@ -68,7 +68,7 @@ export function createStoredRateService(deps: StoredRateServiceDependencies): Ob
         lastKnown,
         fallback: active.FALLBACK,
       });
-      return { ...rate, ...provenance, calculation: rate.source === 'eltoque' ? (instrument?.calculation ?? null) : null };
+      return { ...rate, ...provenance, calculation: isCatalogSource(rate.source) ? (instrument?.calculation ?? null) : null };
     });
   }
 

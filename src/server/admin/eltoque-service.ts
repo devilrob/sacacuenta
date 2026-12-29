@@ -77,13 +77,15 @@ export function eltoqueStatus(deps: AdminEltoqueDeps) {
   const rates = deps.rates.snapshotRates();
   const stored = deps.instruments.list();
   const known = new Set<string>(rates.map((rate) => rate.code));
+  const simulated = deps.sync?.simulated === true;
+  const absence = deps.instruments.syncState()?.absenceOrigin ?? 'UNKNOWN';
   const neverPublished = stored.length === 0 ? [] : rates.filter((rate) => !stored.some((instrument) => instrument.code === rate.code));
   const usable = rates.filter((rate) => rate.hidden !== true);
   const priced = usable.filter((rate) => rate.status === 'FRESH' || rate.status === 'STALE');
   return {
     active: deps.sync !== null,
     /** The server is configured with a simulated elTOQUE: everything it says is invented, also before the first answer. */
-    simulated: deps.sync?.simulated === true,
+    simulated,
     connection: deps.sync?.status() ?? null,
     recentErrors: deps.health.recentFailures(PROVIDER_ID, RECENT_ERRORS).map(({ at, errorCategory }) => ({ at, category: errorCategory })),
     instruments: [
@@ -97,19 +99,21 @@ export function eltoqueStatus(deps: AdminEltoqueDeps) {
         unpublishedAt: instrument.unpublishedAt,
         /** The stored value is invented; it can outlive the simulation it came from. */
         isMock: instrument.isMock,
+        /** Who said the last thing known about it: its value while it is published, otherwise its withdrawal. */
+        origin: instrument.withdrawalOrigin ?? instrument.origin,
         site: siteState(instrument, known.has(instrument.code)),
         /** Hidden by the administrator; also said of one that is no longer published, so that it can be shown again with a manual rate. */
         hidden: instrument.ownerVisible === false,
       })),
-      ...neverPublished.map(({ code }) => ({ code, name: code, kind: null, calculation: null, cupPerUnit: null, observedAt: null, unpublishedAt: null, isMock: false, site: 'NOT_PUBLISHED' as const, hidden: false })),
+      ...neverPublished.map(({ code }) => ({ code, name: code, kind: null, calculation: null, cupPerUnit: null, observedAt: null, unpublishedAt: null, isMock: false, origin: absence, site: 'NOT_PUBLISHED' as const, hidden: false })),
     ],
     summary: {
       offered: usable.length,
       priced: priced.length,
       /** Rates a visitor sees now with a valid value of elTOQUE, whichever synchronization brought it. Not a count of any one answer. */
-      publishedFromProvider: publishedFromProvider(rates),
+      publishedFromProvider: publishedFromProvider(rates, simulated),
       withoutRate: usable.filter((rate) => !priced.includes(rate)).map((rate) => rate.code),
-      stale: usable.filter((rate) => rate.status === 'STALE' && rate.source === 'eltoque').map((rate) => rate.code),
+      stale: usable.filter((rate) => rate.status === 'STALE' && rate.source === 'eltoque' && rate.isMock === simulated).map((rate) => rate.code),
       manualInUse: usable.filter((rate) => rate.source === 'manual' && !rate.isFallback).map((rate) => rate.code),
       fallbackInUse: usable.filter((rate) => rate.source === 'manual' && rate.isFallback).map((rate) => rate.code),
       oldManualRates: rates
@@ -148,9 +152,9 @@ async function readChange(request: Request, requestId: string, options: AdminElt
 
 const invalidBody = (requestId: string): Response => adminJson({ error: { code: 'VALIDATION_FAILED', message: 'The request is invalid.', requestId } }, 400, requestId);
 
-/** Rates a visitor sees now with a value of elTOQUE that is still valid: not hidden, not expired and not replaced by a manual one. */
-const publishedFromProvider = (rates: readonly ResolvedRate[]): number =>
-  rates.filter((rate) => rate.hidden !== true && rate.source === 'eltoque' && (rate.status === 'FRESH' || rate.status === 'STALE')).length;
+/** Rates a visitor sees now with a value of the configured elTOQUE, real or simulated, that is still valid: not hidden, not expired and not replaced by a manual one. */
+const publishedFromProvider = (rates: readonly ResolvedRate[], simulated: boolean): number =>
+  rates.filter((rate) => rate.hidden !== true && rate.source === 'eltoque' && rate.isMock === simulated && (rate.status === 'FRESH' || rate.status === 'STALE')).length;
 
 /** `POST …/test` and `POST …/sync`. The outcome is data (`200`): a provider failure is not a failure of this request. */
 export async function handleEltoqueAction(request: Request, action: 'test' | 'sync', options: AdminEltoqueOptions = {}): Promise<Response> {

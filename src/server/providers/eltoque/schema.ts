@@ -144,7 +144,8 @@ export function parseCurrentRates(body: unknown, receivedAt: Date): ProviderAnsw
 
   const instruments = new Map<string, PublishedInstrument>();
   const rejected = new Set<string>();
-  const seen = new Set<string>();
+  /** Entries of each readable code. */
+  const seen = new Map<string, number>();
   let unidentified = 0;
   for (const entry of entries as unknown[]) {
     const code = isPlainObject(entry) ? entry['moneda'] : undefined;
@@ -153,12 +154,13 @@ export function parseCurrentRates(body: unknown, receivedAt: Date): ProviderAnsw
       continue;
     }
     // The same code twice is a contradiction: neither value is trusted.
-    if (seen.has(code)) {
+    const times = (seen.get(code) ?? 0) + 1;
+    seen.set(code, times);
+    if (times > 1) {
       instruments.delete(code);
       rejected.add(code);
       continue;
     }
-    seen.add(code);
     const kind = KINDS.get(entry['tipo']) ?? 'OTHER';
     const usable = isUsableInstrument(kind, code);
     const cupPerUnit = usable ? exactRate(entry['valor']) : null;
@@ -166,5 +168,6 @@ export function parseCurrentRates(body: unknown, receivedAt: Date): ProviderAnsw
     else instruments.set(code, { code, name: nameOf(entry['nombre'], code), kind, calculation: CALCULATIONS.get(entry['calculo']) ?? null, cupPerUnit });
   }
   if (![...instruments.values()].some((instrument) => instrument.cupPerUnit !== null)) throw invalid();
-  return { observedAt: new Date(observed).toISOString(), receivedAt: receivedAt.toISOString(), instruments: [...instruments.values()], rejectedCodes: [...rejected], unidentified, received: entries.length };
+  const repeated = [...seen.values()].reduce((total, times) => (times > 1 ? total + times : total), 0);
+  return { observedAt: new Date(observed).toISOString(), receivedAt: receivedAt.toISOString(), instruments: [...instruments.values()], rejectedCodes: [...rejected], unidentified, received: entries.length, repeated };
 }

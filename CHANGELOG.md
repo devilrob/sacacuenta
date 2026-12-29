@@ -9,7 +9,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - `/admin/eltoque`: state of the connection, connection test, synchronization on demand, reported request limit, recent errors, and the currencies elTOQUE publishes. A new currency is not public until the administrator activates it.
 - `ELTOQUE_API_TOKEN_FILE`: the elTOQUE token in a protected file, which can be added or replaced without a restart. `ELTOQUE_SYNC_INTERVAL_SECONDS`: how often rates are synchronized (default 10 minutes).
 - Each rate shows its date in Havana time and whether elTOQUE calculated it as a median or a moving average. `GET /api/rates` has three new fields: `calculation`, `notPublished` and `freshness` (`FRESH` or `STALE` by age alone). `status` keeps its meaning.
-- `ELTOQUE_SIMULATED=true` for demonstrations against a simulated API: every page says so, also before the first rate arrives, and nothing invented is attributed to elTOQUE. `GET /api/rates` adds `meta.simulated`, and `simulated` in each currency the simulation says something about.
+- `ELTOQUE_SIMULATED=true` for demonstrations against a simulated API: every page says so, also before the first rate arrives, and nothing invented is attributed to elTOQUE. `GET /api/rates` adds `meta.simulated`, and `simulated` in each currency whose value or withdrawal comes from the simulation.
+- The origin of each value and of each withdrawal is stored with it: real, simulated, or unknown when it was stored before this was recorded. It does not depend on the configured provider. What is unknown is attributed to nobody: `GET /api/rates` marks it with `unverified`, and such a value has `source: "unknown"`.
+- The result of a synchronization counts apart the entries received, the rates accepted, and the entries discarded because they were damaged or their currency came more than once.
 
 ### Changed
 - Rates are synchronized in the background. Visitors never wait for elTOQUE.
@@ -24,7 +26,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 ### Removed
 - elTOQUE API v1.
 
-The database gets two new tables (migrations 0011 to 0013). To go back to 1.0.2, restore a backup made before the upgrade.
+The database gets two new tables (migrations 0011 to 0014). To go back to 1.0.2, restore a backup made before the upgrade.
 
 ## [1.0.2] - 2026-12-26
 

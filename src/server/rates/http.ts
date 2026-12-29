@@ -215,8 +215,10 @@ export interface ApiRate {
   readonly calculation: ResolvedRate['calculation'] | null;
   /** The provider answers, but without this currency. */
   readonly notPublished: boolean;
-  /** Present only when what the provider says about this currency, `notPublished` included, comes from a simulation. */
+  /** Present only when what was last said about this currency, `notPublished` included, comes from a simulation. */
   readonly simulated?: true;
+  /** Present only when it is not known whether that came from the real service or from a simulation. A value then has `source: "unknown"`. */
+  readonly unverified?: true;
 }
 
 function toApiRate(rate: ResolvedRate): ApiRate {
@@ -233,6 +235,7 @@ function toApiRate(rate: ResolvedRate): ApiRate {
     calculation: rate.calculation ?? null,
     notPublished: rate.notPublished ?? false,
     ...(rate.simulated === true ? { simulated: true as const } : {}),
+    ...(rate.unverified === true ? { unverified: true as const } : {}),
   };
 }
 
