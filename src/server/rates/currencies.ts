@@ -33,6 +33,10 @@ export interface CatalogRule {
   readonly instrument: StoredInstrument | undefined;
   readonly hidden: boolean;
   readonly ineligible: boolean;
+  /** The last valid answer did not include it. */
+  readonly notPublished: boolean;
+  /** What is known about it comes from a simulation. */
+  readonly simulated: boolean;
   /** The last automatic value that may still be used, or `null`. */
   readonly lastKnown: RateQuote | null;
 }
@@ -46,6 +50,7 @@ export function catalogRules(catalog: Catalog): ((code: string, latestSnapshot: 
   if (instruments.length === 0) return null;
   const stored = new Map(instruments.map((instrument) => [instrument.code, instrument]));
   const hidden = hiddenCodes({ list: () => instruments });
+  const anySimulated = instruments.some((instrument) => instrument.isMock);
   return (code, latestSnapshot) => {
     const instrument = stored.get(code);
     const snapshot = latestSnapshot();
@@ -53,6 +58,8 @@ export function catalogRules(catalog: Catalog): ((code: string, latestSnapshot: 
       instrument,
       hidden: hidden.has(code),
       ineligible: instrument !== undefined && !isEligible(instrument),
+      notPublished: instrument?.published !== true,
+      simulated: instrument?.isMock ?? anySimulated,
       lastKnown: snapshot !== null && snapshot.source !== 'eltoque' ? snapshot : publishedQuote(instrument),
     };
   };

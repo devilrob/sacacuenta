@@ -38,7 +38,7 @@ export interface RefreshRecord {
   /** When the attempt started (injected clock). */
   readonly attemptedAt: string;
   readonly outcome: 'SUCCESS' | 'FAILURE';
-  /** `null` iff `SUCCESS`. */
+  /** `null` for a `SUCCESS`, and for an attempt that was interrupted or whose result could not be stored: the reason is not known. */
   readonly errorCategory: ProviderErrorCategory | null;
 }
 
@@ -71,7 +71,8 @@ export interface RateServiceDependencies {
   readonly codes?: () => readonly QuotableCurrencyCode[];
   /**
    * The instruments elTOQUE announced while it was the provider. Its publication, visibility and eligibility rules hold after changing to this
-   * service: a withdrawn automatic value does not come back from the history, and a hidden currency stays hidden.
+   * service: a withdrawn automatic value does not come back from the history, and a hidden currency stays hidden. What it said about each currency
+   * (withdrawn, how it was calculated) is still told.
    */
   readonly catalog?: Pick<InstrumentRepository, 'list'>;
 }
@@ -203,7 +204,7 @@ export function createRateService(deps: RateServiceDependencies): ObservableRate
 
   function resolve(code: QuotableCurrencyCode, now: Date, rules: ReturnType<typeof catalogRules>): ResolvedRate {
     const rule = rules?.(code, () => snapshots.latest(code));
-    if (rule?.ineligible === true) return { ...unavailableRate(code), hidden: true, ineligible: true };
+    if (rule?.ineligible === true) return { ...unavailableRate(code), hidden: true, ineligible: true, notPublished: rule.notPublished, simulated: rule.simulated };
     const active = manualRates.activeFor(code, now);
     const rate = resolveRate({
       code,
@@ -214,7 +215,10 @@ export function createRateService(deps: RateServiceDependencies): ObservableRate
       lastKnown: rule === undefined ? snapshots.latest(code) : rule.lastKnown,
       fallback: active.FALLBACK,
     });
-    return rule === undefined ? rate : { ...rate, hidden: rule.hidden };
+    if (rule === undefined) return rate;
+    // The catalog says nothing about the value of another fetched source.
+    if (rate.source !== null && rate.source !== 'manual' && rate.source !== 'eltoque') return { ...rate, hidden: rule.hidden };
+    return { ...rate, hidden: rule.hidden, notPublished: rule.notPublished, simulated: rule.simulated, calculation: rate.source === 'eltoque' ? (rule.instrument?.calculation ?? null) : null };
   }
 
   const currentRules = (): ReturnType<typeof catalogRules> => (catalog === undefined ? null : catalogRules(catalog));

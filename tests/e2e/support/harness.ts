@@ -52,7 +52,7 @@ async function freePort(): Promise<number> {
  * key or any change to the HTTPS requirement. Nothing here reaches the real provider.
  */
 export type ProviderEnv = {
-  readonly RATE_PROVIDER: 'eltoque';
+  readonly RATE_PROVIDER: 'eltoque' | 'manual';
   readonly ELTOQUE_API_TOKEN?: string;
   readonly ELTOQUE_API_TOKEN_FILE?: string;
   readonly ELTOQUE_BASE_URL: string;

@@ -11,13 +11,17 @@ import {
   type ProviderAnswer,
   type RateCalculation,
   type StoredInstrument,
+  type SyncAttempt,
+  type SyncState,
 } from '../../domain/rates/catalog';
+import { PROVIDER_HEALTH_CATEGORIES, type ProviderHealthCategory } from '../../domain/rates/provider-health';
 import { migrationExecutor, type Database, type SqlRow } from './connection';
 
 /**
- * SQLite adapter of the `InstrumentRepository` port over `migrations/0011_provider_instruments.sql` and `0012`, on the one managed connection. A
+ * SQLite adapter of the `InstrumentRepository` port over `migrations/0011_provider_instruments.sql`, `0012` and `0013`, on the one managed connection. A
  * history row goes to `rate_snapshots` only when a value changes or its last row is a day old, so asking every few minutes does not grow
  * the database; how recent the current value is comes from `provider_instruments.observed_at`.
+ * Whether a value belongs to the last answer comes from `provider_instruments.sync_id` and `provider_sync_state`, written in one transaction.
  */
 
 const PROVIDER = 'eltoque';
@@ -27,13 +31,25 @@ export function createInstrumentRepository(db: Database): InstrumentRepository {
   const sql = migrationExecutor(db);
   const list = (): StoredInstrument[] => sql.all('SELECT * FROM provider_instruments WHERE provider = ? ORDER BY code', PROVIDER).map(toInstrument);
 
+  const saveWait: InstrumentRepository['saveWait'] = (wait) => {
+    sql.run(
+      `INSERT INTO provider_sync_state (provider, wait_from, wait_until, unknown_waits) VALUES (?, ?, ?, ?)
+       ON CONFLICT (provider) DO UPDATE SET wait_from = excluded.wait_from, wait_until = excluded.wait_until, unknown_waits = excluded.unknown_waits`,
+      PROVIDER,
+      wait?.from ?? null,
+      wait?.until ?? null,
+      wait?.unknownWaits ?? 0,
+    );
+  };
+
   return {
     list,
 
-    applyAnswer(answer: ProviderAnswer, newId: () => string, within?: () => void): AppliedAnswer {
+    applyAnswer(answer: ProviderAnswer, newId: () => string, within?: () => void, attempt?: SyncAttempt): AppliedAnswer {
       return sql.transaction(() => {
         const before = new Map(list().map((instrument) => [instrument.code, instrument]));
-        const setId = newId();
+        // One identity for the synchronization, its values and its history rows.
+        const setId = attempt?.id ?? newId();
         const changes: { code: string; from: string; to: string }[] = [];
         const discovered: string[] = [];
         const unpublished: string[] = [];
@@ -46,10 +62,10 @@ export function createInstrumentRepository(db: Database): InstrumentRepository {
           // The administrator's decision is a column of its own that no answer writes: it holds through any change of type.
           const wanted = isWantedVisible({ code, ownerVisible: previous?.ownerVisible ?? null });
           sql.run(
-            `INSERT INTO provider_instruments (provider, code, name, kind, calculation, cup_per_unit, published, visible, first_seen_at, observed_at, fetched_at, unpublished_at, is_mock)
-             VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, NULL, ?)
+            `INSERT INTO provider_instruments (provider, code, name, kind, calculation, cup_per_unit, published, visible, first_seen_at, observed_at, fetched_at, unpublished_at, is_mock, sync_id)
+             VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, NULL, ?, ?)
              ON CONFLICT (provider, code) DO UPDATE SET name = excluded.name, kind = excluded.kind, calculation = excluded.calculation, cup_per_unit = excluded.cup_per_unit,
-               published = 1, visible = excluded.visible, observed_at = excluded.observed_at, fetched_at = excluded.fetched_at, unpublished_at = NULL, is_mock = excluded.is_mock`,
+               published = 1, visible = excluded.visible, observed_at = excluded.observed_at, fetched_at = excluded.fetched_at, unpublished_at = NULL, is_mock = excluded.is_mock, sync_id = excluded.sync_id`,
             PROVIDER,
             code,
             name,
@@ -61,6 +77,7 @@ export function createInstrumentRepository(db: Database): InstrumentRepository {
             answer.observedAt,
             answer.receivedAt,
             isMock,
+            setId,
           );
           if (cupPerUnit === null) continue;
           const last = sql.all('SELECT cup_per_unit, created_at, is_mock FROM rate_snapshots WHERE code = ? AND source = ? ORDER BY observed_at DESC, fetched_at DESC LIMIT 1', code, PROVIDER)[0];
@@ -90,10 +107,55 @@ export function createInstrumentRepository(db: Database): InstrumentRepository {
             unpublished.push(code);
           }
         }
+        const at = attempt?.at ?? answer.receivedAt;
+        sql.run(
+          `INSERT INTO provider_sync_state (provider, attempt_id, attempt_at, outcome, current_id, current_at) VALUES (?, ?, ?, 'SUCCESS', ?, ?)
+           ON CONFLICT (provider) DO UPDATE SET attempt_id = excluded.attempt_id, attempt_at = excluded.attempt_at, outcome = 'SUCCESS', error_category = NULL,
+             current_id = excluded.current_id, current_at = excluded.current_at, wait_from = NULL, wait_until = NULL, unknown_waits = 0`,
+          PROVIDER,
+          setId,
+          at,
+          setId,
+          at,
+        );
         within?.();
         return { changes, discovered, unpublished };
       });
     },
+
+    syncState() {
+      const row = sql.all('SELECT * FROM provider_sync_state WHERE provider = ?', PROVIDER)[0];
+      return row === undefined ? null : toSyncState(row);
+    },
+
+    beginSync({ id, at }) {
+      sql.run(
+        `INSERT INTO provider_sync_state (provider, attempt_id, attempt_at, outcome) VALUES (?, ?, ?, 'PENDING')
+         ON CONFLICT (provider) DO UPDATE SET attempt_id = excluded.attempt_id, attempt_at = excluded.attempt_at, outcome = 'PENDING', error_category = NULL,
+           current_id = CASE WHEN outcome = 'PENDING' THEN NULL ELSE current_id END, current_at = CASE WHEN outcome = 'PENDING' THEN NULL ELSE current_at END`,
+        PROVIDER,
+        id,
+        at,
+      );
+    },
+
+    failSync({ id, at }, category, wait, within) {
+      sql.transaction(() => {
+        sql.run(
+          `INSERT INTO provider_sync_state (provider, attempt_id, attempt_at, outcome, error_category) VALUES (?, ?, ?, 'FAILURE', ?)
+           ON CONFLICT (provider) DO UPDATE SET attempt_id = excluded.attempt_id, attempt_at = excluded.attempt_at, outcome = 'FAILURE',
+             error_category = excluded.error_category, current_id = NULL, current_at = NULL`,
+          PROVIDER,
+          id,
+          at,
+          category,
+        );
+        if (wait !== null) saveWait(wait);
+        within?.();
+      });
+    },
+
+    saveWait,
 
     setVisible(code, visible, at, within) {
       return sql.transaction(() => {
@@ -135,5 +197,29 @@ function toInstrument(row: SqlRow): StoredInstrument {
     observedAt: text('observed_at'),
     fetchedAt: text('fetched_at'),
     unpublishedAt: optional('unpublished_at'),
+    syncId: optional('sync_id'),
+  };
+}
+
+function toSyncState(row: SqlRow): SyncState {
+  const text = (key: string): string | null => {
+    const value = row[key];
+    if (value !== null && typeof value !== 'string') throw new TypeError('provider_sync_state returned an unexpected row shape');
+    return value;
+  };
+  const [id, at, outcome, category] = [text('attempt_id'), text('attempt_at'), text('outcome'), text('error_category')];
+  const [currentId, currentAt, from, until] = [text('current_id'), text('current_at'), text('wait_from'), text('wait_until')];
+  const unknownWaits = row['unknown_waits'];
+  if (
+    (outcome !== null && outcome !== 'PENDING' && outcome !== 'SUCCESS' && outcome !== 'FAILURE') ||
+    (category !== null && !(PROVIDER_HEALTH_CATEGORIES as readonly string[]).includes(category)) ||
+    typeof unknownWaits !== 'number'
+  ) {
+    throw new TypeError('provider_sync_state returned an unexpected row shape');
+  }
+  return {
+    attempt: id === null || at === null || outcome === null ? null : { id, at, outcome, errorCategory: category as ProviderHealthCategory | null },
+    current: currentId === null || currentAt === null ? null : { id: currentId, at: currentAt },
+    wait: from === null || until === null ? null : { from, until, unknownWaits },
   };
 }

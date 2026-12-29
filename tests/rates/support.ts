@@ -14,7 +14,7 @@ import { createProviderHealthRepository } from '../../src/server/db/provider-hea
 import { createRateSnapshotRepository } from '../../src/server/db/rate-repository';
 import { quotableCodes } from '../../src/server/rates/currencies';
 import { createStoredRateService } from '../../src/server/rates/stored-service';
-import { createProviderSync } from '../../src/server/rates/sync';
+import { createProviderSync, type ProviderSync } from '../../src/server/rates/sync';
 
 /** A real database with the real repositories and services, a scripted provider and a clock the test moves. Nothing uses the network. */
 
@@ -71,8 +71,14 @@ export function environment() {
   };
   const key = { current: { status: 'CONFIGURED', token: 'test-only-key-a', source: 'file' } as EltoqueCredential };
   const errors: unknown[] = [];
-  const newSync = () => createProviderSync({ provider, credential: () => key.current, instruments, health, clock, newId: ids.newId, intervalSeconds: INTERVAL, monotonic: () => elapsed, random: () => 0, onError: (error) => errors.push(error) });
-  const rates = createStoredRateService({ providerId: provider.id, instruments, snapshots, manualRates: manual, health, config: { freshMaxAgeSeconds: 21_600, staleMaxAgeSeconds: 172_800 }, clock, syncIntervalSeconds: INTERVAL });
+  const syncs: ProviderSync[] = [];
+  const createSync = () => createProviderSync({ provider, credential: () => key.current, instruments, health, clock, newId: ids.newId, intervalSeconds: INTERVAL, monotonic: () => elapsed, random: () => 0, onError: (error) => errors.push(error) });
+  const newSync = () => {
+    const sync = createSync();
+    syncs.push(sync);
+    return sync;
+  };
+  const rates = createStoredRateService({ providerId: provider.id, instruments, snapshots, manualRates: manual, health, config: { freshMaxAgeSeconds: 21_600, staleMaxAgeSeconds: 172_800 }, clock, syncIntervalSeconds: INTERVAL, isRunning: (id) => syncs.some((sync) => sync.isRunning(id)) });
   return {
     dataDir, db, clock, ids, instruments, snapshots, health, manual, manualRepository, provider, key, errors, newSync, rates,
     sync: newSync(),

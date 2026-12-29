@@ -19,11 +19,13 @@ type SourceReviver = (this: unknown, key: string, value: unknown, context: { rea
 const PIECE = 16;
 
 /**
- * Does a text carry the credential, a long piece of it, or its base64 or percent-encoded form? Letter case is ignored. There is no minimum length: with a
- * very short key an innocent answer may be refused, which is the safe error.
+ * Does a text carry the credential, a long piece of it, or its base64 or percent-encoded form? Letter case is ignored, and so are the leading zeros of a
+ * key that is a number, because reading a number drops them. There is no minimum length: with a very short key an innocent answer may be refused, which is
+ * the safe error. Other encodings, and a key split into shorter pieces, are not recognized.
  */
 export function credentialDetector(token: string): (text: string) => boolean {
-  const forms = [token, Buffer.from(token, 'utf8').toString('base64').replace(/=+$/, ''), encodeURIComponent(token)].map((form) => form.toLowerCase());
+  const number = /^0+([1-9][0-9]*)$/.exec(token)?.[1];
+  const forms = [token, Buffer.from(token, 'utf8').toString('base64').replace(/=+$/, ''), encodeURIComponent(token), ...(number === undefined ? [] : [number])].map((form) => form.toLowerCase());
   const pieces = new Set<string>();
   for (const form of forms) for (let at = 0; at + PIECE <= form.length; at += 1) pieces.add(form.slice(at, at + PIECE));
   return (text) => {

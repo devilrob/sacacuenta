@@ -312,6 +312,7 @@ describe('Composition boundary (ARC-LAYER-2/3, ARC-DB-4, ARC-CFG-1)', () => {
       '../providers/mock',
       './currencies',
       './service',
+      './simulation',
       './stored-service',
       './sync',
       'node:crypto',

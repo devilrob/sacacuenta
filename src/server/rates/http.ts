@@ -19,6 +19,7 @@ import { currentRequestId, logger, logLegacyLine } from '../log';
 import { quotableCodes } from './currencies';
 import { createRateService, type ObservableRateService, type RateService, type RateServiceClock, type RateServiceIdGenerator, type RefreshRecord } from './service';
 import { createStoredRateService } from './stored-service';
+import { isSimulatedServer } from './simulation';
 import { createProviderSync, type ProviderSync } from './sync';
 
 /**
@@ -66,6 +67,8 @@ const ELTOQUE_ID = 'eltoque-v2';
 export interface ActiveProviderIdentity {
   readonly id: string;
   readonly kind: RateProviderKind;
+  /** Present only when the source is configured as a simulation. */
+  readonly simulated?: true;
 }
 
 /**
@@ -88,8 +91,9 @@ export function composeRates(input: RateCompositionInput): { readonly service: O
       config: input.config,
       clock,
       syncIntervalSeconds: readEltoqueConfig().syncIntervalSeconds,
+      isRunning: (attemptId) => syncSlot().current?.sync.isRunning(attemptId) ?? false,
     });
-    return { service, provider: { id: ELTOQUE_ID, kind: 'eltoque' } };
+    return { service, provider: { id: ELTOQUE_ID, kind: 'eltoque', ...(readEltoqueConfig().simulated ? { simulated: true as const } : {}) } };
   }
   const provider = input.provider === undefined ? selectProvider(input.rateProvider) : input.provider;
   const service = createRateService({
@@ -211,6 +215,8 @@ export interface ApiRate {
   readonly calculation: ResolvedRate['calculation'] | null;
   /** The provider answers, but without this currency. */
   readonly notPublished: boolean;
+  /** Present only when what the provider says about this currency, `notPublished` included, comes from a simulation. */
+  readonly simulated?: true;
 }
 
 function toApiRate(rate: ResolvedRate): ApiRate {
@@ -226,6 +232,7 @@ function toApiRate(rate: ResolvedRate): ApiRate {
     isFallback: rate.isFallback,
     calculation: rate.calculation ?? null,
     notPublished: rate.notPublished ?? false,
+    ...(rate.simulated === true ? { simulated: true as const } : {}),
   };
 }
 
@@ -292,7 +299,8 @@ function defaultLog(line: string): void {
 
 /**
  * `GET /api/rates`: `200 {"data":{"rates":[…]},"meta":{"providerStatus","generatedAt","anyMock"}}` with one entry per
- * currency offered on the site, built-in ones first, `Cache-Control: no-store` and an `X-Request-Id`.
+ * currency offered on the site, built-in ones first, `Cache-Control: no-store` and an `X-Request-Id`. A demonstration adds `meta.simulated`, also before
+ * its first rate.
  */
 export async function handleRatesRequest(options: RatesHttpOptions = {}): Promise<Response> {
   const requestId = (options.requestId ?? newRequestId)();
@@ -303,7 +311,7 @@ export async function handleRatesRequest(options: RatesHttpOptions = {}): Promis
     return jsonResponse(
       {
         data: { rates: rates.map(toApiRate) },
-        meta: { providerStatus: providerStatus(rates, service.lastRefresh()), generatedAt, anyMock: rates.some((rate) => rate.isMock) },
+        meta: { providerStatus: providerStatus(rates, service.lastRefresh()), generatedAt, anyMock: rates.some((rate) => rate.isMock), ...(options.service === undefined && isSimulatedServer() ? { simulated: true } : {}) },
       },
       200,
       requestId,

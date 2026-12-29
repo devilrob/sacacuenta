@@ -2,6 +2,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { isAdminEnabled } from '../../../server/admin/auth';
+import { isSimulatedServer } from '../../../server/rates/simulation';
 import { EltoqueAdmin } from './EltoqueAdmin';
 import './eltoque.css';
 
@@ -16,7 +17,7 @@ export default function AdminEltoquePage() {
   return (
     <section className="eltoque">
       <h1>elTOQUE</h1>
-      <p className="eltoque__muted">Trae las tasas del mercado informal automáticamente.</p>
+      <p className="eltoque__muted">{isSimulatedServer() ? 'Demostración con un elTOQUE simulado: nada de esta página viene del servicio real.' : 'Trae las tasas del mercado informal automáticamente.'}</p>
       <EltoqueAdmin />
     </section>
   );

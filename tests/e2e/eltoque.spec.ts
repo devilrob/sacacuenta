@@ -81,9 +81,10 @@ test('without a key it says what is missing and asks elTOQUE nothing; a rejected
 test('the right key works without a restart: the test changes nothing, the synchronization brings the rates', async () => {
   writeFileSync(keyFile, `${KEY}\n`, { mode: 0o600 });
   await button('Probar conexión').click();
-  await expect(result()).toContainText('Aceptadas: 6 tasas. Es una prueba: no se guardó ni se publicó nada.');
+  await expect(result()).toContainText('En esta respuesta: 8 datos recibidos, 6 tasas aceptadas. Es una prueba: no se guardó ni se publicó nada.');
   await button('Actualizar ahora').click();
-  await expect(result()).toContainText('Recibidos: 8 datos. Aceptadas: 6 tasas. Publicadas en el sitio: 6 tasas vigentes.');
+  await expect(result()).toContainText('En esta respuesta: 8 datos recibidos, 6 tasas aceptadas.');
+  await expect(result()).toContainText('En total, el sitio muestra ahora 6 tasas vigentes de elTOQUE');
   await expect(state()).toContainText('Conectado');
   await expect(row('USD')).toContainText('501');
   await expect(row('CAD')).toContainText('350,25');
@@ -165,7 +166,6 @@ test('a currency elTOQUE stops publishing uses the manual backup', async () => {
 });
 
 for (const [scenario, words, outcome] of [
-  ['limited', 'En espera', 'Prueba otra vez en 2 min'],
   ['down', 'Sin respuesta', 'No es un problema de tu clave'],
   ['silent', 'Sin respuesta', 'elTOQUE no respondió'],
   ['invalid', 'Respuesta no válida', 'No se cambió nada'],
@@ -185,6 +185,16 @@ for (const [scenario, words, outcome] of [
     await expect(card('USD')).toContainText('es el último dato conocido');
   });
 }
+
+test('after changing to manual rates, the site still says what elTOQUE withdrew and how each value was calculated', async () => {
+  await server.restart({}, { ...provider, RATE_PROVIDER: 'manual' }, admin);
+  await open('/');
+  await expect(card('CAD')).toContainText('345');
+  await expect(card('CAD')).toContainText('elTOQUE no publica esta moneda ahora.');
+  await expect(card('MXN')).toContainText('Promedio móvil');
+  await expect(card('MXN')).toContainText('Fuente: elTOQUE');
+  await restart();
+});
 
 test('axe finds nothing serious and nothing scrolls sideways, from 320 to 1280 px', async () => {
   for (const width of [320, 640, 768, 1280]) {
@@ -215,7 +225,31 @@ test('axe finds nothing serious and nothing scrolls sideways, from 320 to 1280 p
 });
 
 test('a server declared as a simulation says so to the owner and to visitors, and attributes nothing to elTOQUE', async () => {
+  const notice = page.getByRole('complementary', { name: 'Aviso de demostración' });
+  await open('/admin/eltoque');
+  await expect(row('USD')).toBeVisible();
   await expect(page.getByTestId('simulated')).toHaveCount(0);
+  await expect(notice).toHaveCount(0);
+  // A new demonstration whose simulator does not answer yet: no rate at all, and already identified on every page.
+  const dataDir = server.dataDir;
+  const empty = await TestServer.create();
+  simulator.state.scenario = 'down';
+  try {
+    await empty.start({}, { ...provider, ELTOQUE_SIMULATED: 'true' }, admin);
+    const visitor = await page.context().browser()!.newPage();
+    for (const path of ['/', '/calculator', '/products', '/products/new', '/admin/login', '/no-existe']) {
+      await visitor.goto(`${empty.baseURL}${path}`);
+      await expect(visitor.getByRole('complementary', { name: 'Aviso de demostración' }), path).toContainText('sus tasas son inventadas');
+    }
+    await visitor.goto(empty.baseURL);
+    await expect(visitor.locator('data.rate-card__amount')).toHaveCount(0);
+    expect(await (await visitor.request.get(`${empty.baseURL}/api/rates`)).json()).toMatchObject({ meta: { anyMock: false, simulated: true } });
+    await visitor.close();
+  } finally {
+    await empty.dispose();
+  }
+  expect(server.dataDir).toBe(dataDir);
+
   provider = { ...provider, ELTOQUE_SIMULATED: 'true' };
   expect(server.validateConfig({}, provider)).toBe(0);
   simulator.state.scenario = 'ok';
@@ -223,12 +257,46 @@ test('a server declared as a simulation says so to the owner and to visitors, an
   await expect(page.getByTestId('simulated')).toContainText('son inventadas');
   await button('Actualizar ahora').click();
   await expect(result()).toContainText('Sincronización terminada.');
+  await expect(state()).toContainText('elTOQUE simulado respondió bien');
+  await expect(page.getByText('Son valores inventados, no tasas de elTOQUE.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'elTOQUE' }).and(page.locator('[href^="https:"]'))).toHaveCount(0);
   await open('/admin/rates');
   await expect(page.locator('tr[data-code="USD"]')).toContainText('Datos simulados');
   await open('/');
   await expect(page.getByText('Estás viendo datos de prueba')).toBeVisible();
   await expect(card('USD')).toContainText('Fuente: datos de prueba');
   await expect(card('USD')).not.toContainText('Fuente: elTOQUE');
+  await expect(card('USD')).toContainText('Mediana de las ofertas de 24 horas (cálculo simulado)');
+  await expect(card('MLC')).toContainText('El elTOQUE simulado no publica esta moneda ahora.');
+  await expect(notice).toBeVisible();
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const path of ['/', '/admin/eltoque']) {
+      await open(path);
+      await expect(notice).toBeVisible();
+      const { violations } = await new AxeBuilder({ page }).analyze();
+      expect(violations.filter((violation) => violation.impact === 'serious' || violation.impact === 'critical').map((violation) => violation.id)).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${path} at ${width}`).toBeLessThanOrEqual(0);
+    }
+  }
+});
+
+test('limited: a wait that a connection test got holds after a restart, and the rates stay', async () => {
+  simulator.state.scenario = 'limited'; // Retry-After: 90
+  await restart();
+  await button('Probar conexión').click();
+  await expect(result()).toContainText('Límite alcanzado.');
+  await expect(state()).toContainText('En espera');
+  const asked = simulator.state.requests;
+  await restart();
+  await expect(state()).toContainText('En espera');
+  await button('Probar conexión').click();
+  await expect(result()).toContainText('Límite alcanzado.');
+  await button('Actualizar ahora').click();
+  await expect(result()).toContainText('Límite alcanzado.');
+  expect(simulator.state.requests).toBe(asked);
+  await open('/');
+  await expect(card('USD')).toContainText('501');
 });
 
 test('the key reached no page, answer, log or database, and nothing left this computer', async () => {

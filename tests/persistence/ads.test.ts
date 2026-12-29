@@ -45,7 +45,7 @@ function dataDir(): string {
 /** Applies the REAL migration set with the real runner, closes the managed connection and opens a raw handle. */
 function migratedRaw(): DatabaseSync {
   const dir = dataDir();
-  expect(runMigrations(openDatabase({ dataDir: dir })).applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  expect(runMigrations(openDatabase({ dataDir: dir })).applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
   closeDatabase();
   const raw = new DatabaseSync(join(dir, 'sacacuenta.sqlite'));
   raw.exec('PRAGMA foreign_keys = ON');
@@ -119,7 +119,7 @@ describe('migration 0005_ads: registration and structure (ARC-ENT-12, ARC-ENT-1,
   it('is applied after 0001–0004 by the real runner as id 5 `ads` with the file checksum; a second run applies nothing', () => {
     const dir = dataDir();
     const db = openDatabase({ dataDir: dir });
-    expect(runMigrations(db).applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    expect(runMigrations(db).applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
     expect(runMigrations(db).applied).toEqual([]);
     closeDatabase();
     const raw = new DatabaseSync(join(dir, 'sacacuenta.sqlite'));
@@ -740,7 +740,7 @@ describe('Migration 0006_ad_tracking_uses and AdRepository.recordEventOnce (ARC-
   function repository() {
     const dir = dataDir();
     const db = openDatabase({ dataDir: dir });
-    expect(runMigrations(db).applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    expect(runMigrations(db).applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
     const repo = createAdRepository(db, { ids: { newId: () => randomUUID() }, clock: new FakeClock(T0_MS) });
     const slot = repo.createSlot({ key: 'home_rate_summary_bottom', name: 'Inicio', active: true });
     const advertiser = repo.createAdvertiser({ name: 'A', active: true });
@@ -803,7 +803,7 @@ describe('Migration 0006_ad_tracking_uses and AdRepository.recordEventOnce (ARC-
 describe('AdRepository (ARC-ENT-12, ARC-LAYER-2): the SQLite adapter on the managed connection', () => {
   function repository() {
     const db = openDatabase({ dataDir: dataDir() });
-    expect(runMigrations(db).applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    expect(runMigrations(db).applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
     const clock = new FakeClock(T0_MS);
     return { repo: createAdRepository(db, { ids: seededIds('p07-t01-ads'), clock }), clock };
   }

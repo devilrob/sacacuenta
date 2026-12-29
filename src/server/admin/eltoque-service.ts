@@ -82,8 +82,8 @@ export function eltoqueStatus(deps: AdminEltoqueDeps) {
   const priced = usable.filter((rate) => rate.status === 'FRESH' || rate.status === 'STALE');
   return {
     active: deps.sync !== null,
-    /** Invented values: the server is configured with a simulated elTOQUE, or some of its values are still stored. */
-    simulated: deps.sync?.simulated === true || stored.some((instrument) => instrument.isMock),
+    /** The server is configured with a simulated elTOQUE: everything it says is invented, also before the first answer. */
+    simulated: deps.sync?.simulated === true,
     connection: deps.sync?.status() ?? null,
     recentErrors: deps.health.recentFailures(PROVIDER_ID, RECENT_ERRORS).map(({ at, errorCategory }) => ({ at, category: errorCategory })),
     instruments: [
@@ -95,15 +95,19 @@ export function eltoqueStatus(deps: AdminEltoqueDeps) {
         cupPerUnit: instrument.cupPerUnit,
         observedAt: instrument.observedAt,
         unpublishedAt: instrument.unpublishedAt,
+        /** The stored value is invented; it can outlive the simulation it came from. */
+        isMock: instrument.isMock,
         site: siteState(instrument, known.has(instrument.code)),
         /** Hidden by the administrator; also said of one that is no longer published, so that it can be shown again with a manual rate. */
         hidden: instrument.ownerVisible === false,
       })),
-      ...neverPublished.map(({ code }) => ({ code, name: code, kind: null, calculation: null, cupPerUnit: null, observedAt: null, unpublishedAt: null, site: 'NOT_PUBLISHED' as const, hidden: false })),
+      ...neverPublished.map(({ code }) => ({ code, name: code, kind: null, calculation: null, cupPerUnit: null, observedAt: null, unpublishedAt: null, isMock: false, site: 'NOT_PUBLISHED' as const, hidden: false })),
     ],
     summary: {
       offered: usable.length,
       priced: priced.length,
+      /** Rates a visitor sees now with a valid value of elTOQUE, whichever synchronization brought it. Not a count of any one answer. */
+      publishedFromProvider: publishedFromProvider(rates),
       withoutRate: usable.filter((rate) => !priced.includes(rate)).map((rate) => rate.code),
       stale: usable.filter((rate) => rate.status === 'STALE' && rate.source === 'eltoque').map((rate) => rate.code),
       manualInUse: usable.filter((rate) => rate.source === 'manual' && !rate.isFallback).map((rate) => rate.code),
@@ -158,9 +162,8 @@ export async function handleEltoqueAction(request: Request, action: 'test' | 'sy
     const deps = options.deps ?? defaultDeps();
     const audit = (joined: boolean): void => deps.audit.append(adminAuditRecord(joined ? 'rates_sync_join' : 'rates_sync', { id: deps.newId(), at: deps.clock.now().toISOString(), requestId }));
     const result: SyncResult | null = deps.sync === null ? null : action === 'test' ? await deps.sync.testConnection() : await deps.sync.syncNow(audit);
-    const published = action === 'sync' && result?.outcome === 'OK' ? publishedFromProvider(deps.rates.snapshotRates()) : null;
-    const answer = result ?? { outcome: 'DISABLED', retryInSeconds: null, received: null, rates: null, rejected: null, applied: null };
-    return adminJson({ data: { result: { ...answer, published }, status: eltoqueStatus(deps) } }, 200, requestId, { 'Cache-Control': 'no-store' });
+    const answer = result ?? { outcome: 'DISABLED', retryInSeconds: null, received: null, rates: null, rejected: null, applied: null, recorded: true };
+    return adminJson({ data: { result: answer, status: eltoqueStatus(deps) } }, 200, requestId, { 'Cache-Control': 'no-store' });
   } catch (error) {
     return adminFailure(error, requestId, options);
   }

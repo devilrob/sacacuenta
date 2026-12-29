@@ -9,6 +9,8 @@ import { Notice } from './Notice';
 export type AppShellProps = {
   children: ReactNode;
   dictionary?: Dictionary;
+  /** Something every page must say before its content. */
+  notice?: ReactNode;
 };
 
 /**
@@ -16,7 +18,7 @@ export type AppShellProps = {
  * navigation. A server component: it renders its baseline content without client JavaScript and needs no account,
  * cookie access or request data.
  */
-export function AppShell({ children, dictionary = getDictionary() }: AppShellProps) {
+export function AppShell({ children, dictionary = getDictionary(), notice }: AppShellProps) {
   return (
     <div className="app-shell">
       <a className="skip-link" href={`#${mainContentId}`}>
@@ -27,6 +29,7 @@ export function AppShell({ children, dictionary = getDictionary() }: AppShellPro
           {dictionary.app.name}
         </Link>
       </header>
+      {notice}
       <main id={mainContentId} className="app-main">
         {children}
       </main>

@@ -12,6 +12,8 @@ import { parseCurrentRates } from './schema';
  *
  * - The key travels only here, as `Authorization: Bearer <key>`. It is a parameter of each call, never stored, logged or copied into an
  *   error, and redirects are not followed, so it cannot be forwarded. An answer that repeats it, even a successful one, is refused (`json.ts`).
+ *   Every header whose value goes further than this file (`Retry-After` and the three `X-RateLimit-*`) is read only through `safeHeader`, which
+ *   drops one that carries the key BEFORE it is interpreted: as a number it would no longer be recognized. `Content-Length` is only compared here.
  * - Failures are the typed provider errors with constant messages; no upstream text reaches them.
  * - Retries (exponential, with jitter) only for no answer, timeouts and 5xx. Never for 401/403/422 (key) or 429 (limit).
  */
@@ -80,6 +82,12 @@ const defaultSleep = (ms: number, signal: AbortSignal): Promise<void> =>
     const timer = setTimeout(done, ms);
     signal.addEventListener('abort', onAbort, { once: true });
   });
+
+/** A header of the provider, or `null` when it is missing or carries the credential. */
+function safeHeader(headers: Headers, name: string, carriesCredential: (text: string) => boolean): string | null {
+  const value = headers.get(name);
+  return value === null || carriesCredential(value) ? null : value;
+}
 
 /**
  * `Retry-After` in whole seconds, respected whatever its length. Zero, a negative number, a date or anything else is "unknown" (`undefined`), never guessed:
@@ -178,10 +186,12 @@ export class EltoqueClient implements CurrentRatesProvider {
       const text = await this.#readBody(response);
       const receivedAt = this.#clock();
       const answer = parseCurrentRates(readAnswerText(text, carriesCredential), receivedAt);
+      // Once more on what was understood: writing a number out in full (`1.5e3`) can show digits the text did not.
+      if (answer.instruments.some(({ cupPerUnit }) => cupPerUnit !== null && carriesCredential(cupPerUnit))) throw new ProviderInvalidResponse();
       return this.#simulated ? { ...answer, isMock: true } : answer;
     }
     discard(response);
-    if (status === 429) throw new ProviderRateLimited(parseRetryAfter(response.headers.get('Retry-After')));
+    if (status === 429) throw new ProviderRateLimited(parseRetryAfter(safeHeader(response.headers, 'Retry-After', carriesCredential)));
     if (status === 401 || status === 403 || status === 422) throw new ProviderAuthFailed();
     if (status >= 500 && status <= 599) throw new RetryableUnavailable();
     throw new ProviderInvalidResponse();
@@ -189,8 +199,8 @@ export class EltoqueClient implements CurrentRatesProvider {
 
   #readQuota(headers: Headers, carriesCredential: (text: string) => boolean): void {
     const read = (name: string): string | null => {
-      const value = headers.get(name);
-      return value !== null && QUOTA_VALUE.test(value) && !carriesCredential(value) ? value : null;
+      const value = safeHeader(headers, name, carriesCredential);
+      return value !== null && QUOTA_VALUE.test(value) ? value : null;
     };
     const [limit, remaining, reset] = [read('X-RateLimit-Limit'), read('X-RateLimit-Remaining'), read('X-RateLimit-Reset')];
     if (limit !== null || remaining !== null || reset !== null) this.#quota = { limit, remaining, reset, readAt: this.#clock().toISOString() };

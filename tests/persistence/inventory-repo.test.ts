@@ -46,7 +46,7 @@ function harness(): Harness {
   const dir = mkdtempSync(join(tmpdir(), 'sacacuenta-inventory-repo-'));
   dirs.push(dir);
   const db = openDatabase({ dataDir: dir });
-  expect(runMigrations(db).applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  expect(runMigrations(db).applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
   const sql = migrationExecutor(db);
   let next = 1;
   let now = T0;

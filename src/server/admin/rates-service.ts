@@ -173,7 +173,7 @@ export function handleAdminRatesStatus(_request: Request, options: AdminRatesOpt
     return adminJson(
       {
         data: {
-          provider: deps.provider === null ? null : { id: deps.provider.id, kind: deps.provider.kind },
+          provider: deps.provider === null ? null : { id: deps.provider.id, kind: deps.provider.kind, ...(deps.provider.simulated === true ? { simulated: true } : {}) },
           rates: rates.map(rateView),
           health: {
             lastSuccessAt: summary.lastSuccess?.at ?? null,

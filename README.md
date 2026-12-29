@@ -24,7 +24,7 @@ Then follow [the runbook](docs/operations/RUNBOOK.md) for configuration, first d
 | `ELTOQUE_API_TOKEN_FILE` | only with `eltoque`: absolute path, inside the container, of a protected file with your own token from elTOQUE. It can be added or replaced without a restart |
 | `ELTOQUE_API_TOKEN` | the token itself, instead of the file. Set only one of the two |
 | `ELTOQUE_SYNC_INTERVAL_SECONDS` | optional: time between two synchronizations, 60 to 21600 (default 600; keep it in production) |
-| `ELTOQUE_SIMULATED` | only for demonstrations: `true` when `ELTOQUE_BASE_URL` is a simulated API. It labels every rate as test data |
+| `ELTOQUE_SIMULATED` | only for demonstrations: `true` when `ELTOQUE_BASE_URL` is a simulated API. Every page then says that the rates are invented |
 
 All data is in one Docker volume, mounted at `/data`. See [backup and restore](docs/operations/BACKUP_RESTORE.md).
 

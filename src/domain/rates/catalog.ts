@@ -1,5 +1,6 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import { isQuotableCurrency } from './currencies';
+import type { ProviderHealthCategory } from './provider-health';
 
 /**
  * The provider-neutral boundary of an external rate source that announces its own list of currencies and payment instruments.
@@ -85,6 +86,30 @@ export interface StoredInstrument extends PublishedInstrument {
   readonly observedAt: string;
   readonly fetchedAt: string;
   readonly unpublishedAt: string | null;
+  /** The synchronization whose answer gave this value; `null` when it is older than these identities. */
+  readonly syncId: string | null;
+}
+
+/** One synchronization. The identity, never the time, says which answer a value belongs to. */
+export interface SyncAttempt {
+  readonly id: string;
+  readonly at: string;
+}
+
+/** The wait after a 429, on the server's clock so that it can be stored. */
+export interface ProviderWait {
+  readonly from: string;
+  readonly until: string;
+  /** Consecutive 429 answers without a usable time, this one included; 0 when the provider gave one. */
+  readonly unknownWaits: number;
+}
+
+export interface SyncState {
+  /** The synchronization started last. `PENDING` until its result is stored. */
+  readonly attempt: (SyncAttempt & { readonly outcome: 'PENDING' | 'SUCCESS' | 'FAILURE'; readonly errorCategory: ProviderHealthCategory | null }) | null;
+  /** The synchronization whose values are current, or `null`: after a failure, or when an earlier one never got its result stored. */
+  readonly current: SyncAttempt | null;
+  readonly wait: ProviderWait | null;
 }
 
 export interface AppliedAnswer {
@@ -97,9 +122,18 @@ export interface InstrumentRepository {
   list(): readonly StoredInstrument[];
   /**
    * Stores one valid answer atomically: current values, new instruments, the ones no longer published, and a history row for each
-   * changed value. `within` runs in the same transaction (an audit row, for example).
+   * changed value. `within` runs in the same transaction (an audit row, for example). The values, and only the ones in this answer, become the
+   * current ones, under the identity of `attempt` (or a new one), in the same transaction.
    */
-  applyAnswer(answer: ProviderAnswer, newId: () => string, within?: () => void): AppliedAnswer;
+  applyAnswer(answer: ProviderAnswer, newId: () => string, within?: () => void, attempt?: SyncAttempt): AppliedAnswer;
+  /** `null` before the first attempt. */
+  syncState(): SyncState | null;
+  /** Written before the request. Current values stay current, unless the attempt before this one never got its result stored. */
+  beginSync(attempt: SyncAttempt): void;
+  /** Stores that a synchronization failed: no value is current any more. `within` runs in the same transaction. */
+  failSync(attempt: SyncAttempt, category: ProviderHealthCategory, wait: ProviderWait | null, within?: () => void): void;
+  /** Stores or clears the wait alone: a connection test says nothing about the rates. */
+  saveWait(wait: ProviderWait | null): void;
   /** `false` when the code is unknown or not usable, or nothing changed; then nothing is written and `within` does not run. */
   setVisible(code: string, visible: boolean, at: string, within?: () => void): boolean;
 }

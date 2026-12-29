@@ -26,6 +26,8 @@ export type RateView = {
   readonly calculation?: 'MEDIAN' | 'EMA' | null;
   /** The provider answers, but no longer (or not) with this currency. */
   readonly notPublished?: boolean;
+  /** What the provider says about this currency comes from a simulation. */
+  readonly simulated?: boolean;
 };
 
 /** The dictionary sections the rate screen reads (src/i18n). */
@@ -46,6 +48,8 @@ export type RatesDictionary = {
     readonly fallback: string;
     readonly observedAt: string;
     readonly notPublished: string;
+    readonly notPublishedSimulated: string;
+    readonly calculationSimulated: string;
   };
   readonly rateCalculation: Readonly<Record<'MEDIAN' | 'EMA', string>>;
   readonly rateStatus: Readonly<Record<RateStatus, string>>;
@@ -58,6 +62,13 @@ export type RatesDictionary = {
   readonly rateAttributionName: Readonly<Record<string, string>>;
   readonly rateAttributionUrl: Readonly<Record<string, string>>;
 };
+
+/** How the provider computed the value, saying so when it is invented. */
+export function calculationText({ calculation, isMock }: Pick<RateView, 'calculation' | 'isMock'>, copy: RatesDictionary): string | null {
+  if (!calculation) return null;
+  const text = copy.rateCalculation[calculation];
+  return isMock ? copy.rates.calculationSimulated.replace(PLACEHOLDER, text) : text;
+}
 
 /** The three attribution tables of the dictionary (a whole dictionary satisfies it). */
 export type RateAttributionCopy = Pick<RatesDictionary, 'rateAttribution' | 'rateAttributionName' | 'rateAttributionUrl'>;

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { leaveIfSignedOut } from '../session-expired';
 import { CALCULATION, KIND, SITE, STATUS_URL, actionUrl, ago, instrumentUrl, manualRateUrl, pending, postRequest, resultMessage, stateMessage, type ActionResult, type EltoqueStatus, type Message } from './logic';
-import { ERROR, duration, value } from '../words';
+import { ERROR, duration, named, value } from '../words';
 
 const FAILED: Message = { tone: 'bad', title: 'No se pudo completar.', text: 'Inténtalo de nuevo.' };
 const REFRESH_MS = 15_000;
@@ -60,7 +60,7 @@ export function EltoqueAdmin() {
     }
   }
 
-  const act = (action: 'test' | 'sync'): Promise<void> => send<{ status: EltoqueStatus; result: ActionResult }>(action, actionUrl(action), {}, (data) => resultMessage(action, data.result));
+  const act = (action: 'test' | 'sync'): Promise<void> => send<{ status: EltoqueStatus; result: ActionResult }>(action, actionUrl(action), {}, (data) => resultMessage(action, data.result, { published: data.status.summary.publishedFromProvider, simulated: data.status.simulated }));
   const setVisible = (code: string, visible: boolean): Promise<void> =>
     send(code, instrumentUrl(code), { visible }, () => ({ tone: 'ok', title: visible ? `${code} ya se muestra en el sitio.` : `${code} ya no se muestra en el sitio.`, text: visible ? '' : 'Los productos que ya la usan conservan su tasa.' }));
 
@@ -70,7 +70,10 @@ export function EltoqueAdmin() {
     );
   }
 
-  const { connection, summary, instruments, recentErrors } = status;
+  const { connection, summary, instruments, recentErrors, simulated } = status;
+  const name = named('elTOQUE', simulated);
+  /** Left from a demonstration on a server that now asks the real service. */
+  const leftovers = simulated ? [] : instruments.filter((instrument) => instrument.isMock).map((instrument) => instrument.code);
   const state = stateMessage(status);
   const crypto = instruments.filter((instrument) => instrument.site === 'NOT_USABLE');
   const todo = pending(status);
@@ -78,11 +81,16 @@ export function EltoqueAdmin() {
 
   return (
     <>
-      {status.simulated ? (
+      {simulated ? (
         <p className="eltoque__note eltoque__note--warn" role="note" data-testid="simulated">
           <strong>Simulación.</strong> Las tasas de elTOQUE en este servidor son inventadas. No vienen del servicio real y no sirven para calcular precios.
         </p>
       ) : null}
+      {leftovers.length === 0 ? null : (
+        <p className="eltoque__note eltoque__note--warn" role="note" data-testid="leftovers">
+          <strong>Quedan datos inventados</strong> de una simulación anterior: {leftovers.join(', ')}. No vienen de elTOQUE.
+        </p>
+      )}
       {connection === null ? null : (
         <div className="eltoque__actions">
           <button type="button" disabled={busy !== null} aria-busy={busy === 'test'} onClick={() => void act('test')}>
@@ -95,7 +103,7 @@ export function EltoqueAdmin() {
       )}
 
       <div role="status" aria-live="polite">
-        {busy === 'test' || busy === 'sync' ? <p className="eltoque__note">Preguntando a elTOQUE…</p> : null}
+        {busy === 'test' || busy === 'sync' ? <p className="eltoque__note">Preguntando a {name}…</p> : null}
         {message === null ? null : (
           <p className={`eltoque__note eltoque__note--${message.tone}`} data-testid="result">
             <strong>{message.title}</strong> {message.text}
@@ -127,14 +135,14 @@ export function EltoqueAdmin() {
             <div><dt>Quedan</dt><dd>{connection?.quota?.remaining ?? '—'}</dd></div>
             <div><dt>Leído</dt><dd>{connection?.quota == null ? '—' : ago(connection.quota.readAt, now)}</dd></div>
           </dl>
-          <p className="eltoque__muted">Son los números que envía elTOQUE en cada respuesta.</p>
+          <p className="eltoque__muted">Son los números que envía {name} en cada respuesta.</p>
           <h2>Errores recientes</h2>
           {recentErrors.length === 0 ? (
             <p className="eltoque__muted">Ninguno.</p>
           ) : (
             <dl>
               {recentErrors.map((error) => (
-                <div key={error.at}><dt>{ERROR[error.category ?? ''] ?? 'Error'}</dt><dd>{ago(error.at, now)}</dd></div>
+                <div key={error.at}><dt>{named(ERROR[error.category ?? ''] ?? 'Error', simulated)}</dt><dd>{ago(error.at, now)}</dd></div>
               ))}
             </dl>
           )}
@@ -155,7 +163,7 @@ export function EltoqueAdmin() {
 
       {instruments.length === 0 ? null : (
         <section>
-          <h2>Lo que publica elTOQUE</h2>
+          <h2>Lo que publica {name}</h2>
           <table className="eltoque__table">
             <thead>
               <tr>
@@ -177,6 +185,7 @@ export function EltoqueAdmin() {
                     <td data-label="Tipo">{KIND[instrument.kind ?? ''] ?? '—'}</td>
                     <td data-label="CUP por unidad">
                       {gone ? (instrument.cupPerUnit === null ? '—' : `— (último: ${value(instrument.cupPerUnit)})`) : value(instrument.cupPerUnit)}
+                      {instrument.isMock ? <span className="eltoque__muted"> simulado</span> : null}
                     </td>
                     <td data-label="Cálculo">{gone ? '—' : (CALCULATION[instrument.calculation ?? ''] ?? 'Sin indicar')}</td>
                     <td data-label="En el sitio">{SITE[instrument.site]}{gone && instrument.hidden ? ' y oculta' : ''}{instrument.unpublishedAt === null ? null : <span className="eltoque__muted">, desde {ago(instrument.unpublishedAt, now).toLowerCase()}</span>}</td>
@@ -194,7 +203,11 @@ export function EltoqueAdmin() {
             </tbody>
           </table>
           {crypto.length === 0 ? null : <p className="eltoque__muted">También llegan {crypto.map((instrument) => instrument.code).join(', ')}. No se muestran ni se usan en los cálculos.</p>}
-          <p className="eltoque__muted">Fuente: <a href="https://eltoque.com/tasas-de-cambio-cuba" rel="noreferrer">elTOQUE</a>. Tasas referenciales del mercado informal, sin modificar.</p>
+          {simulated ? (
+            <p className="eltoque__muted">Fuente: simulación. Son valores inventados, no tasas de elTOQUE.</p>
+          ) : (
+            <p className="eltoque__muted">Fuente: <a href="https://eltoque.com/tasas-de-cambio-cuba" rel="noreferrer">elTOQUE</a>. Tasas referenciales del mercado informal, sin modificar.{leftovers.length === 0 ? '' : ' Las marcadas como simuladas son inventadas.'}</p>
+          )}
         </section>
       )}
 

@@ -52,7 +52,7 @@ describe('elTOQUE status for the dashboard', () => {
       quota: { limit: '60', remaining: '58', reset: '-4', readAt: iso(T0) },
     });
     expect(site(data)).toEqual({ BTC: 'NOT_USABLE', CAD: 'SHOWN', GBP: 'NEW', USD: 'SHOWN', EUR: 'NOT_PUBLISHED', MLC: 'NOT_PUBLISHED', MXN: 'NOT_PUBLISHED', ZELLE: 'NOT_PUBLISHED', CLA: 'NOT_PUBLISHED' });
-    expect(data.summary).toEqual({ offered: 7, priced: 3, withoutRate: ['MLC', 'MXN', 'ZELLE', 'CLA'], stale: [], manualInUse: ['USD'], fallbackInUse: ['EUR'], oldManualRates: [] });
+    expect(data.summary).toEqual({ offered: 7, priced: 3, publishedFromProvider: 1, withoutRate: ['MLC', 'MXN', 'ZELLE', 'CLA'], stale: [], manualInUse: ['USD'], fallbackInUse: ['EUR'], oldManualRates: [] });
     expect(env.provider.calls).toHaveLength(1); // looking at the page asks elTOQUE nothing
   });
 
@@ -136,21 +136,23 @@ describe('what a synchronization did, in numbers that mean one thing (F4)', () =
     env.instruments.applyAnswer({ observedAt: iso(T0), receivedAt: iso(T0), instruments: [instrument('CAD', '349')], rejectedCodes: [], unidentified: 0 }, env.ids.newId);
     env.instruments.setVisible('CAD', false, iso(T0));
     env.provider.extra = { unidentified: 1 };
-    const { result } = await dataOf(await handleEltoqueAction(env.request(), 'sync', env.options));
+    const { result, status } = await dataOf(await handleEltoqueAction(env.request(), 'sync', env.options));
     // USD, CAD, GBP, BTC and one unreadable entry; BTC is never a rate; CAD is hidden and GBP is not activated.
-    expect(result).toMatchObject({ outcome: 'OK', received: 5, rates: 3, published: 1 });
+    expect(result).toMatchObject({ outcome: 'OK', received: 5, rates: 3 });
+    expect(status.summary.publishedFromProvider).toBe(1);
   });
 
   it('three-day-old data are accepted but not published as valid, and the message says so', async () => {
     const env = setup();
     env.provider.published = [instrument('USD', '500')];
     env.provider.extra = { observedAt: iso(T0 - 3 * 86_400_000) };
-    const { result } = await dataOf(await handleEltoqueAction(env.request(), 'sync', env.options));
+    const { result, status } = await dataOf(await handleEltoqueAction(env.request(), 'sync', env.options));
     expect(env.rate('USD').status).toBe('EXPIRED');
-    expect(result).toMatchObject({ received: 1, rates: 1, published: 0 });
-    const message = resultMessage('sync', result);
+    expect(result).toMatchObject({ received: 1, rates: 1 });
+    expect(status.summary.publishedFromProvider).toBe(0);
+    const message = resultMessage('sync', result, { published: status.summary.publishedFromProvider, simulated: false });
     expect(message.tone).toBe('warn');
-    expect(message.text).toContain('Aceptadas: 1 tasa. Publicadas en el sitio: 0 tasas vigentes. 1 aceptada no se ve');
+    expect(message.text).toContain('1 tasa aceptada. Aparecen por primera vez: USD. Ahora el sitio no muestra ninguna tasa vigente de elTOQUE');
     expect(`${message.title} ${message.text}`).not.toContain('al día');
   });
 
@@ -174,13 +176,13 @@ describe('a simulated elTOQUE is always labelled (F5)', () => {
     await env.sync.syncNow();
     expect(env.rate('USD')).toMatchObject({ cupPerUnit: '500', isMock: true });
     expect(env.snapshots.latest('USD')?.isMock).toBe(true);
-    expect(env.status().simulated).toBe(true);
+    expect(env.status().instruments.find((entry) => entry.code === 'USD')?.isMock).toBe(true);
     env.provider.extra = {};
     env.advance(60);
     await env.sync.syncNow();
     expect(env.rate('USD').isMock).toBe(false);
     expect(env.snapshots.latest('USD')?.isMock).toBe(false); // the same value, but a new row: the history says which one was real
-    expect(env.status().simulated).toBe(false);
+    expect(env.status().instruments.find((entry) => entry.code === 'USD')?.isMock).toBe(false);
   });
 });
 
@@ -200,16 +202,18 @@ describe('the page', () => {
     const env = setup();
     await env.sync.syncNow();
     const status = env.status();
-    const states = ['OK', 'PENDING', 'NOT_CONFIGURED', 'AUTH_REJECTED', 'RATE_LIMITED', 'NO_CONNECTION', 'INVALID_RESPONSE', 'CLOCK_SKEW'] as const;
+    const states = ['OK', 'PENDING', 'NOT_CONFIGURED', 'AUTH_REJECTED', 'RATE_LIMITED', 'NO_CONNECTION', 'INVALID_RESPONSE', 'CLOCK_SKEW', 'INTERRUPTED'] as const;
     const titles = states.map((state) => stateMessage({ ...status, connection: { ...(status.connection as NonNullable<EltoqueStatus['connection']>), state } }).title);
     expect(new Set(titles).size).toBe(states.length);
     expect(stateMessage({ ...status, connection: null }).title).toBe('Apagado');
     const outcomes = ['OK', 'NOT_CONFIGURED', 'AUTH_REJECTED', 'RATE_LIMITED', 'NO_CONNECTION', 'INVALID_RESPONSE', 'CLOCK_SKEW', 'WAIT', 'DISABLED'] as const;
-    for (const outcome of outcomes) expect(resultMessage('test', { outcome, retryInSeconds: 90, received: 4, rates: 3, rejected: 0, published: 3, applied: null }).title).not.toBe('');
-    expect(resultMessage('sync', { outcome: 'RATE_LIMITED', retryInSeconds: 90, received: null, rates: null, rejected: null, published: null, applied: null }).text).toBe('Prueba otra vez en 2 min.');
-    expect(resultMessage('sync', { outcome: 'OK', retryInSeconds: null, received: 5, rates: 3, rejected: 1, published: 2, applied: { changes: [{ code: 'USD', from: '500', to: '512.5' }], discovered: ['GBP'], unpublished: ['CAD'] } })).toEqual({
+    const site = { published: 2, simulated: false };
+    for (const outcome of outcomes) expect(resultMessage('test', { outcome, retryInSeconds: 90, received: 4, rates: 3, rejected: 0, applied: null, recorded: true }, site).title).not.toBe('');
+    expect(resultMessage('sync', { outcome: 'RATE_LIMITED', retryInSeconds: 90, received: null, rates: null, rejected: null, applied: null, recorded: true }, site).text).toBe('Prueba otra vez en 2 min.');
+    expect(resultMessage('sync', { outcome: 'NO_CONNECTION', retryInSeconds: null, received: null, rates: null, rejected: null, applied: null, recorded: false }, site)).toMatchObject({ tone: 'bad', text: expect.stringContaining('no pudo guardar este resultado') as string });
+    expect(resultMessage('sync', { outcome: 'OK', retryInSeconds: null, received: 5, rates: 3, rejected: 1, recorded: true, applied: { changes: [{ code: 'USD', from: '500', to: '512.5' }], discovered: ['GBP'], unpublished: ['CAD'] } }, site)).toEqual({
       tone: 'warn', title: 'Sincronización terminada.',
-      text: 'Recibidos: 5 datos. Aceptadas: 3 tasas. Publicadas en el sitio: 2 tasas vigentes. 1 aceptada no se ve con el valor de elTOQUE: por antigüedad, por estar sin activar u oculta, o porque manda una tasa manual. USD: 500 → 512,5. Aparecen por primera vez: GBP. Ya no se publican: CAD. 1 dato llegó dañado y se ignoró.',
+      text: 'En esta respuesta: 5 datos recibidos, 3 tasas aceptadas. 1 dato llegó dañado y se ignoró. USD: 500 → 512,5. Aparecen por primera vez: GBP. Ya no se publican: CAD. En total, el sitio muestra ahora 2 tasas vigentes de elTOQUE, de esta respuesta o de anteriores.',
     });
     expect(pending(status)).toEqual(['Sin tasa: EUR, MLC, MXN, ZELLE, CLA. Puedes poner una a mano.', 'elTOQUE publica una moneda nueva: GBP, Nombre GBP. No es pública todavía.']);
   });

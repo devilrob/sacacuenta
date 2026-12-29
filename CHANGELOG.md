@@ -9,12 +9,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - `/admin/eltoque`: state of the connection, connection test, synchronization on demand, reported request limit, recent errors, and the currencies elTOQUE publishes. A new currency is not public until the administrator activates it.
 - `ELTOQUE_API_TOKEN_FILE`: the elTOQUE token in a protected file, which can be added or replaced without a restart. `ELTOQUE_SYNC_INTERVAL_SECONDS`: how often rates are synchronized (default 10 minutes).
 - Each rate shows its date in Havana time and whether elTOQUE calculated it as a median or a moving average. `GET /api/rates` has three new fields: `calculation`, `notPublished` and `freshness` (`FRESH` or `STALE` by age alone). `status` keeps its meaning.
-- `ELTOQUE_SIMULATED=true` for demonstrations against a simulated API: every page labels its rates as test data.
+- `ELTOQUE_SIMULATED=true` for demonstrations against a simulated API: every page says so, also before the first rate arrives, and nothing invented is attributed to elTOQUE. `GET /api/rates` adds `meta.simulated`, and `simulated` in each currency the simulation says something about.
 
 ### Changed
 - Rates are synchronized in the background. Visitors never wait for elTOQUE.
 - elTOQUE no longer publishes MLC, so MLC needs a manual rate. When a currency is missing from a valid elTOQUE answer, its last value stops being used at once and the manual fallback applies. There are two exceptions, in which the last value stays as a last known value: the currency's own entry was malformed, or some entry was so damaged that nobody can say which currency it was.
-- After a failed synchronization the stored rate is the last known one, as in 1.0.2: it is marked as a fallback and a newer manual fallback replaces it.
+- After a failed synchronization the stored rate is the last known one, as in 1.0.2: it is marked as a fallback and a newer manual fallback replaces it. The same holds when the synchronization was interrupted, when its result could not be stored, or when the answer did not bring a usable value for that currency. This does not depend on the server's clock.
+- When elTOQUE asks to wait (HTTP 429), also in answer to a connection test, a restart respects the rest of the wait.
+- After changing `RATE_PROVIDER` to `manual`, the site still says which currencies elTOQUE no longer published and how it calculated the values that remain.
 - A recent manual fallback is shown as recent, with a note that it is a manual backup. It is used in the same cases as before.
 - A currency the administrator hides stays hidden, also when elTOQUE changes its type or `RATE_PROVIDER` changes. A currency outside the built-in list has no rate, not even a manual one, while elTOQUE classifies it as a cryptocurrency or an unknown type.
 - After a rejected token, automatic requests stop until the token changes or a connection test works.
@@ -22,7 +24,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 ### Removed
 - elTOQUE API v1.
 
-The database gets one new table (migrations 0011 and 0012). To go back to 1.0.2, restore a backup made before the upgrade.
+The database gets two new tables (migrations 0011 to 0013). To go back to 1.0.2, restore a backup made before the upgrade.
 
 ## [1.0.2] - 2026-12-26
 

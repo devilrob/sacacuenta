@@ -1,5 +1,5 @@
 /** Author: Roberto Martin — www.getconnection.us */
-import { PROVIDER, SOURCE } from '../words';
+import { PROVIDER, SOURCE, named } from '../words';
 
 /** The admin rates API (all guarded server-side; the page itself carries no data). */
 export const STATUS_URL = '/api/admin/rates';
@@ -7,7 +7,7 @@ export const CREATE_URL = '/api/admin/rates/manual';
 export const revokeUrl = (id: string): string => `/api/admin/rates/manual/${encodeURIComponent(id)}/revoke`;
 
 export interface StatusView {
-  readonly provider: { readonly id: string; readonly kind: string } | null;
+  readonly provider: { readonly id: string; readonly kind: string; readonly simulated?: boolean } | null;
   readonly rates: readonly {
     readonly code: string;
     readonly status: string;
@@ -64,7 +64,7 @@ export function originLabel({ source, isMock }: Pick<RateRow, 'source' | 'isMock
 
 export const fallbackLabel = ({ isFallback, source }: Pick<RateRow, 'isFallback' | 'source'>): string => (!isFallback ? 'No' : source === 'manual' ? 'Respaldo manual' : 'Último dato conocido');
 
-export const providerLabel = (provider: StatusView['provider']): string => (provider === null ? 'ninguno (solo tasas manuales)' : (PROVIDER[provider.kind] ?? 'otro'));
+export const providerLabel = (provider: StatusView['provider']): string => (provider === null ? 'ninguno (solo tasas manuales)' : named(PROVIDER[provider.kind] ?? 'otro', provider.simulated === true));
 
 /** The currency a link asks to preselect (`?code=MLC`), only if a manual rate can be created for it. */
 export function requestedCode(search: string, rates: readonly Pick<RateRow, 'code' | 'eligible'>[]): string | null {

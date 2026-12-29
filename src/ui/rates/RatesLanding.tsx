@@ -1,5 +1,5 @@
 /** Author: Roberto Martin — www.getconnection.us */
-import { fallbackNote, formatAge, formatObservedAt, rateAttribution, shownStatus, sourceText, type RateAttribution, type RatesDictionary, type RateView } from './model';
+import { calculationText, fallbackNote, formatAge, formatObservedAt, rateAttribution, shownStatus, sourceText, type RateAttribution, type RatesDictionary, type RateView } from './model';
 import './rates.css';
 
 export type RatesLandingProps = {
@@ -67,8 +67,8 @@ export function RateCard({ rate, dictionary }: { rate: RateView; dictionary: Rat
           <time dateTime={rate.observedAt}>{formatObservedAt(rate.observedAt, dictionary.rates)}</time>
         </p>
       ) : null}
-      {rate.calculation ? <p className="rate-card__meta">{dictionary.rateCalculation[rate.calculation]}</p> : null}
-      {rate.notPublished ? <p className="rate-card__meta">{dictionary.rates.notPublished}</p> : null}
+      {rate.calculation ? <p className="rate-card__meta">{calculationText(rate, dictionary)}</p> : null}
+      {rate.notPublished ? <p className="rate-card__meta">{rate.simulated ? dictionary.rates.notPublishedSimulated : dictionary.rates.notPublished}</p> : null}
       {source === null ? null : <p className="rate-card__meta">{source}</p>}
       {attribution === null ? null : (
         <p className="rate-card__meta rate-card__meta--attribution">

@@ -20,6 +20,9 @@ export const ERROR: Readonly<Record<string, string>> = {
   ProviderInvalidResponse: 'La respuesta no era válida.',
 };
 
+/** Names the source in a text of the administration: a simulated elTOQUE is never called just elTOQUE. */
+export const named = (text: string, simulated: boolean): string => (simulated ? text.replaceAll('elTOQUE', 'elTOQUE simulado') : text);
+
 /** Where a rate comes from, by its `source`. */
 export const SOURCE: Readonly<Record<string, string>> = { manual: 'Manual', eltoque: 'elTOQUE' };
 /** The configured provider, by its `kind`. */

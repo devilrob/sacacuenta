@@ -28,6 +28,11 @@ export const es = {
     notice:
       'Usamos una cookie estrictamente necesaria para mantener tu sesión y permitir que la aplicación funcione. Esta cookie no se utiliza para publicidad ni seguimiento.',
   },
+  /** On every page of a server whose elTOQUE is simulated. */
+  simulation: {
+    label: 'Aviso de demostración',
+    notice: 'Demostración. Este servidor usa un elTOQUE simulado: sus tasas son inventadas, no vienen de elTOQUE y no sirven para poner precios.',
+  },
   /** Landing screen (ARC-UX-2, ARC-RATE-4/5). `{0}` is replaced by a whole number. */
   rates: {
     title: 'Tasas de cambio',
@@ -45,6 +50,8 @@ export const es = {
     fallback: 'Valor de respaldo: es el último dato conocido, no una cotización actual.',
     observedAt: 'Fecha del dato: {0}, {1} (hora de La Habana)',
     notPublished: 'elTOQUE no publica esta moneda ahora.',
+    notPublishedSimulated: 'El elTOQUE simulado no publica esta moneda ahora.',
+    calculationSimulated: '{0} (cálculo simulado)',
   },
   /** How elTOQUE computed a value; keys are the calculation identifiers. */
   rateCalculation: {
