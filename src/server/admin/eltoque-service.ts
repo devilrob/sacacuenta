@@ -1,7 +1,7 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import { randomUUID } from 'node:crypto';
 import type { AdminAuditRepository } from '../../domain/admin/repository';
-import { isUsableInstrument, type InstrumentRepository, type StoredInstrument } from '../../domain/rates/catalog';
+import { availabilityOf, isUsableInstrument, type Availability, type InstrumentRepository, type StoredInstrument } from '../../domain/rates/catalog';
 import { isManualRateActive, type ManualRateRepository, type QuotableCurrencyCode } from '../../domain/rates/manual';
 import type { ProviderHealthLog } from '../../domain/rates/provider-health';
 import type { ResolvedRate } from '../../domain/rates/resolver';
@@ -62,12 +62,17 @@ function defaultDeps(): AdminEltoqueDeps {
   };
 }
 
-/** `NEW` waits for the administrator; `NOT_USABLE` is a cryptocurrency or an unknown type, listed only. */
-export type InstrumentSiteState = 'SHOWN' | 'HIDDEN' | 'NEW' | 'NOT_PUBLISHED' | 'NOT_USABLE';
+/**
+ * `NEW` waits for the administrator; `NOT_USABLE` is a cryptocurrency or an unknown type, listed only. Without an automatic value: `NOT_PUBLISHED`, `REJECTED`
+ * (it came, and its entry was discarded) or `UNKNOWN` (no answer has settled whether it is published).
+ */
+export type InstrumentSiteState = 'SHOWN' | 'HIDDEN' | 'NEW' | 'NOT_PUBLISHED' | 'REJECTED' | 'UNKNOWN' | 'NOT_USABLE';
 
-function siteState(instrument: StoredInstrument, builtIn: boolean): InstrumentSiteState {
+const withoutValue = ({ state }: Availability): 'NOT_PUBLISHED' | 'REJECTED' | 'UNKNOWN' => (state === 'PUBLISHED' ? 'UNKNOWN' : state);
+
+function siteState(instrument: StoredInstrument, builtIn: boolean, availability: Availability): InstrumentSiteState {
   if (!isUsableInstrument(instrument.kind, instrument.code)) return 'NOT_USABLE';
-  if (!instrument.published) return 'NOT_PUBLISHED';
+  if (!instrument.published) return withoutValue(availability);
   if (instrument.visible) return 'SHOWN';
   return builtIn || instrument.activatedAt !== null ? 'HIDDEN' : 'NEW';
 }
@@ -78,7 +83,8 @@ export function eltoqueStatus(deps: AdminEltoqueDeps) {
   const stored = deps.instruments.list();
   const known = new Set<string>(rates.map((rate) => rate.code));
   const simulated = deps.sync?.simulated === true;
-  const absence = deps.instruments.syncState()?.absenceOrigin ?? 'UNKNOWN';
+  const state = deps.instruments.syncState();
+  const rejectedAt = (code: string): string | null => state?.rejections.find((rejection) => rejection.code === code)?.at ?? null;
   const neverPublished = stored.length === 0 ? [] : rates.filter((rate) => !stored.some((instrument) => instrument.code === rate.code));
   const usable = rates.filter((rate) => rate.hidden !== true);
   const priced = usable.filter((rate) => rate.status === 'FRESH' || rate.status === 'STALE');
@@ -87,9 +93,9 @@ export function eltoqueStatus(deps: AdminEltoqueDeps) {
     /** The server is configured with a simulated elTOQUE: everything it says is invented, also before the first answer. */
     simulated,
     connection: deps.sync?.status() ?? null,
-    recentErrors: deps.health.recentFailures(PROVIDER_ID, RECENT_ERRORS).map(({ at, errorCategory }) => ({ at, category: errorCategory })),
+    recentErrors: deps.health.recentFailures(PROVIDER_ID, RECENT_ERRORS).map(({ at, errorCategory, origin }) => ({ at, category: errorCategory, origin: origin ?? ('UNKNOWN' as const) })),
     instruments: [
-      ...stored.map((instrument) => ({
+      ...stored.map((instrument) => ({ instrument, availability: availabilityOf(instrument.code, instrument, state) })).map(({ instrument, availability }) => ({
         code: instrument.code,
         name: instrument.name,
         kind: instrument.kind,
@@ -99,13 +105,20 @@ export function eltoqueStatus(deps: AdminEltoqueDeps) {
         unpublishedAt: instrument.unpublishedAt,
         /** The stored value is invented; it can outlive the simulation it came from. */
         isMock: instrument.isMock,
-        /** Who said the last thing known about it: its value while it is published, otherwise its withdrawal. */
-        origin: instrument.withdrawalOrigin ?? instrument.origin,
-        site: siteState(instrument, known.has(instrument.code)),
+        /** Who gave the stored value; `null` without one. */
+        valueOrigin: instrument.cupPerUnit === null ? null : instrument.origin,
+        /** Who gave its value while it is published; otherwise, who said that it is not, or sent the entry that was discarded. */
+        origin: instrument.published ? instrument.origin : availability.origin,
+        /** Its last entry arrived and was discarded: when, and who sent it. The stored value, if any, is an earlier one. */
+        rejection: availability.state === 'REJECTED' ? { at: rejectedAt(instrument.code), origin: availability.origin } : null,
+        site: siteState(instrument, known.has(instrument.code), availability),
         /** Hidden by the administrator; also said of one that is no longer published, so that it can be shown again with a manual rate. */
         hidden: instrument.ownerVisible === false,
       })),
-      ...neverPublished.map(({ code }) => ({ code, name: code, kind: null, calculation: null, cupPerUnit: null, observedAt: null, unpublishedAt: null, isMock: false, origin: absence, site: 'NOT_PUBLISHED' as const, hidden: false })),
+      ...neverPublished.map(({ code }) => ({ code, availability: availabilityOf(code, undefined, state) })).map(({ code, availability }) => ({
+        code, name: code, kind: null, calculation: null, cupPerUnit: null, observedAt: null, unpublishedAt: null, isMock: false, valueOrigin: null, origin: availability.origin,
+        rejection: availability.state === 'REJECTED' ? { at: rejectedAt(code), origin: availability.origin } : null, site: withoutValue(availability), hidden: false,
+      })),
     ],
     summary: {
       offered: usable.length,

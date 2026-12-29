@@ -145,7 +145,7 @@ export function createRateService(deps: RateServiceDependencies): ObservableRate
   function recordHealth(startedAt: Date, outcome: 'SUCCESS' | 'FAILURE', errorCategory: ProviderErrorCategory | null): void {
     if (health === undefined || provider === null) return;
     try {
-      health.append({ id: ids.newId(), providerId: provider.id, at: startedAt.toISOString(), outcome, errorCategory });
+      health.append({ id: ids.newId(), providerId: provider.id, at: startedAt.toISOString(), outcome, errorCategory, ...(provider.kind === 'mock' ? { origin: 'SIMULATION' as const } : {}) });
     } catch {
       // Deliberately not propagated (see above).
     }

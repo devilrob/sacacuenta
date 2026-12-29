@@ -41,7 +41,7 @@ function dataDir(): string {
 /** Applies the REAL migration set with the real runner, closes the managed connection and opens a raw handle. */
 function migratedRaw(): DatabaseSync {
   const dir = dataDir();
-  expect(runMigrations(openDatabase({ dataDir: dir })).applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+  expect(runMigrations(openDatabase({ dataDir: dir })).applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
   closeDatabase();
   const raw = new DatabaseSync(join(dir, 'sacacuenta.sqlite'));
   raw.exec('PRAGMA foreign_keys = ON');
@@ -137,14 +137,14 @@ describe('migration 0004_inventory: registration and structure (ARC-ENT-8/9/10, 
   it('is applied after 0001–0003 by the real runner as id 4 `inventory` with the file checksum; a second run applies nothing', () => {
     const dir = dataDir();
     const db = openDatabase({ dataDir: dir });
-    expect(runMigrations(db).applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+    expect(runMigrations(db).applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
     expect(runMigrations(db).applied).toEqual([]);
     closeDatabase();
     const raw = new DatabaseSync(join(dir, 'sacacuenta.sqlite'));
     raws.push(raw);
     const checksum = createHash('sha256').update(readFileSync(join(root, 'migrations', MIGRATION_FILE))).digest('hex');
     expect(raw.prepare('SELECT id, name, checksum FROM schema_migrations WHERE id = 4').get()).toEqual({ id: 4, name: 'inventory', checksum });
-    expect(raw.prepare('SELECT id FROM schema_migrations ORDER BY id').all().map((r) => r['id'])).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+    expect(raw.prepare('SELECT id FROM schema_migrations ORDER BY id').all().map((r) => r['id'])).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
   });
 
   it('creates the three tables as STRICT tables with exactly the ARC-ENT columns, types, NOT NULLs and no DB defaults', () => {

@@ -1,4 +1,5 @@
 /** Author: Roberto Martin — www.getconnection.us */
+import type { Origin } from './catalog';
 
 /**
  * The provider-health persistence port (ARC-ENT-13 `provider_health`, ARC-RATE-10, ARC-LAYER-2, ARC-DB-4). One row
@@ -27,6 +28,8 @@ export interface ProviderHealthRecord {
   readonly outcome: 'SUCCESS' | 'FAILURE';
   /** `null` iff `outcome` is `SUCCESS`. */
   readonly errorCategory: ProviderHealthCategory | null;
+  /** Who was asked: the real service or a simulation. Absent when it is not known, as in every row older than this mark. */
+  readonly origin?: Exclude<Origin, 'UNKNOWN'>;
 }
 
 /** The newest success and the newest failure of one provider; `null` when there has been none. */

@@ -74,7 +74,7 @@ describe('register(): Node runtime guard (Next.js instrumentation contract)', ()
     expect(pending).toBeInstanceOf(Promise);
     await pending;
     // By the time the promise settled the schema is complete: this is what "before serving" relies on.
-    expect(tables(dataDir)).toEqual(['ad_clicks', 'ad_impressions', 'ad_slots', 'ad_tracking_uses', 'admin_audit', 'admin_sessions', 'advertisers', 'campaign_slots', 'campaigns', 'creatives', 'daily_counters', 'manual_rates', 'product_acquisition_versions', 'product_additional_costs', 'products', 'provider_health', 'provider_instruments', 'provider_sync_state', 'rate_snapshots', 'schema_migrations', 'sessions', 'users']);
+    expect(tables(dataDir)).toEqual(['ad_clicks', 'ad_impressions', 'ad_slots', 'ad_tracking_uses', 'admin_audit', 'admin_sessions', 'advertisers', 'campaign_slots', 'campaigns', 'creatives', 'daily_counters', 'manual_rates', 'product_acquisition_versions', 'product_additional_costs', 'products', 'provider_health', 'provider_instruments', 'provider_rejections', 'provider_sync_state', 'rate_snapshots', 'schema_migrations', 'sessions', 'users']);
   });
 
   it('is idempotent: a second start on an already migrated database resolves without error', async () => {
@@ -84,7 +84,7 @@ describe('register(): Node runtime guard (Next.js instrumentation contract)', ()
     await register();
     closeDatabase();
     await expect(register()).resolves.toBeUndefined();
-    expect(tables(dataDir)).toEqual(['ad_clicks', 'ad_impressions', 'ad_slots', 'ad_tracking_uses', 'admin_audit', 'admin_sessions', 'advertisers', 'campaign_slots', 'campaigns', 'creatives', 'daily_counters', 'manual_rates', 'product_acquisition_versions', 'product_additional_costs', 'products', 'provider_health', 'provider_instruments', 'provider_sync_state', 'rate_snapshots', 'schema_migrations', 'sessions', 'users']);
+    expect(tables(dataDir)).toEqual(['ad_clicks', 'ad_impressions', 'ad_slots', 'ad_tracking_uses', 'admin_audit', 'admin_sessions', 'advertisers', 'campaign_slots', 'campaigns', 'creatives', 'daily_counters', 'manual_rates', 'product_acquisition_versions', 'product_additional_costs', 'products', 'provider_health', 'provider_instruments', 'provider_rejections', 'provider_sync_state', 'rate_snapshots', 'schema_migrations', 'sessions', 'users']);
   });
 });
 
@@ -175,7 +175,7 @@ describe('register() does not recreate the defect (double config validation, POR
     expect(write).not.toHaveBeenCalled();
     expect(process.env).toEqual(before);
     expect(process.env['PORT']).toBe('3216x');
-    expect(tables(dataDir)).toEqual(['ad_clicks', 'ad_impressions', 'ad_slots', 'ad_tracking_uses', 'admin_audit', 'admin_sessions', 'advertisers', 'campaign_slots', 'campaigns', 'creatives', 'daily_counters', 'manual_rates', 'product_acquisition_versions', 'product_additional_costs', 'products', 'provider_health', 'provider_instruments', 'provider_sync_state', 'rate_snapshots', 'schema_migrations', 'sessions', 'users']);
+    expect(tables(dataDir)).toEqual(['ad_clicks', 'ad_impressions', 'ad_slots', 'ad_tracking_uses', 'admin_audit', 'admin_sessions', 'advertisers', 'campaign_slots', 'campaigns', 'creatives', 'daily_counters', 'manual_rates', 'product_acquisition_versions', 'product_additional_costs', 'products', 'provider_health', 'provider_instruments', 'provider_rejections', 'provider_sync_state', 'rate_snapshots', 'schema_migrations', 'sessions', 'users']);
   });
 
   const source = readFileSync(join(root, 'src/instrumentation.ts'), 'utf8');

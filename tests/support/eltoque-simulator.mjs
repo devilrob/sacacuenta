@@ -16,7 +16,7 @@ import { join, resolve } from 'node:path';
  * Scenario: `POST /_scenario` with one of `SCENARIOS`. Counters: `GET /_requests`.
  */
 
-export const SCENARIOS = ['ok', 'changed', 'new-currency', 'unpublished', 'malformed-rate', 'invalid', 'future', 'unauthorized', 'limited', 'limited-negative', 'down', 'silent'];
+export const SCENARIOS = ['ok', 'changed', 'new-currency', 'unpublished', 'malformed-rate', 'conflicting', 'invalid', 'future', 'unauthorized', 'limited', 'limited-negative', 'down', 'silent'];
 
 const HAVANA = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Havana', dateStyle: 'short', timeStyle: 'medium' });
 
@@ -35,6 +35,8 @@ export function simulatedAnswer(scenario = 'ok', now = new Date()) {
     rate('CLA', 'Tarjeta Clásica', 'metodo_pago', 470),
     rate('BTC', 'Bitcoin', 'cripto', 480.1),
     rate('USDT_TRC20', 'Tether', 'cripto', 540),
+    // Two entries of the same currency that contradict each other: both are discarded.
+    ...(scenario === 'conflicting' ? [rate('MLC', 'MLC', 'metodo_pago', 210), rate('MLC', 'MLC', 'metodo_pago', 260)] : []),
     ...(scenario === 'new-currency' ? [rate('GBP', 'Libra esterlina', 'divisa', 640)] : []),
   ];
   return { fecha, hora, zona_horaria: 'America/Havana', ventana: { desde: text(now.getTime() - 86_400_000), hasta: text(now.getTime()) }, tasas: scenario === 'invalid' ? {} : tasas };

@@ -2,8 +2,8 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { havanaDate } from '../../../i18n/havana-date';
-import { ERROR, duration, named, value } from '../words';
-import { CREATE_URL, MODE, STATUS_URL, createRequest, fallbackLabel, freshnessLabel, originLabel, outcomeOf, providerLabel, requestedCode, revokeRequest, revokeUrl, validityLabel, type RatesOutcome, type StatusView } from './logic';
+import { duration, value } from '../words';
+import { CREATE_URL, MODE, STATUS_URL, createRequest, fallbackLabel, freshnessLabel, healthText, originLabel, outcomeOf, providerLabel, requestedCode, revokeRequest, revokeUrl, simulationText, validityLabel, type RatesOutcome, type StatusView } from './logic';
 import { leaveIfSignedOut } from '../session-expired';
 
 const MESSAGES: Record<RatesOutcome, string> = {
@@ -123,11 +123,10 @@ export function RatesAdmin() {
         <>
           <p>
             Proveedor: {providerLabel(status.provider)}
-            {status.anyMock || status.provider?.simulated ? ' · datos simulados: las tasas automáticas son inventadas' : ''}
+            {simulationText(status)}
           </p>
           <p>
-            Última respuesta correcta: {when(status.health.lastSuccessAt)} · Último fallo: {when(status.health.lastFailureAt)}
-            {status.health.lastFailureCategory === null ? '' : ` (${named(ERROR[status.health.lastFailureCategory] ?? 'Error', status.provider?.simulated === true)})`} · Hora de La Habana
+            {healthText(status, when)}
           </p>
           <table className="admin-rates__table">
             <thead>

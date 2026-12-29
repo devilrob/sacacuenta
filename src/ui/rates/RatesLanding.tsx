@@ -1,5 +1,5 @@
 /** Author: Roberto Martin — www.getconnection.us */
-import { calculationText, fallbackNote, formatAge, formatObservedAt, notPublishedText, rateAttribution, shownStatus, sourceText, type RateAttribution, type RatesDictionary, type RateView } from './model';
+import { availabilityText, calculationText, fallbackNote, formatAge, formatObservedAt, rateAttribution, shownStatus, sourceText, type RateAttribution, type RatesDictionary, type RateView } from './model';
 import './rates.css';
 
 export type RatesLandingProps = {
@@ -44,6 +44,7 @@ export function RateCard({ rate, dictionary }: { rate: RateView; dictionary: Rat
   const attribution = rateAttribution(rate.source, rate.isMock, dictionary);
   const source = attribution === null ? sourceText(rate, dictionary.rateSource) : null;
   const status = shownStatus(rate, dictionary);
+  const availability = availabilityText(rate, dictionary);
   return (
     <li className={`rate-card rate-card--${status.toLowerCase()}`}>
       <div className="rate-card__head">
@@ -68,7 +69,7 @@ export function RateCard({ rate, dictionary }: { rate: RateView; dictionary: Rat
         </p>
       ) : null}
       {rate.calculation ? <p className="rate-card__meta">{calculationText(rate, dictionary)}</p> : null}
-      {rate.notPublished ? <p className="rate-card__meta">{notPublishedText(rate, dictionary.rates)}</p> : null}
+      {availability === null ? null : <p className="rate-card__meta">{availability}</p>}
       {source === null ? null : <p className="rate-card__meta">{source}</p>}
       {attribution === null ? null : (
         <p className="rate-card__meta rate-card__meta--attribution">

@@ -1,7 +1,7 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import type { EltoqueStatus } from '../../../server/admin/eltoque-service';
 import type { SyncResult, SyncState } from '../../../server/rates/sync';
-import { duration, named, value } from '../words';
+import { attributed, duration, named, originNote, value } from '../words';
 
 /** Texts and requests of the elTOQUE page. Pure, so the wording of every state is tested without a browser. */
 
@@ -39,11 +39,41 @@ export const SITE: Readonly<Record<EltoqueStatus['instruments'][number]['site'],
   HIDDEN: 'Desactivada',
   NEW: 'Nueva, sin activar',
   NOT_PUBLISHED: 'No publicada',
+  REJECTED: 'Dato descartado',
+  UNKNOWN: 'Publicación sin confirmar',
   NOT_USABLE: 'No se usa',
 };
 
+type Instrument = EltoqueStatus['instruments'][number];
+
 /** Who says that it is not published, when that is not the real service. */
-export const withdrawalNote = (origin: EltoqueStatus['instruments'][number]['origin']): string => (origin === 'SIMULATION' ? ' (simulado)' : origin === 'UNKNOWN' ? ' (sin confirmar)' : '');
+export const withdrawalNote = originNote;
+
+/** Has it no automatic value now? */
+export const isWithoutValue = ({ site }: Pick<Instrument, 'site'>): boolean => site === 'NOT_PUBLISHED' || site === 'REJECTED' || site === 'UNKNOWN';
+
+/** The state of one currency on the site: what is known about it, who said it and since when. */
+export function siteText(instrument: Instrument, simulated: boolean, now: number): string {
+  const { site, origin, rejection, unpublishedAt } = instrument;
+  const since = (at: string | null): string => (at === null ? '' : `, ${ago(at, now).toLowerCase()}`);
+  const hidden = isWithoutValue(instrument) && instrument.hidden ? ' y oculta' : '';
+  if (site === 'REJECTED') return `${SITE.REJECTED}${originNote(origin, simulated)}${hidden}${since(rejection?.at ?? null)}. Llegó dañado o repetido`;
+  if (site === 'NOT_PUBLISHED') return `${SITE.NOT_PUBLISHED}${originNote(origin, simulated)}${hidden}${unpublishedAt === null ? '' : `, desde ${ago(unpublishedAt, now).toLowerCase()}`}`;
+  // It keeps an earlier value.
+  return `${SITE[site]}${hidden}${rejection === null ? '' : `. Su último dato${originNote(rejection.origin, simulated)} llegó dañado o repetido y se descartó${since(rejection.at)}`}`;
+}
+
+/** Whose values the table shows, by the origin of each. */
+export function sourceSummary(instruments: readonly Pick<Instrument, 'site' | 'valueOrigin'>[]): { readonly real: boolean; readonly text: string } {
+  const origins = new Set(instruments.filter((instrument) => !isWithoutValue(instrument)).map((instrument) => instrument.valueOrigin));
+  const real = origins.has('PROVIDER');
+  const simulated = origins.has('SIMULATION');
+  const text = [
+    ...(simulated ? [real || origins.has('UNKNOWN') ? 'Lo marcado como simulado es inventado, no de elTOQUE.' : 'Fuente: simulación. Son valores inventados, no tasas de elTOQUE.'] : []),
+    ...(origins.has('UNKNOWN') ? ['De lo marcado como sin confirmar no consta si es real o de una simulación.'] : []),
+  ].join(' ');
+  return { real, text };
+}
 
 export function stateMessage(status: EltoqueStatus): Message {
   const { connection } = status;
@@ -62,7 +92,8 @@ export function stateMessage(status: EltoqueStatus): Message {
     INVALID_RESPONSE: { tone: 'bad', title: 'Respuesta no válida', text: 'elTOQUE respondió algo que no se puede usar. Las tasas guardadas no cambiaron.' },
     CLOCK_SKEW: { tone: 'bad', title: 'Revisa el reloj del servidor', text: 'La respuesta de elTOQUE tiene una hora futura para este servidor. No se guardó.' },
   };
-  return inSimulation(messages[connection.state], status.simulated);
+  const message = messages[connection.state];
+  return { ...message, title: attributed(message.title, connection.stateOrigin), text: attributed(message.text, connection.stateOrigin) };
 }
 
 const inSimulation = (message: Message, simulated: boolean): Message => ({ ...message, title: named(message.title, simulated), text: named(message.text, simulated) });
@@ -128,8 +159,9 @@ export function pending(status: EltoqueStatus): readonly string[] {
   return [
     ...(summary.withoutRate.length > 0 ? [`Sin tasa: ${list(summary.withoutRate)}. Puedes poner una a mano.`] : []),
     ...(summary.fallbackInUse.length > 0 ? [`Usan tu tasa manual de respaldo: ${list(summary.fallbackInUse)}.`] : []),
-    ...(summary.stale.length > 0 ? [`Con datos desactualizados de elTOQUE: ${list(summary.stale)}.`] : []),
-    ...instruments.filter((instrument) => instrument.site === 'NEW').map((instrument) => `elTOQUE publica una moneda nueva: ${instrument.code}, ${instrument.name}. No es pública todavía.`),
+    ...(summary.stale.length > 0 ? [`${named('Con datos desactualizados de elTOQUE', simulated)}: ${list(summary.stale)}.`] : []),
+    // Named by who announced it, which may not be what is configured now.
+    ...instruments.filter((instrument) => instrument.site === 'NEW').map((instrument) => `${attributed('elTOQUE publica una moneda nueva', instrument.origin)}: ${instrument.code}, ${instrument.name}. No es pública todavía.`),
     ...(summary.oldManualRates.length > 0 ? [`Tasas manuales puestas hace más de 30 días: ${list(summary.oldManualRates)}. Siguen en uso; comprueba si todavía valen.`] : []),
-  ].map((item) => named(item, simulated));
+  ];
 }

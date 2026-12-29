@@ -213,8 +213,13 @@ export interface ApiRate {
   readonly isFallback: boolean;
   /** `MEDIAN` or `EMA` for a provider rate, as the provider says; otherwise `null`. */
   readonly calculation: ResolvedRate['calculation'] | null;
-  /** The provider answers, but without this currency. */
+  /** A complete answer of the provider did not bring this currency. */
   readonly notPublished: boolean;
+  /**
+   * Present unless the currency is simply published: `NOT_PUBLISHED`, `REJECTED` (its last entry arrived and was discarded; the value, if any, is an earlier
+   * one) or `UNKNOWN`. `origin` says who observed it: `PROVIDER`, `SIMULATION` or `UNKNOWN`.
+   */
+  readonly availability?: ResolvedRate['availability'];
   /** Present only when what was last said about this currency, `notPublished` included, comes from a simulation. */
   readonly simulated?: true;
   /** Present only when it is not known whether that came from the real service or from a simulation. A value then has `source: "unknown"`. */
@@ -234,6 +239,7 @@ function toApiRate(rate: ResolvedRate): ApiRate {
     isFallback: rate.isFallback,
     calculation: rate.calculation ?? null,
     notPublished: rate.notPublished ?? false,
+    ...(rate.availability === undefined || rate.availability.state === 'PUBLISHED' ? {} : { availability: rate.availability }),
     ...(rate.simulated === true ? { simulated: true as const } : {}),
     ...(rate.unverified === true ? { unverified: true as const } : {}),
   };

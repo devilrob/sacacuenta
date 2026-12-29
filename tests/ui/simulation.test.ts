@@ -52,9 +52,10 @@ describe('a server with a simulated elTOQUE', () => {
     const env = environment();
     env.provider.published = [instrument('USD', '500'), instrument('GBP', '640')];
     env.provider.extra = { isMock: true };
-    await env.sync.tick();
+    Object.assign(env.provider, { simulated: true });
+    const sync = env.newSync();
+    await sync.tick();
     env.manualRate('EUR', '560', 'FALLBACK');
-    const sync = { ...env.sync, simulated: true };
     const status = eltoqueStatus({ sync, rates: env.rates, instruments: env.instruments, manualRates: env.manualRepository, health: env.health, audit: { append: () => undefined }, clock: env.clock, newId: env.ids.newId });
     const connection = status.connection as NonNullable<EltoqueStatus['connection']>;
     const states = ['OK', 'PENDING', 'INTERRUPTED', 'NOT_CONFIGURED', 'AUTH_REJECTED', 'RATE_LIMITED', 'NO_CONNECTION', 'INVALID_RESPONSE', 'CLOCK_SKEW'] as const;

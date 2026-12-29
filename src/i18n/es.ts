@@ -55,6 +55,13 @@ export const es = {
     notPublishedUnverified: 'No se publica ahora, según un dato guardado de origen sin confirmar.',
     calculationSimulated: '{0} (cálculo simulado)',
   },
+  /** What is known about the publication of a currency, by state and by who said it, when it is not an absence (`rates.notPublished*`). */
+  rateAvailability: {
+    REJECTED_PROVIDER: 'El último dato de esta moneda que envió elTOQUE llegó dañado o repetido y se descartó.',
+    REJECTED_SIMULATION: 'El último dato de esta moneda que envió el elTOQUE simulado llegó dañado o repetido y se descartó.',
+    REJECTED_UNKNOWN: 'El último dato de esta moneda llegó dañado o repetido y se descartó. Su origen está sin confirmar.',
+    UNKNOWN_UNKNOWN: 'Está sin confirmar si esta moneda se publica ahora.',
+  },
   /** How elTOQUE computed a value; keys are the calculation identifiers. */
   rateCalculation: {
     MEDIAN: 'Mediana de las ofertas de 24 horas',

@@ -48,7 +48,7 @@ describe('elTOQUE status for the dashboard', () => {
     expect(text).not.toContain('test-only-key-a');
     const { data } = JSON.parse(text) as { data: EltoqueStatus };
     expect(data.connection).toEqual({
-      state: 'OK', keySource: 'file', key: 'CONFIGURED', lastSuccessAt: iso(T0), lastFailureAt: null, nextSyncAt: iso(T0 + 600_000), intervalSeconds: 600,
+      state: 'OK', stateOrigin: 'PROVIDER', keySource: 'file', key: 'CONFIGURED', lastSuccessAt: iso(T0), lastSuccessOrigin: 'PROVIDER', lastFailureAt: null, nextSyncAt: iso(T0 + 600_000), intervalSeconds: 600,
       quota: { limit: '60', remaining: '58', reset: '-4', readAt: iso(T0) },
     });
     expect(site(data)).toEqual({ BTC: 'NOT_USABLE', CAD: 'SHOWN', GBP: 'NEW', USD: 'SHOWN', EUR: 'NOT_PUBLISHED', MLC: 'NOT_PUBLISHED', MXN: 'NOT_PUBLISHED', ZELLE: 'NOT_PUBLISHED', CLA: 'NOT_PUBLISHED' });

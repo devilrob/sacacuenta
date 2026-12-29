@@ -2,8 +2,8 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import { useCallback, useEffect, useState } from 'react';
 import { leaveIfSignedOut } from '../session-expired';
-import { CALCULATION, KIND, SITE, STATUS_URL, actionUrl, ago, instrumentUrl, manualRateUrl, pending, postRequest, resultMessage, stateMessage, withdrawalNote, type ActionResult, type EltoqueStatus, type Message } from './logic';
-import { ERROR, duration, named, value } from '../words';
+import { CALCULATION, KIND, STATUS_URL, actionUrl, ago, instrumentUrl, isWithoutValue, manualRateUrl, pending, postRequest, resultMessage, siteText, sourceSummary, stateMessage, type ActionResult, type EltoqueStatus, type Message } from './logic';
+import { duration, errorText, named, originNote, value } from '../words';
 
 const FAILED: Message = { tone: 'bad', title: 'No se pudo completar.', text: 'Inténtalo de nuevo.' };
 const REFRESH_MS = 15_000;
@@ -74,9 +74,10 @@ export function EltoqueAdmin() {
   const name = named('elTOQUE', simulated);
   /** Left from a demonstration on a server that now asks the real service. */
   const leftovers = simulated ? [] : instruments.filter((instrument) => instrument.isMock || instrument.origin === 'SIMULATION').map((instrument) => instrument.code);
-  /** Stored before the origin was recorded. The next synchronization settles it. */
-  const unverified = instruments.filter((instrument) => instrument.origin === 'UNKNOWN').map((instrument) => instrument.code);
+  /** Stored before the origin was recorded. The next complete synchronization settles it. */
+  const unverified = instruments.filter((instrument) => instrument.origin === 'UNKNOWN' && instrument.site !== 'UNKNOWN').map((instrument) => instrument.code);
   const state = stateMessage(status);
+  const source = sourceSummary(instruments);
   const crypto = instruments.filter((instrument) => instrument.site === 'NOT_USABLE');
   const todo = pending(status);
   const next = connection?.nextSyncAt == null ? 'Parada' : Date.parse(connection.nextSyncAt) - now < 5000 ? 'En unos segundos' : `En ${duration((Date.parse(connection.nextSyncAt) - now) / 1000)}`;
@@ -90,12 +91,12 @@ export function EltoqueAdmin() {
       ) : null}
       {leftovers.length === 0 ? null : (
         <p className="eltoque__note eltoque__note--warn" role="note" data-testid="leftovers">
-          <strong>Quedan datos inventados</strong> de una simulación anterior: {leftovers.join(', ')}. No vienen de elTOQUE.
+          <strong>Quedan datos de una simulación anterior:</strong> {leftovers.join(', ')}. Lo que la tabla marca como simulado no viene de elTOQUE.
         </p>
       )}
       {unverified.length === 0 ? null : (
         <p className="eltoque__note eltoque__note--warn" role="note" data-testid="unverified">
-          <strong>Datos de origen sin confirmar:</strong> {unverified.join(', ')}. Se guardaron antes de anotar si eran reales o simulados. Se corrige con la próxima sincronización.
+          <strong>Datos de origen sin confirmar:</strong> {unverified.join(', ')}. Se guardaron antes de anotar si eran reales o simulados. Se corrige con la próxima sincronización completa.
         </p>
       )}
       {connection === null ? null : (
@@ -128,7 +129,7 @@ export function EltoqueAdmin() {
           <dl>
             <div><dt>Versión de la API</dt><dd>v2</dd></div>
             <div><dt>Clave</dt><dd>{connection === null ? '—' : connection.key === 'CONFIGURED' ? 'Configurada en el servidor' : connection.key === 'INVALID' ? 'No se puede usar' : 'No configurada'}</dd></div>
-            <div><dt>Última sincronización correcta</dt><dd>{ago(connection?.lastSuccessAt ?? null, now)}</dd></div>
+            <div><dt>Última sincronización correcta</dt><dd>{ago(connection?.lastSuccessAt ?? null, now)}{originNote(connection?.lastSuccessOrigin ?? null, simulated)}</dd></div>
             <div><dt>Próxima</dt><dd>{connection === null ? '—' : next}</dd></div>
             <div><dt>Se actualiza</dt><dd>{connection === null ? '—' : `Cada ${duration(connection.intervalSeconds)}`}</dd></div>
             <div><dt>Monedas con tasa</dt><dd>{`${summary.priced} de ${summary.offered}`}</dd></div>
@@ -149,7 +150,7 @@ export function EltoqueAdmin() {
           ) : (
             <dl>
               {recentErrors.map((error) => (
-                <div key={error.at}><dt>{named(ERROR[error.category ?? ''] ?? 'Error', simulated)}</dt><dd>{ago(error.at, now)}</dd></div>
+                <div key={error.at}><dt>{errorText(error.category, error.origin, simulated)}</dt><dd>{ago(error.at, now)}</dd></div>
               ))}
             </dl>
           )}
@@ -170,7 +171,7 @@ export function EltoqueAdmin() {
 
       {instruments.length === 0 ? null : (
         <section>
-          <h2>Lo que publica {name}</h2>
+          <h2>Monedas y formas de pago</h2>
           <table className="eltoque__table">
             <thead>
               <tr>
@@ -185,17 +186,17 @@ export function EltoqueAdmin() {
             <tbody>
               {instruments.filter((instrument) => instrument.site !== 'NOT_USABLE').map((instrument) => {
                 const on = instrument.site === 'SHOWN';
-                const gone = instrument.site === 'NOT_PUBLISHED';
+                const gone = isWithoutValue(instrument);
                 return (
                   <tr key={instrument.code} data-code={instrument.code}>
                     <th scope="row">{instrument.code}{instrument.name === instrument.code ? null : <span className="eltoque__muted"> {instrument.name}</span>}</th>
                     <td data-label="Tipo">{KIND[instrument.kind ?? ''] ?? '—'}</td>
                     <td data-label="CUP por unidad">
                       {gone ? (instrument.cupPerUnit === null ? '—' : `— (último: ${value(instrument.cupPerUnit)})`) : value(instrument.cupPerUnit)}
-                      {instrument.isMock ? <span className="eltoque__muted"> simulado</span> : null}
+                      {instrument.valueOrigin === null || originNote(instrument.valueOrigin, simulated) === '' ? null : <span className="eltoque__muted">{originNote(instrument.valueOrigin, simulated)}</span>}
                     </td>
                     <td data-label="Cálculo">{gone ? '—' : (CALCULATION[instrument.calculation ?? ''] ?? 'Sin indicar')}</td>
-                    <td data-label="En el sitio">{SITE[instrument.site]}{gone ? withdrawalNote(instrument.origin) : ''}{gone && instrument.hidden ? ' y oculta' : ''}{instrument.unpublishedAt === null ? null : <span className="eltoque__muted">, desde {ago(instrument.unpublishedAt, now).toLowerCase()}</span>}</td>
+                    <td data-label="En el sitio">{siteText(instrument, simulated, now)}</td>
                     <td>
                       {gone ? <a href={manualRateUrl(instrument.code)} aria-label={`Poner tasa manual de ${instrument.code}`}>Tasa manual</a> : null}
                       {gone && !instrument.hidden ? null : (
@@ -210,11 +211,8 @@ export function EltoqueAdmin() {
             </tbody>
           </table>
           {crypto.length === 0 ? null : <p className="eltoque__muted">También llegan {crypto.map((instrument) => instrument.code).join(', ')}. No se muestran ni se usan en los cálculos.</p>}
-          {simulated ? (
-            <p className="eltoque__muted">Fuente: simulación. Son valores inventados, no tasas de elTOQUE.</p>
-          ) : (
-            <p className="eltoque__muted">Fuente: <a href="https://eltoque.com/tasas-de-cambio-cuba" rel="noreferrer">elTOQUE</a>. Tasas referenciales del mercado informal, sin modificar.{leftovers.length === 0 ? '' : ' Lo marcado como simulado es inventado.'}</p>
-          )}
+          {source.real ? <p className="eltoque__muted">Fuente: <a href="https://eltoque.com/tasas-de-cambio-cuba" rel="noreferrer">elTOQUE</a>. Tasas referenciales del mercado informal, sin modificar.</p> : null}
+          {source.text === '' ? null : <p className="eltoque__muted">{source.text}</p>}
         </section>
       )}
 

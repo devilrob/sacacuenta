@@ -78,9 +78,32 @@ export interface CurrentRatesProvider {
  */
 export type Origin = 'PROVIDER' | 'SIMULATION' | 'UNKNOWN';
 
+/**
+ * What is known about whether the provider publishes a currency. Only an answer whose entries could all be identified proves an absence, and an entry that
+ * arrived and was discarded proves the opposite.
+ * - `PUBLISHED`: its last entry gave the stored value;
+ * - `NOT_PUBLISHED`: a complete answer did not bring it;
+ * - `REJECTED`: its last entry was malformed or repeated, so it gave no value. An earlier one may still be stored;
+ * - `UNKNOWN`: no answer has settled it.
+ */
+export type AvailabilityState = 'PUBLISHED' | 'NOT_PUBLISHED' | 'REJECTED' | 'UNKNOWN';
+
+/** `origin` is who said it. It can differ from the origin of the stored value. */
+export interface Availability {
+  readonly state: AvailabilityState;
+  readonly origin: Origin;
+}
+
+/** A currency whose last entry was discarded. */
+export interface Rejection {
+  readonly code: string;
+  readonly at: string;
+  readonly origin: Origin;
+}
+
 /** An instrument as it is stored. */
 export interface StoredInstrument extends PublishedInstrument {
-  /** Was it in the last valid answer? */
+  /** `false` after a complete answer without it. A discarded entry does not change it: see `Rejection`. */
   readonly published: boolean;
   /** Is it offered on the public site now? Never while its type is not usable. */
   readonly visible: boolean;
@@ -106,6 +129,8 @@ export interface StoredInstrument extends PublishedInstrument {
 export interface SyncAttempt {
   readonly id: string;
   readonly at: string;
+  /** Who is asked. To write only: it is read as `SyncState.attemptOrigin`. */
+  readonly origin?: Origin;
 }
 
 /** The wait after a 429, on the server's clock so that it can be stored. */
@@ -114,6 +139,8 @@ export interface ProviderWait {
   readonly until: string;
   /** Consecutive 429 answers without a usable time, this one included; 0 when the provider gave one. */
   readonly unknownWaits: number;
+  /** Who asked to wait. To write only: it is read as `SyncState.waitOrigin`. */
+  readonly origin?: Origin;
 }
 
 export interface SyncState {
@@ -126,6 +153,12 @@ export interface SyncState {
   readonly answerOrigin: Origin;
   /** Origin of the last answer that could say what is not published: every entry had a readable code. */
   readonly absenceOrigin: Origin;
+  /** Who was asked in `attempt`, whatever its outcome. */
+  readonly attemptOrigin: Origin;
+  /** Who asked for `wait`. */
+  readonly waitOrigin: Origin;
+  /** Currencies whose last observation is a discarded entry, built-in ones that were never announced included. */
+  readonly rejections: readonly Rejection[];
 }
 
 export interface AppliedAnswer {
@@ -163,6 +196,16 @@ export const isVisibleOnDiscovery = (code: string): boolean => isQuotableCurrenc
  * provider: while it is announced as a cryptocurrency or an unknown type, not even a manual rate prices it.
  */
 export const isEligible = ({ kind, code }: Pick<StoredInstrument, 'kind' | 'code'>): boolean => isUsableInstrument(kind, code) || isQuotableCurrency(code);
+
+/** What is known now about the publication of one code, from the stored observations only. */
+export function availabilityOf(code: string, instrument: Pick<StoredInstrument, 'published' | 'origin' | 'withdrawalOrigin'> | undefined, state: Pick<SyncState, 'absenceOrigin' | 'rejections'> | null): Availability {
+  const rejection = state?.rejections.find((entry) => entry.code === code);
+  if (rejection !== undefined) return { state: 'REJECTED', origin: rejection.origin };
+  if (instrument !== undefined) return instrument.published ? { state: 'PUBLISHED', origin: instrument.origin } : { state: 'NOT_PUBLISHED', origin: instrument.withdrawalOrigin ?? 'UNKNOWN' };
+  // Never announced: there is no row, so it is what the last complete answer said, if there has been one.
+  const origin = state?.absenceOrigin ?? 'UNKNOWN';
+  return { state: origin === 'UNKNOWN' ? 'UNKNOWN' : 'NOT_PUBLISHED', origin };
+}
 
 /** The administrator's decision or, without one, the default of the code. Says nothing about eligibility. */
 export const isWantedVisible = ({ ownerVisible, code }: Pick<StoredInstrument, 'ownerVisible' | 'code'>): boolean => ownerVisible ?? isVisibleOnDiscovery(code);

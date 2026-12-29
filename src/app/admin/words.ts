@@ -23,6 +23,24 @@ export const ERROR: Readonly<Record<string, string>> = {
 /** Names the source in a text of the administration: a simulated elTOQUE is never called just elTOQUE. */
 export const named = (text: string, simulated: boolean): string => (simulated ? text.replaceAll('elTOQUE', 'elTOQUE simulado') : text);
 
+type Origin = 'PROVIDER' | 'SIMULATION' | 'UNKNOWN';
+
+/** The same for something that is stored: named by who did it, whatever is configured now. When that is not known, it names nobody. */
+export function attributed(text: string, origin: Origin): string {
+  if (origin !== 'UNKNOWN') return named(text, origin === 'SIMULATION');
+  return text.replaceAll('de elTOQUE', 'del proveedor').replace(/(^|[.:] )elTOQUE/g, '$1El proveedor').replaceAll('elTOQUE', 'el proveedor');
+}
+
+/** The mark of a stored fact that is not what the reader would suppose from the configured source. Nothing for the real service, except on a simulated server. */
+export const originNote = (origin: Origin | null, simulated = false): string =>
+  origin === 'SIMULATION' ? ' (simulado)' : origin === 'UNKNOWN' ? ' (sin confirmar)' : origin === 'PROVIDER' && simulated ? ' (real)' : '';
+
+/** One recorded failure, with its origin. */
+export function errorText(category: string | null, origin: Origin, simulated: boolean): string {
+  const text = attributed((ERROR[category ?? ''] ?? 'Error').replace(/\.$/, ''), origin);
+  return text.includes('simulado') ? text : `${text}${originNote(origin, simulated)}`;
+}
+
 /** Where a rate comes from, by its `source`. */
 export const SOURCE: Readonly<Record<string, string>> = { manual: 'Manual', eltoque: 'elTOQUE', unknown: 'Sin confirmar' };
 /** The configured provider, by its `kind`. */

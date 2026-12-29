@@ -1,6 +1,6 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import { createHash } from 'node:crypto';
-import type { AppliedAnswer, CurrentRatesProvider, InstrumentRepository, ProviderAnswer, ProviderQuota, ProviderWait, SyncAttempt, SyncState as StoredSyncState } from '../../domain/rates/catalog';
+import type { AppliedAnswer, CurrentRatesProvider, InstrumentRepository, Origin, ProviderAnswer, ProviderQuota, ProviderWait, SyncAttempt, SyncState as StoredSyncState } from '../../domain/rates/catalog';
 import { ProviderAuthFailed, ProviderInvalidResponse, ProviderRateLimited } from '../../domain/rates/errors';
 import type { ProviderHealthRepository } from '../../domain/rates/provider-health';
 import type { EltoqueCredential } from '../config';
@@ -63,9 +63,13 @@ export type SyncState = Exclude<SyncOutcome, 'WAIT'> | 'PENDING' | 'INTERRUPTED'
 
 export interface SyncStatus {
   readonly state: SyncState;
+  /** Who did what `state` tells: it may have been stored when another source was configured, or before origins were recorded. */
+  readonly stateOrigin: Origin;
   readonly keySource: 'env' | 'file';
   readonly key: EltoqueCredential['status'];
   readonly lastSuccessAt: string | null;
+  /** Who gave that answer; `null` without one. */
+  readonly lastSuccessOrigin: Origin | null;
   readonly lastFailureAt: string | null;
   /** `null` while nothing is scheduled (no key, or a rejected one). */
   readonly nextSyncAt: string | null;
@@ -112,6 +116,8 @@ const STORAGE_RETRY_MS = 60_000;
 const AUTOMATIC_RETRIES = 2;
 
 type Kind = 'sync' | 'test';
+/** A state and who is behind it. */
+type Told = readonly [state: SyncState, origin: Origin];
 const plain = (outcome: SyncOutcome, retryInSeconds: number | null = null): SyncResult => ({ outcome, retryInSeconds, received: null, rates: null, rejected: null, applied: null, recorded: true });
 
 export function createProviderSync(deps: ProviderSyncDependencies): ProviderSync {
@@ -130,8 +136,11 @@ export function createProviderSync(deps: ProviderSyncDependencies): ProviderSync
   let lastOutcome: SyncOutcome | null = null;
   let nextAt: number | null = null;
   /** The synchronization whose answer is awaited, and what the page said before it started. */
-  let awaited: { readonly id: string; readonly before: SyncState } | null = null;
+  let awaited: { readonly id: string; readonly before: Told } | null = null;
   let waitLoaded = false;
+  /** Who is asked now. What was stored before may have another origin, and keeps it. */
+  const own: Exclude<Origin, 'UNKNOWN'> = provider.simulated === true ? 'SIMULATION' : 'PROVIDER';
+  let waitOrigin: Origin = own;
 
   const digest = (key: EltoqueCredential): string => (key.status === 'CONFIGURED' ? createHash('sha256').update(key.token).digest('hex') : key.status);
   const secondsUntil = (at: number): number => Math.max(1, Math.ceil((at - monotonic()) / 1000));
@@ -139,12 +148,14 @@ export function createProviderSync(deps: ProviderSyncDependencies): ProviderSync
   /** The end of the wait after a 429, or `null`. The first call takes over what is left of the stored one. */
   function waiting(): number | null {
     if (!waitLoaded) {
-      const wait = instruments.syncState()?.wait ?? null;
-      if (wait !== null) {
+      const state = instruments.syncState();
+      const wait = state?.wait ?? null;
+      if (state !== null && wait !== null) {
         const [from, until] = [Date.parse(wait.from), Date.parse(wait.until)];
         // On the server's clock, the only one that survives a restart. If it was moved back, never more than the original wait.
         waitUntil = monotonic() + Math.min(until - clock.now().getTime(), until - from);
         unknownWaits = wait.unknownWaits;
+        waitOrigin = state.waitOrigin;
       }
       waitLoaded = true;
     }
@@ -152,7 +163,7 @@ export function createProviderSync(deps: ProviderSyncDependencies): ProviderSync
   }
 
   /** The last valid answer came from what is configured now: the success of a simulation says nothing about the real service, nor the other way round. */
-  const ownAnswer = (state: StoredSyncState): boolean => state.answerOrigin === (provider.simulated === true ? 'SIMULATION' : 'PROVIDER');
+  const ownAnswer = (state: StoredSyncState): boolean => state.answerOrigin === own;
 
   function dueAt(): number {
     if (nextAt === null) {
@@ -178,6 +189,7 @@ export function createProviderSync(deps: ProviderSyncDependencies): ProviderSync
       const wait = error.retryAfter === undefined ? Math.min(UNKNOWN_WAIT_MS * 2 ** unknownWaits, MAX_UNKNOWN_WAIT_MS) : error.retryAfter * 1000;
       unknownWaits = error.retryAfter === undefined ? unknownWaits + 1 : 0;
       waitUntil = monotonic() + wait;
+      waitOrigin = own;
       return plain('RATE_LIMITED', secondsUntil(waitUntil));
     }
     if (error instanceof ProviderInvalidResponse) return plain(error.reason === 'CLOCK' ? 'CLOCK_SKEW' : 'INVALID_RESPONSE');
@@ -188,7 +200,7 @@ export function createProviderSync(deps: ProviderSyncDependencies): ProviderSync
   function currentWait(): ProviderWait | null {
     if (waitUntil === null) return null;
     const from = clock.now().getTime();
-    return { from: new Date(from).toISOString(), until: new Date(from + Math.ceil(Math.max(0, waitUntil - monotonic()))).toISOString(), unknownWaits };
+    return { from: new Date(from).toISOString(), until: new Date(from + Math.ceil(Math.max(0, waitUntil - monotonic()))).toISOString(), unknownWaits, origin: waitOrigin };
   }
 
   /** Runs a write that must not hide what the provider said. `false` when it failed. */
@@ -203,7 +215,7 @@ export function createProviderSync(deps: ProviderSyncDependencies): ProviderSync
   }
 
   const logRow = (attempt: SyncAttempt, errorCategory: ProviderErrorCategory | null): void =>
-    health.append({ id: attempt.id, providerId: provider.id, at: attempt.at, outcome: errorCategory === null ? 'SUCCESS' : 'FAILURE', errorCategory });
+    health.append({ id: attempt.id, providerId: provider.id, at: attempt.at, outcome: errorCategory === null ? 'SUCCESS' : 'FAILURE', errorCategory, origin: own });
 
   /**
    * The failure and its row in the log are one transaction. When that is refused, the failure alone is tried once more: it is what decides prices. When
@@ -221,7 +233,7 @@ export function createProviderSync(deps: ProviderSyncDependencies): ProviderSync
     if (limited !== null) return plain('RATE_LIMITED', secondsUntil(limited));
 
     if (kind === 'test') return ask(current, retries, null);
-    const attempt: SyncAttempt = { id: newId(), at: clock.now().toISOString() };
+    const attempt: SyncAttempt = { id: newId(), at: clock.now().toISOString(), origin: own };
     const before = storedState();
     try {
       instruments.beginSync(attempt);
@@ -297,27 +309,29 @@ export function createProviderSync(deps: ProviderSyncDependencies): ProviderSync
   }
 
   /** What the stored state says about the last synchronization, apart from the key and the wait. */
-  function storedState(): SyncState {
+  function storedState(): Told {
     const state = instruments.syncState();
     const attempt = state?.attempt ?? null;
-    if (state === null || attempt === null) return 'PENDING';
+    if (state === null || attempt === null) return ['PENDING', own];
     if (attempt.outcome === 'PENDING') {
       if (awaited?.id === attempt.id) return awaited.before;
       // This process may still know the outcome it could not store.
-      return lastOutcome === null || lastOutcome === 'OK' || lastOutcome === 'WAIT' ? 'INTERRUPTED' : lastOutcome;
+      return lastOutcome === null || lastOutcome === 'OK' || lastOutcome === 'WAIT' ? ['INTERRUPTED', state.attemptOrigin] : [lastOutcome, own];
     }
-    if (attempt.outcome === 'SUCCESS') return ownAnswer(state) ? 'OK' : 'PENDING';
-    if (lastOutcome === 'CLOCK_SKEW') return 'CLOCK_SKEW';
+    if (attempt.outcome === 'SUCCESS') return ownAnswer(state) ? ['OK', own] : ['PENDING', own];
+    if (lastOutcome === 'CLOCK_SKEW') return ['CLOCK_SKEW', own];
+    const by = state.attemptOrigin;
+    if (attempt.errorCategory === 'ProviderRateLimited') return ['RATE_LIMITED', by];
+    // The failure of the other source says nothing about this one, which is asked at once.
+    if (by !== 'UNKNOWN' && by !== own) return ['PENDING', own];
     switch (attempt.errorCategory) {
       case 'ProviderInvalidResponse':
-        return 'INVALID_RESPONSE';
-      case 'ProviderRateLimited':
-        return 'RATE_LIMITED';
+        return ['INVALID_RESPONSE', by];
       // The key changed or the server restarted: the next attempt, which follows at once, will tell.
       case 'ProviderAuthFailed':
-        return 'PENDING';
+        return ['PENDING', own];
       default:
-        return 'NO_CONNECTION';
+        return ['NO_CONNECTION', by];
     }
   }
 
@@ -361,15 +375,20 @@ export function createProviderSync(deps: ProviderSyncDependencies): ProviderSync
     status() {
       const current = credential();
       const { lastSuccess, lastFailure } = health.summary(provider.id);
-      const attempt = instruments.syncState()?.attempt ?? null;
+      const stored = instruments.syncState();
+      const attempt = stored?.attempt ?? null;
       const limited = waiting();
       const rejected = rejectedKey !== null && digest(current) === rejectedKey;
       const configured = current.status === 'CONFIGURED';
+      const [state, stateOrigin]: Told = !configured ? ['NOT_CONFIGURED', own] : rejected ? ['AUTH_REJECTED', own] : limited !== null ? ['RATE_LIMITED', waitOrigin] : storedState();
+      const [lastSuccessAt, lastSuccessOrigin]: readonly [string | null, Origin | null] = attempt?.outcome === 'SUCCESS' ? [attempt.at, stored?.answerOrigin ?? 'UNKNOWN'] : lastSuccess === null ? [null, null] : [lastSuccess.at, lastSuccess.origin ?? 'UNKNOWN'];
       return {
-        state: !configured ? 'NOT_CONFIGURED' : rejected ? 'AUTH_REJECTED' : limited !== null ? 'RATE_LIMITED' : storedState(),
+        state,
+        stateOrigin,
         keySource: current.source,
         key: current.status,
-        lastSuccessAt: attempt?.outcome === 'SUCCESS' ? attempt.at : (lastSuccess?.at ?? null),
+        lastSuccessAt,
+        lastSuccessOrigin,
         lastFailureAt: attempt?.outcome === 'FAILURE' ? attempt.at : (lastFailure?.at ?? null),
         nextSyncAt: !configured || rejected ? null : new Date(clock.now().getTime() + Math.max(rejectedKey === null ? dueAt() : 0, limited ?? 0, monotonic()) - monotonic()).toISOString(),
         intervalSeconds,

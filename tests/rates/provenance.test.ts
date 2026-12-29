@@ -2,8 +2,10 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
-import { resultMessage, withdrawalNote } from '../../src/app/admin/eltoque/logic';
-import { originLabel } from '../../src/app/admin/rates/logic';
+import { pending, resultMessage, siteText, sourceSummary, stateMessage, withdrawalNote } from '../../src/app/admin/eltoque/logic';
+import { healthText, originLabel, simulationText } from '../../src/app/admin/rates/logic';
+import { errorText } from '../../src/app/admin/words';
+import { ProviderRateLimited, ProviderTimeout } from '../../src/domain/rates/errors';
 import { es } from '../../src/i18n/es';
 import { eltoqueStatus } from '../../src/server/admin/eltoque-service';
 import { migrationExecutor } from '../../src/server/db/connection';
@@ -109,5 +111,104 @@ describe('what the administration counts', () => {
     expect(text(1, 0)).not.toContain('repetida');
     expect(withdrawalNote('PROVIDER')).toBe('');
     expect(withdrawalNote('SIMULATION')).toContain('simulado');
+  });
+});
+
+describe('a discarded entry, as it is stored', () => {
+  const rejections = (env: Env) => env.instruments.syncState()?.rejections.map(({ code, origin }) => [code, origin]);
+  const answer = async (env: Env, codes: string[], extra: object) => {
+    env.advance(INTERVAL);
+    env.provider.published = codes.map((code) => instrument(code, '500'));
+    env.provider.extra = extra;
+    await env.newSync().syncNow();
+  };
+
+  it('stays through incomplete answers and ends with a usable entry or a confirmed absence; only for currencies this site knows', async () => {
+    const env = environment();
+    await answer(env, ['USD'], { rejectedCodes: ['MLC', 'CAD', 'XYZ'], isMock: true });
+    expect(rejections(env)).toEqual([['CAD', 'SIMULATION'], ['MLC', 'SIMULATION']]);
+    await answer(env, ['USD'], { unidentified: 1 });
+    expect(rejections(env)).toEqual([['CAD', 'SIMULATION'], ['MLC', 'SIMULATION']]);
+    await answer(env, ['USD', 'CAD'], { rejectedCodes: ['MLC'] });
+    expect(rejections(env)).toEqual([['MLC', 'PROVIDER']]);
+    await answer(env, ['USD', 'CAD'], {});
+    expect(rejections(env)).toEqual([]);
+    expect(env.rate('MLC')).toMatchObject({ notPublished: true, availability: { state: 'NOT_PUBLISHED', origin: 'PROVIDER' } });
+  });
+
+  it('does not change the value that was there, and dates again an absence that follows it', async () => {
+    const env = environment();
+    await answer(env, ['USD', 'CAD'], {});
+    await answer(env, ['USD'], { rejectedCodes: ['CAD'] });
+    expect(env.rate('CAD')).toMatchObject({ cupPerUnit: '500', source: 'eltoque', isFallback: true, notPublished: false, availability: { state: 'REJECTED', origin: 'PROVIDER' } });
+    await answer(env, ['USD'], {});
+    const first = env.instruments.list().find((row) => row.code === 'CAD')?.unpublishedAt;
+    await answer(env, ['USD'], { rejectedCodes: ['CAD'] });
+    expect(env.rate('CAD')).toMatchObject({ status: 'UNAVAILABLE', notPublished: false });
+    await answer(env, ['USD'], {});
+    expect(env.instruments.list().find((row) => row.code === 'CAD')?.unpublishedAt).not.toBe(first);
+  });
+
+  it('the public answer adds `availability` only when there is something to tell', async () => {
+    const env = environment();
+    await answer(env, ['USD'], { rejectedCodes: ['MLC'] });
+    const { data } = (await (await handleRatesRequest({ service: serviceOf(env) })).json()) as { data: { rates: RateView[] } };
+    const of = (code: string) => data.rates.find((entry) => entry.code === code);
+    expect(of('USD')).not.toHaveProperty('availability');
+    expect(of('MLC')).toMatchObject({ notPublished: false, availability: { state: 'REJECTED', origin: 'PROVIDER' } });
+    expect(of('CAD')).toMatchObject({ notPublished: true, availability: { state: 'NOT_PUBLISHED', origin: 'PROVIDER' } });
+  });
+});
+
+describe('failures and waits stored before their origin was recorded', () => {
+  it('name nobody, and the wait is still respected', async () => {
+    const env = environment();
+    env.fail(new ProviderTimeout());
+    await env.sync.tick();
+    env.advance(INTERVAL);
+    env.fail(new ProviderRateLimited(3600));
+    await env.sync.tick();
+    const sql = migrationExecutor(env.db);
+    sql.run('UPDATE provider_sync_state SET attempt_is_mock = NULL, wait_is_mock = NULL');
+    // The log is append-only: a row as the previous version wrote it.
+    sql.run("INSERT INTO provider_health (id, provider_id, at, outcome, error_category) VALUES (?, 'eltoque-v2', ?, 'FAILURE', 'ProviderTimeout')", env.ids.newId(), new Date(env.clock.now().getTime() + 1000).toISOString());
+    const sync = env.newSync();
+    const status = eltoqueStatus({ sync, rates: env.rates, instruments: env.instruments, manualRates: env.manualRepository, health: env.health, audit: { append: () => undefined }, clock: env.clock, newId: env.ids.newId });
+    expect(stateMessage(status)).toMatchObject({ title: 'En espera', text: 'El proveedor pidió esperar. Las tasas guardadas se siguen usando.' });
+    expect(status.recentErrors.map((error) => errorText(error.category, error.origin, false))).toEqual(['El proveedor tardó demasiado en responder (sin confirmar)', 'Límite de peticiones alcanzado', 'elTOQUE tardó demasiado en responder']);
+    expect((await sync.syncNow()).outcome).toBe('RATE_LIMITED');
+  });
+});
+
+describe('the words of the administration, by who did it and not by what is configured', () => {
+  it('failures and the last success', () => {
+    expect((['PROVIDER', 'SIMULATION', 'UNKNOWN'] as const).map((origin) => errorText('ProviderUnavailable', origin, false))).toEqual(['elTOQUE no respondió', 'elTOQUE simulado no respondió', 'El proveedor no respondió (sin confirmar)']);
+    expect(errorText('ProviderUnavailable', 'PROVIDER', true)).toBe('elTOQUE no respondió (real)');
+    expect(errorText('ProviderRateLimited', 'SIMULATION', false)).toBe('Límite de peticiones alcanzado (simulado)');
+    const health = { lastSuccessAt: 'A', lastSuccessOrigin: 'SIMULATION', lastFailureAt: 'B', lastFailureCategory: 'ProviderTimeout', lastFailureOrigin: 'PROVIDER' } as const;
+    expect(healthText({ health, provider: { id: 'eltoque-v2', kind: 'eltoque' } }, String)).toBe('Última respuesta correcta: A (simulado) · Último fallo: B (elTOQUE tardó demasiado en responder) · Hora de La Habana');
+    expect(simulationText({ anyMock: true, provider: null })).toContain('los que la tabla marca así');
+    expect(simulationText({ anyMock: false, provider: null })).toBe('');
+  });
+
+  it('the table: a discarded entry, and whose values it shows', async () => {
+    const env = environment();
+    env.provider.published = [instrument('USD', '500'), instrument('GBP', '640')];
+    env.provider.extra = { rejectedCodes: ['MLC'], isMock: true };
+    await env.sync.tick();
+    env.advance(INTERVAL);
+    env.provider.published = [instrument('USD', '500')];
+    env.provider.extra = { rejectedCodes: ['GBP'], unidentified: 1 };
+    await env.sync.tick();
+    const status = statusOf(env);
+    const text = (code: string) => siteText(status.instruments.find((row) => row.code === code) as (typeof status.instruments)[number], false, env.clock.now().getTime());
+    expect(text('USD')).toBe('Activa');
+    expect(text('GBP')).toBe('Nueva, sin activar. Su último dato llegó dañado o repetido y se descartó, ahora mismo');
+    expect(text('MLC')).toBe('Dato descartado (simulado), hace 10 min. Llegó dañado o repetido');
+    expect(text('EUR')).toBe('No publicada (simulado)');
+    expect(pending(status).join()).toContain('elTOQUE simulado publica una moneda nueva: GBP');
+    expect(sourceSummary(status.instruments)).toEqual({ real: true, text: 'Lo marcado como simulado es inventado, no de elTOQUE.' });
+    expect(sourceSummary([{ site: 'SHOWN', valueOrigin: 'SIMULATION' }])).toMatchObject({ real: false, text: expect.stringContaining('Fuente: simulación') as string });
+    expect(sourceSummary([{ site: 'SHOWN', valueOrigin: 'UNKNOWN' }])).toMatchObject({ real: false, text: expect.stringContaining('sin confirmar') as string });
   });
 });

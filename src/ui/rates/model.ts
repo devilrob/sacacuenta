@@ -26,6 +26,8 @@ export type RateView = {
   readonly calculation?: 'MEDIAN' | 'EMA' | null;
   /** The provider answers, but no longer (or not) with this currency. */
   readonly notPublished?: boolean;
+  /** What is known about its publication, when there is something to tell, and who said it. */
+  readonly availability?: { readonly state: 'PUBLISHED' | 'NOT_PUBLISHED' | 'REJECTED' | 'UNKNOWN'; readonly origin: 'PROVIDER' | 'SIMULATION' | 'UNKNOWN' };
   /** What was last said about this currency comes from a simulation. */
   readonly simulated?: boolean;
   /** It is not known whether that came from the real service or from a simulation. */
@@ -54,6 +56,8 @@ export type RatesDictionary = {
     readonly notPublishedUnverified: string;
     readonly calculationSimulated: string;
   };
+  /** Notes by state and origin (`REJECTED_PROVIDER`). A state that is not here, `NOT_PUBLISHED`, has its own text in `rates`. */
+  readonly rateAvailability: Readonly<Record<string, string>>;
   readonly rateCalculation: Readonly<Record<'MEDIAN' | 'EMA', string>>;
   readonly rateStatus: Readonly<Record<RateStatus, string>>;
   readonly rateStatusHelp: Readonly<Record<RateStatus, string>>;
@@ -76,6 +80,13 @@ export function calculationText({ calculation, isMock }: Pick<RateView, 'calcula
 /** Who no longer publishes the currency. Only a withdrawal known to come from the real service names it. */
 export const notPublishedText = ({ simulated, unverified }: Pick<RateView, 'simulated' | 'unverified'>, copy: RatesDictionary['rates']): string =>
   simulated ? copy.notPublishedSimulated : unverified ? copy.notPublishedUnverified : copy.notPublished;
+
+/** The note about the publication of the currency, or `null`. A discarded entry is never told as an absence, and what is not known names nobody. */
+export function availabilityText(rate: Pick<RateView, 'availability' | 'notPublished' | 'simulated' | 'unverified'>, copy: Pick<RatesDictionary, 'rates' | 'rateAvailability'>): string | null {
+  const { availability } = rate;
+  const note = availability === undefined ? undefined : copy.rateAvailability[`${availability.state}_${availability.origin}`];
+  return note ?? (rate.notPublished ? notPublishedText(rate, copy.rates) : null);
+}
 
 /** The three attribution tables of the dictionary (a whole dictionary satisfies it). */
 export type RateAttributionCopy = Pick<RatesDictionary, 'rateAttribution' | 'rateAttributionName' | 'rateAttributionUrl'>;

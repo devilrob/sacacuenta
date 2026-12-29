@@ -166,7 +166,7 @@ const usdOf = (body: ApiBody): ApiRate | undefined => body.data.rates.find((r) =
 describe('provider_health: append-only, written by real refreshes, category only', () => {
   it('the table has no column for an error text and the repository appends success and failure rows', () => {
     const h = harness();
-    expect(query<{ name: string }>(h.dbPath, "SELECT name FROM pragma_table_info('provider_health') ORDER BY cid").map((c) => c.name)).toEqual(['id', 'provider_id', 'at', 'outcome', 'error_category']);
+    expect(query<{ name: string }>(h.dbPath, "SELECT name FROM pragma_table_info('provider_health') ORDER BY cid").map((c) => c.name)).toEqual(['id', 'provider_id', 'at', 'outcome', 'error_category', 'is_mock']);
     const repo = createProviderHealthRepository(h.db);
     const newId = seededIds('health-repo').newId;
     repo.append({ id: newId(), providerId: 'p', at: iso(T0), outcome: 'SUCCESS', errorCategory: null });
@@ -295,7 +295,7 @@ describe('Exactly one health write per real refresh; the primary error is never 
     await expect(service.getRates()).rejects.toBe(SNAPSHOT_ERROR);
     expect(h.provider.calls).toHaveLength(1);
     expect(calls).toHaveLength(1);
-    expect(calls[0]).toEqual({ id: expect.any(String), providerId: 'scripted-provider', at: iso(T0), outcome: 'SUCCESS', errorCategory: null });
+    expect(calls[0]).toEqual({ id: expect.any(String), providerId: 'scripted-provider', at: iso(T0), outcome: 'SUCCESS', errorCategory: null, origin: 'SIMULATION' });
     // the health write does not turn the refresh into a success: no snapshot, no refresh record
     expect(service.lastRefresh()).toBeNull();
     expect(n(h.dbPath, 'rate_snapshots')).toBe(0);
@@ -318,7 +318,7 @@ describe('Exactly one health write per real refresh; the primary error is never 
     await expect(service.getRates()).resolves.toBeDefined();
     expect(h.provider.calls).toHaveLength(1);
     expect(calls).toHaveLength(1);
-    expect(calls[0]).toEqual({ id: expect.any(String), providerId: 'scripted-provider', at: iso(T0), outcome: 'FAILURE', errorCategory: 'ProviderTimeout' });
+    expect(calls[0]).toEqual({ id: expect.any(String), providerId: 'scripted-provider', at: iso(T0), outcome: 'FAILURE', errorCategory: 'ProviderTimeout', origin: 'SIMULATION' });
     expect(service.lastRefresh()).toEqual({ attemptedAt: iso(T0), outcome: 'FAILURE', errorCategory: 'ProviderTimeout' });
     expect(JSON.stringify(calls)).not.toContain(SECRET);
   });
@@ -391,7 +391,7 @@ describe('GET /api/admin/rates status', () => {
     expect(Object.keys(data).sort()).toEqual(['anyMock', 'health', 'manualRates', 'provider', 'rates']);
     expect(data.provider).toEqual({ id: 'scripted-provider', kind: 'mock' });
     expect(data.anyMock).toBe(true);
-    expect(data.health).toEqual({ lastSuccessAt: iso(T0), lastFailureAt: null, lastFailureCategory: null });
+    expect(data.health).toEqual({ lastSuccessAt: iso(T0), lastSuccessOrigin: 'SIMULATION', lastFailureAt: null, lastFailureCategory: null, lastFailureOrigin: null });
     const usdRate = data.rates.find((r: { code: string }) => r.code === 'USD');
     expect(usdRate).toEqual({ code: 'USD', status: 'FRESH', ageSeconds: 120, source: 'mock', observedAt: iso(T0), cupPerUnit: '710.00', isMock: true, isFallback: false, freshness: 'FRESH', notPublished: false, hidden: false, eligible: true });
     expect(data.rates.length).toBeGreaterThan(1);
@@ -407,7 +407,7 @@ describe('GET /api/admin/rates status', () => {
     await h.service.getRates();
     const text = await status(h).text();
     const { data } = JSON.parse(text);
-    expect(data.health).toEqual({ lastSuccessAt: iso(T0), lastFailureAt: iso(T0 + 301_000), lastFailureCategory: 'ProviderTimeout' });
+    expect(data.health).toEqual({ lastSuccessAt: iso(T0), lastSuccessOrigin: 'SIMULATION', lastFailureAt: iso(T0 + 301_000), lastFailureCategory: 'ProviderTimeout', lastFailureOrigin: 'SIMULATION' });
     expect(text).not.toContain(SECRET);
     expect(text).not.toMatch(/bearer|authorization|password|token|secret|cookie|hash/i);
   });
@@ -419,7 +419,7 @@ describe('GET /api/admin/rates status', () => {
     const second = await bodyOf(status(h));
     expect(h.provider.calls).toHaveLength(0);
     expect(h.service.lastRefresh()).toBeNull();
-    expect(first.data.health).toEqual({ lastSuccessAt: null, lastFailureAt: null, lastFailureCategory: null });
+    expect(first.data.health).toEqual({ lastSuccessAt: null, lastSuccessOrigin: null, lastFailureAt: null, lastFailureCategory: null, lastFailureOrigin: null });
     expect(first.data.rates.every((r: { status: string }) => r.status === 'UNAVAILABLE')).toBe(true);
     expect(second.data).toEqual(first.data);
     expect([rows(h.dbPath, 'provider_health'), rows(h.dbPath, 'rate_snapshots'), rows(h.dbPath, 'admin_audit')]).toEqual(before);
@@ -458,7 +458,7 @@ describe('GET /api/admin/rates status', () => {
     const h = harness();
     const { data } = await bodyOf(handleAdminRatesStatus(req('GET', '/api/admin/rates', { cookie: h.cookie }), { ...h.options, deps: { ...h.deps, provider: null } }));
     expect(data.provider).toBeNull();
-    expect(data.health).toEqual({ lastSuccessAt: null, lastFailureAt: null, lastFailureCategory: null });
+    expect(data.health).toEqual({ lastSuccessAt: null, lastSuccessOrigin: null, lastFailureAt: null, lastFailureCategory: null, lastFailureOrigin: null });
   });
 });
 

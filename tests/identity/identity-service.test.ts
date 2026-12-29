@@ -62,7 +62,7 @@ let templatePath = '';
 beforeAll(() => {
   templateDir = mkdtempSync(join(tmpdir(), 'sacacuenta-identity-template-'));
   const db = openDatabase({ dataDir: templateDir });
-  expect(runMigrations(db).applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+  expect(runMigrations(db).applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
   closeDatabase();
   // With the last connection closed SQLite folds the WAL into the main file, so copying that one file is a complete database.
   expect(readdirSync(templateDir)).toEqual([DATABASE_FILE_NAME]);
@@ -271,7 +271,7 @@ describe('createAnonymousUser (ARC-ID-1, ARC-ID-2, ARC-ID-3, ARC-ENT-1/2/3)', ()
     await env.service.resolveSession(tokens[1]!);
 
     const tables = query<{ name: string }>(env, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").map((r) => r.name);
-    expect(tables.sort()).toEqual(['ad_clicks', 'ad_impressions', 'ad_slots', 'ad_tracking_uses', 'admin_audit', 'admin_sessions', 'advertisers', 'campaign_slots', 'campaigns', 'creatives', 'daily_counters', 'manual_rates', 'product_acquisition_versions', 'product_additional_costs', 'products', 'provider_health', 'provider_instruments', 'provider_sync_state', 'rate_snapshots', 'schema_migrations', 'sessions', 'users']);
+    expect(tables.sort()).toEqual(['ad_clicks', 'ad_impressions', 'ad_slots', 'ad_tracking_uses', 'admin_audit', 'admin_sessions', 'advertisers', 'campaign_slots', 'campaigns', 'creatives', 'daily_counters', 'manual_rates', 'product_acquisition_versions', 'product_additional_costs', 'products', 'provider_health', 'provider_instruments', 'provider_rejections', 'provider_sync_state', 'rate_snapshots', 'schema_migrations', 'sessions', 'users']);
     let columnsScanned = 0;
     for (const table of tables) {
       const columns = query<{ name: string }>(env, `SELECT name FROM pragma_table_info('${table}')`).map((r) => r.name);

@@ -1,5 +1,5 @@
 /** Author: Roberto Martin — www.getconnection.us */
-import { isEligible, isUsableInstrument, isWantedVisible, type InstrumentRepository, type Origin, type StoredInstrument } from '../../domain/rates/catalog';
+import { availabilityOf, isEligible, isUsableInstrument, isWantedVisible, type Availability, type InstrumentRepository, type Origin, type StoredInstrument } from '../../domain/rates/catalog';
 import { CURRENCIES, isCurrencyCode, isQuotableCurrency } from '../../domain/rates/currencies';
 import type { QuotableCurrencyCode } from '../../domain/rates/manual';
 import type { RateQuote } from '../../domain/rates/model';
@@ -36,9 +36,9 @@ export interface CatalogRule {
   readonly instrument: StoredInstrument | undefined;
   readonly hidden: boolean;
   readonly ineligible: boolean;
-  /** The last valid answer did not include it. */
-  readonly notPublished: boolean;
-  /** Who said the last thing known about it: its value while it is published, otherwise its withdrawal. */
+  /** Whether the provider publishes it, and who said so. */
+  readonly availability: Availability;
+  /** Who gave its value while it is published; otherwise, who said what `availability` tells. */
   readonly origin: Origin;
   /** The last automatic value that may still be used, or `null`. */
   readonly lastKnown: RateQuote | null;
@@ -53,24 +53,24 @@ export function catalogRules(catalog: Pick<InstrumentRepository, 'list' | 'syncS
   if (instruments.length === 0) return null;
   const stored = new Map(instruments.map((instrument) => [instrument.code, instrument]));
   const hidden = hiddenCodes({ list: () => instruments });
-  // A currency that was never announced has no row: its absence is what the last complete answer said.
-  const absence = catalog.syncState()?.absenceOrigin ?? 'UNKNOWN';
+  const state = catalog.syncState();
   return (code, latestSnapshot) => {
     const instrument = stored.get(code);
     const snapshot = latestSnapshot();
+    const availability = availabilityOf(code, instrument, state);
     return {
       instrument,
       hidden: hidden.has(code),
       ineligible: instrument !== undefined && !isEligible(instrument),
-      notPublished: instrument?.published !== true,
-      origin: instrument === undefined ? absence : (instrument.withdrawalOrigin ?? instrument.origin),
+      availability,
+      origin: instrument?.published === true ? instrument.origin : availability.origin,
       lastKnown: snapshot !== null && snapshot.source !== 'eltoque' ? snapshot : publishedQuote(instrument),
     };
   };
 }
 
 /** What a resolved rate says about the catalog, whichever source its value has. */
-export const catalogProvenance = ({ notPublished, hidden, origin }: CatalogRule) => ({ notPublished, hidden, simulated: origin === 'SIMULATION', unverified: origin === 'UNKNOWN' });
+export const catalogProvenance = ({ availability, hidden, origin }: CatalogRule) => ({ availability, notPublished: availability.state === 'NOT_PUBLISHED', hidden, simulated: origin === 'SIMULATION', unverified: origin === 'UNKNOWN' });
 
 /** Is it an automatic value of the catalog? Only those have a calculation. */
 export const isCatalogSource = (source: string | null): boolean => source === 'eltoque' || source === UNKNOWN_SOURCE;

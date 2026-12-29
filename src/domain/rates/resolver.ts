@@ -1,5 +1,5 @@
 /** Author: Roberto Martin — www.getconnection.us */
-import type { RateCalculation } from './catalog';
+import type { Availability, RateCalculation } from './catalog';
 import type { QuotableCurrencyCode, ManualRate } from './manual';
 import type { RateQuote } from './model';
 
@@ -34,8 +34,10 @@ export type RateFreshness = 'FRESH' | 'STALE';
 export interface RateProvenance {
   /** How the provider computed the value; `null` for a manual rate or when unknown. */
   readonly calculation?: RateCalculation | null;
-  /** The provider's last valid answer did not include this currency. */
+  /** A complete answer of the provider did not include this currency. Never true because its entry was discarded, nor when it is not known. */
   readonly notPublished?: boolean;
+  /** What is known about its publication and who said it; absent before the first valid answer. */
+  readonly availability?: Availability;
   /** What was last said about this currency, its value or its withdrawal, comes from a simulation. `isMock` is only about the value. */
   readonly simulated?: boolean;
   /** The same, when it is not known whether it came from the real service or from a simulation. */

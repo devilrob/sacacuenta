@@ -1,5 +1,5 @@
 /** Author: Roberto Martin — www.getconnection.us */
-import { PROVIDER, SOURCE, named } from '../words';
+import { PROVIDER, SOURCE, errorText, named, originNote } from '../words';
 
 /** The admin rates API (all guarded server-side; the page itself carries no data). */
 export const STATUS_URL = '/api/admin/rates';
@@ -19,7 +19,13 @@ export interface StatusView {
     readonly isFallback: boolean;
     readonly eligible: boolean;
   }[];
-  readonly health: { readonly lastSuccessAt: string | null; readonly lastFailureAt: string | null; readonly lastFailureCategory: string | null };
+  readonly health: {
+    readonly lastSuccessAt: string | null;
+    readonly lastSuccessOrigin: 'PROVIDER' | 'SIMULATION' | 'UNKNOWN' | null;
+    readonly lastFailureAt: string | null;
+    readonly lastFailureCategory: string | null;
+    readonly lastFailureOrigin: 'PROVIDER' | 'SIMULATION' | 'UNKNOWN' | null;
+  };
   readonly manualRates: readonly { readonly id: string; readonly code: string; readonly mode: string; readonly cupPerUnit: string; readonly reason: string; readonly expiresAt: string | null }[];
   readonly anyMock: boolean;
 }
@@ -65,6 +71,17 @@ export function originLabel({ source, isMock }: Pick<RateRow, 'source' | 'isMock
 export const fallbackLabel = ({ isFallback, source }: Pick<RateRow, 'isFallback' | 'source'>): string => (!isFallback ? 'No' : source === 'manual' ? 'Respaldo manual' : 'Último dato conocido');
 
 export const providerLabel = (provider: StatusView['provider']): string => (provider === null ? 'ninguno (solo tasas manuales)' : named(PROVIDER[provider.kind] ?? 'otro', provider.simulated === true));
+
+/** The last success and the last failure, each with its own origin. `when` writes a time. */
+export function healthText({ health, provider }: Pick<StatusView, 'health' | 'provider'>, when: (at: string | null) => string): string {
+  const simulated = provider?.simulated === true;
+  const failure = health.lastFailureCategory === null ? '' : ` (${errorText(health.lastFailureCategory, health.lastFailureOrigin ?? 'UNKNOWN', simulated)})`;
+  return `Última respuesta correcta: ${when(health.lastSuccessAt)}${originNote(health.lastSuccessOrigin, simulated)} · Último fallo: ${when(health.lastFailureAt)}${failure} · Hora de La Habana`;
+}
+
+/** What is invented: the configured source, or only the rates marked in the table, which may be left from an earlier simulation. */
+export const simulationText = ({ anyMock, provider }: Pick<StatusView, 'anyMock' | 'provider'>): string =>
+  provider?.simulated === true ? ' · simulación: lo que envía es inventado' : anyMock ? ' · hay datos simulados: son inventados los que la tabla marca así' : '';
 
 /** The currency a link asks to preselect (`?code=MLC`), only if a manual rate can be created for it. */
 export function requestedCode(search: string, rates: readonly Pick<RateRow, 'code' | 'eligible'>[]): string | null {

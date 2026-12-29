@@ -177,8 +177,11 @@ export function handleAdminRatesStatus(_request: Request, options: AdminRatesOpt
           rates: rates.map(rateView),
           health: {
             lastSuccessAt: summary.lastSuccess?.at ?? null,
+            /** Who was asked: `UNKNOWN` when it was recorded before origins were. */
+            lastSuccessOrigin: summary.lastSuccess === null ? null : (summary.lastSuccess.origin ?? 'UNKNOWN'),
             lastFailureAt: summary.lastFailure?.at ?? null,
             lastFailureCategory: summary.lastFailure?.errorCategory ?? null,
+            lastFailureOrigin: summary.lastFailure === null ? null : (summary.lastFailure.origin ?? 'UNKNOWN'),
           },
           manualRates: manualRates.map(manualRateView),
           anyMock: rates.some((rate) => rate.isMock),

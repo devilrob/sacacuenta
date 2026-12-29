@@ -294,7 +294,7 @@ describe('boundaries (ARC-DB-4, ARC-STACK-2, ARC-CFG-1)', () => {
       if (DML_ONLY_FILES.some((name) => file.endsWith(name))) expect(text, file).not.toMatch(DDL);
       else if (!file.endsWith('migrate.ts')) expect(text, file).not.toMatch(DDL_DML);
     }
-    expect(readdirSync(join(root, 'src/server/db')).sort()).toEqual(['ad-repository.ts', 'admin-audit-repository.ts', 'admin-session-repository.ts', 'connection.ts', 'identity-repository.ts', 'index.ts', 'instrument-repository.ts', 'inventory-repository.ts', 'manual-rate-repository.ts', 'metrics-repository.ts', 'migrate.ts', 'provider-health-repository.ts', 'rate-repository.ts']);
+    expect(readdirSync(join(root, 'src/server/db')).sort()).toEqual(['ad-repository.ts', 'admin-audit-repository.ts', 'admin-session-repository.ts', 'connection.ts', 'identity-repository.ts', 'index.ts', 'instrument-repository.ts', 'inventory-repository.ts', 'manual-rate-repository.ts', 'metrics-repository.ts', 'migrate.ts', 'origin.ts', 'provider-health-repository.ts', 'rate-repository.ts']);
   });
 
   it('node:sqlite is imported only by connection.ts and no raw driver object or generic executor leaves src/server/db', () => {
