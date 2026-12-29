@@ -67,17 +67,17 @@ describe('Contextual entry points (no global navigation entry)', () => {
     expect(html).not.toMatch(/<form|<button/);
   });
 
-  it('the global/bottom navigation has no "Añadir" destination', () => {
+  it('the global/bottom navigation has no "Añadir" destination', async () => {
     expect(primaryNavigation.map((item) => item.href)).toEqual(['/', '/products', '/rates']);
-    const shell = inRouter(createElement(RootLayout, null, NewProductPage()));
+    const shell = inRouter(createElement(RootLayout, null, await NewProductPage()));
     expect(shell.match(/<a class="bottom-nav__link" href="[^"]*">/g)).toEqual(['<a class="bottom-nav__link" href="/">', '<a class="bottom-nav__link" href="/products">', '<a class="bottom-nav__link" href="/rates">']);
   });
 });
 
 describe('Server-rendered frames (no user data, no session, no request during server rendering)', () => {
-  it('/products/new: back link, one h1, the create form — inside exactly one shell main', () => {
+  it('/products/new: back link, one h1, the create form — inside exactly one shell main', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
-    const html = inRouter(createElement(RootLayout, null, NewProductPage()));
+    const html = inRouter(createElement(RootLayout, null, await NewProductPage()));
     expect((html.match(/<main[\s>]/g) ?? []).length).toBe(1);
     expect((html.match(/<h1[\s>]/g) ?? []).length).toBe(1);
     expect(html).toContain(`<section class="products"><a class="products__back" href="/products">${d.products.backToList}</a><h1 class="page-title">${f.createTitle}</h1>`);

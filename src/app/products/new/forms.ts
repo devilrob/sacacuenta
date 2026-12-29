@@ -1,5 +1,5 @@
 /** Author: Roberto Martin — www.getconnection.us */
-import { ROUNDING_MODES, type AmountBasis, type MarginMode } from '../../../domain/calc';
+import { CUP, ROUNDING_MODES, type AmountBasis, type MarginMode } from '../../../domain/calc';
 import type { Dictionary } from '../../../i18n';
 import { detailUrl } from '../model';
 
@@ -231,7 +231,7 @@ export function acquisitionBody(values: FormValues): Record<string, unknown> {
     amountBasis: textValue(field(values, FIELD.amountBasis)),
     quantityPurchased: integerValue(field(values, FIELD.quantityPurchased)),
     purchasedAt: textValue(field(values, FIELD.purchasedAt)),
-    rateSnapshot: cupPerUnit === undefined || currency === 'CUP' ? undefined : { cupPerUnit },
+    rateSnapshot: cupPerUnit === undefined || currency === CUP ? undefined : { cupPerUnit },
   };
 }
 
@@ -416,18 +416,53 @@ export type FormState = {
   /** Field key → the API issue on it (first issue per field). */
   readonly errors: Readonly<Record<string, FieldIssue>>;
   readonly problem: FormProblem | null;
+  /**
+   * The purchase currency was changed when the cost in CUP was known (it was in CUP, or had a rate), so the new currency needs a rate too: without it
+   * the change would silently lose that cost.
+   */
+  readonly rateNeeded?: boolean;
 };
 
 export type FormAction =
-  | { readonly type: 'set'; readonly key: FieldKey; readonly value: string }
+  /** `siteRate`: only with the purchase currency, the rate of the site that may be used for this purchase. */
+  | { readonly type: 'set'; readonly key: FieldKey; readonly value: string; readonly siteRate?: string | null }
   | { readonly type: 'addExtra' }
   | { readonly type: 'removeExtra'; readonly index: number }
   | { readonly type: 'setExtra'; readonly index: number; readonly name: ExtraField; readonly value: string }
   | { readonly type: 'toggleRemove'; readonly id: string }
+  /** The form was sent without the rate it needs: nothing went to the API. */
+  | { readonly type: 'rateMissing' }
   | { readonly type: 'pending' }
   | { readonly type: 'result'; readonly result: MutationResult };
 
 export const initialState = (values: FormValues): FormState => ({ values, status: 'idle', errors: {}, problem: null });
+
+/**
+ * The rate of a purchase belongs to its currency. Changing the currency always drops it, whoever gave it, and takes the rate of the site if there is
+ * one for this purchase; it is never kept, converted or guessed. CUP has none. The first currency of an empty form changes nothing: a rate typed before
+ * choosing it belongs to no other.
+ */
+function withPurchaseCurrency(state: FormState, currency: string, siteRate: string | null): FormState {
+  const { fields } = state.values;
+  const before = fields[FIELD.purchaseCurrency] ?? '';
+  if (currency === before) return state;
+  const first = before === '' && state.rateNeeded !== true;
+  const costWasKnown = !first && (state.rateNeeded === true || before === CUP || textValue(fields[FIELD.snapshot]) !== undefined);
+  const snapshot = currency === CUP ? '' : first ? (fields[FIELD.snapshot] ?? '') : (siteRate ?? '');
+  return {
+    ...state,
+    values: { ...state.values, fields: { ...fields, [FIELD.purchaseCurrency]: currency, [FIELD.snapshot]: snapshot } },
+    errors: withoutError(withoutError(state.errors, FIELD.purchaseCurrency), FIELD.snapshot),
+    rateNeeded: costWasKnown && currency !== CUP,
+  };
+}
+
+/** Did the purchase change its currency and is still without the rate it needs? Then it is not sent. */
+export const lacksRate = ({ values, rateNeeded }: FormState): boolean => rateNeeded === true && textValue(values.fields[FIELD.snapshot]) === undefined;
+
+/** The rate of the site for a purchase, only if the purchase is of today: it says nothing about another day. */
+export const siteRateFor = (currency: string, purchasedAt: string, today: string, rates: Readonly<Record<string, string>>): string | null =>
+  purchasedAt === today && Object.hasOwn(rates, currency) ? (rates[currency] as string) : null;
 
 function withoutError(errors: Readonly<Record<string, FieldIssue>>, key: string): Readonly<Record<string, FieldIssue>> {
   if (!Object.prototype.hasOwnProperty.call(errors, key)) return errors;
@@ -463,6 +498,7 @@ export function formReducer(state: FormState, action: FormAction): FormState {
   const { values } = state;
   switch (action.type) {
     case 'set':
+      if (action.key === FIELD.purchaseCurrency) return withPurchaseCurrency(state, action.value, action.siteRate ?? null);
       return { ...state, values: { ...values, fields: { ...values.fields, [action.key]: action.value } }, errors: withoutError(state.errors, action.key) };
     case 'addExtra':
       return { ...state, values: { ...values, extras: [...values.extras, EMPTY_EXTRA] } };
@@ -479,6 +515,8 @@ export function formReducer(state: FormState, action: FormAction): FormState {
         ...state,
         values: { ...values, removeIds: values.removeIds.includes(action.id) ? values.removeIds.filter((id) => id !== action.id) : [...values.removeIds, action.id] },
       };
+    case 'rateMissing':
+      return resultState(state, { kind: 'invalid', issues: [{ path: FIELD.snapshot, code: 'REQUIRED' }] });
     case 'pending':
       return state.status === 'idle' ? { ...state, status: 'pending', problem: null } : state;
     case 'result':

@@ -1,6 +1,6 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import { handleRatesRequest } from '../server/rates/http';
-import type { RateView } from '../ui/rates/model';
+import { isUsable, type RateView } from '../ui/rates/model';
 
 export type PublicRates = { readonly rates: readonly RateView[]; readonly anyMock: boolean; readonly serviceUnavailable: boolean };
 
@@ -19,4 +19,10 @@ export async function loadPublicRates(): Promise<PublicRates> {
     // Told below as unavailable.
   }
   return { rates: [], anyMock: false, serviceUnavailable: true };
+}
+
+/** The usable rates of the site by currency, for the form of a purchase. An expired or missing one is not here. */
+export async function loadUsableRates(): Promise<Readonly<Record<string, string>>> {
+  const { rates } = await loadPublicRates();
+  return Object.fromEntries(rates.flatMap((rate) => (isUsable(rate) && rate.cupPerUnit !== null ? [[rate.code, rate.cupPerUnit]] : [])));
 }

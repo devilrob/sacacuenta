@@ -15,6 +15,7 @@ import {
   fill,
   formReducer,
   initialState,
+  lacksRate,
   productPage,
   type CurrentAcquisition,
   type FormAction,
@@ -30,6 +31,7 @@ export type CorrectProductViewProps = {
   dispatch: (action: FormAction) => void;
   prefix: string;
   currencies: readonly string[];
+  siteRates?: Readonly<Record<string, string>>;
   dictionary: Dictionary;
   onSubmit: () => void;
 };
@@ -39,7 +41,7 @@ export type CorrectProductViewProps = {
  * button), starting from the current recorded basis, with a required reason. It explains that the previous basis is
  * kept in the history (ARC-COST-3/8); nothing here rewrites history — the API appends a new version.
  */
-export function CorrectProductView({ target, state, dispatch, prefix, currencies, dictionary: d, onSubmit }: CorrectProductViewProps) {
+export function CorrectProductView({ target, state, dispatch, prefix, currencies, siteRates = {}, dictionary: d, onSubmit }: CorrectProductViewProps) {
   const f = d.productForm;
   const decimalHintId = `${prefix}-decimal-hint`;
   const ctx: FieldsContext = { prefix, state, dispatch, dictionary: d, decimalHintId };
@@ -59,7 +61,7 @@ export function CorrectProductView({ target, state, dispatch, prefix, currencies
       <p id={decimalHintId} className="field__hint">
         {f.decimalHint}
       </p>
-      <AcquisitionFields ctx={ctx} currencies={currencies} />
+      <AcquisitionFields ctx={ctx} currencies={currencies} siteRates={siteRates} />
       <ReasonField ctx={ctx} />
       <SubmitArea state={state} dictionary={d} label={f.submitCorrect} pendingLabel={f.saving} problemLink={backLink} />
       <Link className="products__back" href={productPage(target.id)} prefetch={false}>
@@ -69,11 +71,15 @@ export function CorrectProductView({ target, state, dispatch, prefix, currencies
   );
 }
 
-function CorrectForm({ target, currencies, dictionary }: { target: CorrectionTarget; currencies: readonly string[]; dictionary: Dictionary }) {
+function CorrectForm({ target, currencies, siteRates, dictionary }: { target: CorrectionTarget; currencies: readonly string[]; siteRates: Readonly<Record<string, string>>; dictionary: Dictionary }) {
   const router = useRouter();
   const [state, dispatch] = useReducer(formReducer, target.current, (current) => initialState(correctionInitialValues(current)));
   const [submission] = useState(() => createSubmission(fetch, dispatch, () => router.push(productPage(target.id))));
   const prefix = useId();
+  const submit = () => {
+    if (lacksRate(state)) dispatch({ type: 'rateMissing' });
+    else submission.submit(correctionRequest(target.id, state.values));
+  };
   return (
     <CorrectProductView
       target={target}
@@ -81,8 +87,9 @@ function CorrectForm({ target, currencies, dictionary }: { target: CorrectionTar
       dispatch={dispatch}
       prefix={prefix}
       currencies={currencies}
+      siteRates={siteRates}
       dictionary={dictionary}
-      onSubmit={() => submission.submit(correctionRequest(target.id, state.values))}
+      onSubmit={submit}
     />
   );
 }
@@ -92,10 +99,10 @@ function CorrectForm({ target, currencies, dictionary }: { target: CorrectionTar
  * `POST /api/products/{id}/corrections` ({acquisition, reason}); it never uses the normal edit's PATCH. A
  * `VERSION_CONFLICT` (another correction saved first) is reported as such and nothing is shown as saved.
  */
-export function CorrectProduct({ id, currencies, dictionary }: { id: string; currencies: readonly string[]; dictionary: Dictionary }) {
+export function CorrectProduct({ id, currencies, siteRates = {}, dictionary }: { id: string; currencies: readonly string[]; siteRates?: Readonly<Record<string, string>>; dictionary: Dictionary }) {
   const { result, retry } = useProduct(id);
   if (result === null || result.kind !== 'ok') return <LoadState result={result} dictionary={dictionary} onRetry={retry} />;
   const current = currentAcquisitionOf(result.product);
   if (current === null) return <LoadState result={{ kind: 'error' }} dictionary={dictionary} onRetry={retry} />;
-  return <CorrectForm target={{ id: result.product.id, name: result.product.name, current }} currencies={currencies} dictionary={dictionary} />;
+  return <CorrectForm target={{ id: result.product.id, name: result.product.name, current }} currencies={currencies} siteRates={siteRates} dictionary={dictionary} />;
 }

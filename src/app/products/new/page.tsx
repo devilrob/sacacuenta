@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getDictionary } from '../../../i18n';
 import { offeredCurrencies } from '../../../server/rates/currencies';
+import { loadUsableRates } from '../../public-rates';
 import { CreateProduct } from './CreateProduct';
 import '../products.css';
 import './forms.css';
@@ -18,10 +19,11 @@ export const dynamic = 'force-dynamic';
  * `/products/new` (a static segment, so it no longer falls through to `/products/[id]`): the server-rendered
  * frame (back link, heading, introduction) and the create form. The frame reads no cookie, header or session and
  * creates no user; the product is created only by the form's `POST /api/products` (ARC-ID-7, project data-path ruling).
- * The currency choices are the registry codes.
+ * The currency choices are the registry codes; the usable rates of the site are for a purchase of today that changes its currency.
  */
-export default function NewProductPage() {
+export default async function NewProductPage() {
   const currencies = offeredCurrencies();
+  const siteRates = await loadUsableRates();
   return (
     <section className="products">
       <Link className="products__back" href="/products" prefetch={false}>
@@ -29,7 +31,7 @@ export default function NewProductPage() {
       </Link>
       <h1 className="page-title">{dictionary.productForm.createTitle}</h1>
       <p className="page-lead">{dictionary.productForm.createIntro}</p>
-      <CreateProduct currencies={currencies} dictionary={dictionary} />
+      <CreateProduct currencies={currencies} siteRates={siteRates} dictionary={dictionary} />
     </section>
   );
 }

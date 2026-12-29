@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getDictionary } from '../../../../../i18n';
 import { offeredCurrencies } from '../../../../../server/rates/currencies';
+import { loadUsableRates } from '../../../../public-rates';
 import { productPage } from '../../../new/forms';
 import { CorrectProduct } from './CorrectProduct';
 import '../../../products.css';
@@ -23,13 +24,14 @@ export const dynamic = 'force-dynamic';
 export default async function CorrectProductPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const currencies = offeredCurrencies('all');
+  const siteRates = await loadUsableRates();
   return (
     <section className="products">
       <Link className="products__back" href={productPage(id)} prefetch={false}>
         {dictionary.productForm.backToProduct}
       </Link>
       <h1 className="page-title">{dictionary.productForm.correctTitle}</h1>
-      <CorrectProduct id={id} currencies={currencies} dictionary={dictionary} />
+      <CorrectProduct id={id} currencies={currencies} siteRates={siteRates} dictionary={dictionary} />
     </section>
   );
 }

@@ -132,3 +132,12 @@
   gap: var(--space-3);
   justify-items: start;
 }
+
+/* What happened with the rate after changing the purchase currency. */
+.form-status {
+  margin: 0 0 var(--space-4);
+}
+
+.form-status:empty {
+  margin: 0;
+}

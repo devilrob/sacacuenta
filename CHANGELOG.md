@@ -39,6 +39,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - After a rejected token, automatic requests stop until the token changes or a connection test works.
 
 ### Fixed
+- Changing the purchase currency, in a new product or in "Corregir costo original", kept the rate of the previous currency and saved a wrong cost. The rate now goes with its currency: another one takes the usable rate of the site when the purchase is of today, or asks for it.
 - A currency with digits in its code, activated by the administrator, could not be used in a calculation, and a product with it could not be read.
 
 ### Removed
