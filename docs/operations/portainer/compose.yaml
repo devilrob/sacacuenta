@@ -1,0 +1,37 @@
+# Author: Roberto Martin — www.getconnection.us
+# SacaCuenta as a Portainer stack (Stacks > Add stack > Web editor), or with `docker compose`. It builds nothing and holds no secret.
+# How to use it, the variables and the backups: docs/operations/PORTAINER.md
+services:
+  app:
+    image: ${SACACUENTA_IMAGE:-ghcr.io/devilrob/sacacuenta:1.1.0}
+    environment:
+      NODE_ENV: production
+      LOG_LEVEL: info
+      ADS_ENABLED: "false"
+      COOKIE_SECRET: ${COOKIE_SECRET:?set COOKIE_SECRET, at least 32 bytes}
+      RATE_PROVIDER: ${RATE_PROVIDER:-manual}
+      TRUST_PROXY: ${TRUST_PROXY:-false}                # "true" only behind the HTTPS proxy of PROXY_TLS.md
+      ADMIN_ACCESS: ${ADMIN_ACCESS:-}                   # empty: the panel asks for the second step
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-}
+      ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:-}     # in single quotes: it contains $
+      ADMIN_TOTP_SECRET_FILE: ${ADMIN_TOTP_SECRET_FILE:-}
+      ELTOQUE_API_TOKEN_FILE: ${ELTOQUE_API_TOKEN_FILE:-}
+    ports:
+      - "${SACACUENTA_PUBLISH:-127.0.0.1:3000}:3000"    # only this machine, unless you name the private address
+    volumes:
+      - sacacuenta-data:/data
+      - sacacuenta-backups:/backups
+      - ${SACACUENTA_SCRIPTS:-/opt/sacacuenta/scripts}:/ops:ro
+      - ${SACACUENTA_SECRETS:-/etc/sacacuenta/secrets}:/run/sacacuenta:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+volumes:
+  sacacuenta-data:
+  sacacuenta-backups:
