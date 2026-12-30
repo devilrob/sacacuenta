@@ -115,7 +115,7 @@ test('what is not a copy, a newer one, a damaged one and a change in between: sa
   const alert = page.locator('.notice--bad');
   const damaged = JSON.parse(copy) as { products: { name: string }[] };
   damaged.products[0]!.name = '';
-  for (const [text, message] of [['hola', b.notBackup], ['{"a":1}', b.notBackup], [JSON.stringify({ ...JSON.parse(copy), version: 2 }), b.version], [JSON.stringify(damaged), b.invalid]] as const) {
+  for (const [text, message] of [['hola', b.notBackup], ['{"a":1}', b.notBackup], [JSON.stringify({ ...JSON.parse(copy), version: 3 }), b.version], [JSON.stringify(damaged), b.invalid]] as const) {
     await choose(page, text);
     await expect(alert).toContainText(message);
     await expect(alert).toContainText(b.nothingChanged);
