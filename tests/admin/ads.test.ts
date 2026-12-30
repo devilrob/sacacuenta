@@ -1,4 +1,5 @@
 /** Author: Roberto Martin — www.getconnection.us */
+import { captureAdsFlagAtStartup } from '../../src/server/ads/flag';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -47,7 +48,7 @@ const CANARY_URL = 'https://canary-landing.example/secret-path-4711';
 
 const parsedHash = parseScryptPhc(formatScryptPhc({ log2N: 17, r: 8, p: 1, salt: randomBytes(16), hash: randomBytes(32) }));
 if (!parsedHash.ok) throw new Error('fixture hash must parse');
-const CREDENTIALS: AdminCredentials = { username: USERNAME, passwordHash: parsedHash.value };
+const CREDENTIALS: AdminCredentials = { username: USERNAME, passwordHash: parsedHash.value, access: 'private', secondStep: { state: 'OFF' } };
 
 interface Harness {
   readonly dbPath: string;
@@ -557,7 +558,7 @@ describe('audit (ARC-ADM-3)', () => {
     const verbs: [string, string][] = [['create', 'created'], ['update', 'updated'], ['deactivate', 'deactivated'], ['reactivate', 'reactivated']];
     const expected: Record<string, string> = {};
     for (const [key, label] of entities) for (const [verb, past] of verbs) expected[`${key}_${verb}`] = `${label} ${past}.`;
-    const ads = Object.fromEntries(Object.entries(ADMIN_AUDIT_SUMMARIES).filter(([action]) => !['login', 'logout', 'login_failed', 'manual_rate_create', 'manual_rate_revoke', 'rates_sync', 'rates_sync_join', 'instrument_show', 'instrument_hide'].includes(action)));
+    const ads = Object.fromEntries(Object.entries(ADMIN_AUDIT_SUMMARIES).filter(([action]) => !['login', 'logout', 'login_failed', 'sessions_close_others', 'sessions_close_all', 'manual_rate_create', 'manual_rate_revoke', 'rates_sync', 'rates_sync_join', 'instrument_show', 'instrument_hide'].includes(action)));
     expect(ads).toEqual(expected);
     expect(Object.keys(ads)).toHaveLength(16);
     expect(ADMIN_AUDIT_SUMMARIES.manual_rate_create).toBe('Manual rate created.');
@@ -1057,6 +1058,7 @@ describe('the real routes', () => {
   const at = (path: string) => import(pathToFileURL(join(root, 'src/app/api/admin', path)).href) as Promise<Record<string, (request: Request, context?: unknown) => Response | Promise<Response>>>;
   function enable(dir: string): void {
     vi.stubEnv('ADMIN_USERNAME', USERNAME);
+    vi.stubEnv('ADMIN_ACCESS', 'private');
     vi.stubEnv('ADMIN_PASSWORD_HASH', formatScryptPhc({ log2N: 17, r: 8, p: 1, salt: randomBytes(16), hash: randomBytes(32) }));
     vi.stubEnv('DATA_DIR', dir);
     vi.stubEnv('TRUST_PROXY', 'false');
@@ -1096,7 +1098,7 @@ describe('the real routes', () => {
     }
     for (const file of ['ads/route.ts', 'ads/[entity]/route.ts', 'ads/[entity]/[id]/route.ts']) {
       const source = readFileSync(join(root, 'src/app/api/admin', file), 'utf8');
-      expect(source, file).toMatch(/export const DELETE = (?:observed\('DELETE', ROUTE, )?\(request: Request\): Response => requireAdmin\(request\) \?\? adminAdsMethodNotAllowed\(/);
+      expect(source, file).toMatch(/export const DELETE = (?:observed\('DELETE', ROUTE, )?\(request: Request\): Response => requireAdsAdmin\(request\) \?\? adminAdsMethodNotAllowed\(/);
       expect(source, file).not.toMatch(/handleAdminAds\w*\(request[^)]*\)\s*;\s*\nexport const DELETE/);
     }
   });
@@ -1128,9 +1130,13 @@ describe('the admin-shell page (GET /admin/ads)', () => {
     const campaignId = await seedCampaign(h, await seedAdvertiser(h, CANARY_NAME));
     await seedCreative(h, campaignId, { headline: CANARY_NAME, targetUrl: CANARY_URL });
     vi.stubEnv('ADMIN_USERNAME', USERNAME);
+    vi.stubEnv('ADMIN_ACCESS', 'private');
     vi.stubEnv('ADMIN_PASSWORD_HASH', formatScryptPhc(CREDENTIALS.passwordHash));
     vi.stubEnv('DATA_DIR', h.dir);
     vi.stubEnv('ADS_GATE_APPROVAL_REF', 'D-424');
+    expect(() => AdminAdsPage()).toThrow(); // while advertising is off, the page does not exist
+    vi.stubEnv('ADS_ENABLED', 'true');
+    captureAdsFlagAtStartup();
     const html = renderToStaticMarkup(createElement(AdminAdsPage));
     expect(html).toContain('Publicidad de administración');
     for (const needle of [CANARY_NAME, 'canary-landing', campaignId, 'D-424', 'sc_admin']) expect(html).not.toContain(needle);
@@ -1140,7 +1146,7 @@ describe('the admin-shell page (GET /admin/ads)', () => {
 
   it('static proof: the page passes no props, imports no data source, uses no request-header access; the client talks only to /api/admin/ads', () => {
     const page = readFileSync(join(SHELL_DIR, 'page.tsx'), 'utf8');
-    expect([...code(page).matchAll(/from\s+'([^']+)'/g)].map((m) => m[1])).toEqual(['next', 'next/navigation', '../../../server/admin/auth', './AdsAdmin']);
+    expect([...code(page).matchAll(/from\s+'([^']+)'/g)].map((m) => m[1])).toEqual(['next', 'next/navigation', '../../../server/admin/auth', '../../../server/ads/flag', './AdsAdmin']);
     expect(code(page)).toMatch(/<AdsAdmin \/>/);
     for (const file of files(SHELL_DIR)) expect(code(readFileSync(file, 'utf8')), relative(root, file)).not.toMatch(/next\/headers|cookies\s*\(|headers\s*\(|process\.env|eltoque/i);
     const client = code(readFileSync(join(SHELL_DIR, 'AdsAdmin.tsx'), 'utf8')) + code(readFileSync(join(SHELL_DIR, 'logic.ts'), 'utf8'));

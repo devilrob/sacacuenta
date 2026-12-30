@@ -168,6 +168,7 @@ export class ProductionServer {
     };
     if (options.admin !== undefined) {
       env['ADMIN_USERNAME'] = options.admin.username;
+      env['ADMIN_ACCESS'] = 'private';
       env['ADMIN_PASSWORD_HASH'] = options.admin.hash;
     }
     const child: ChildProcess = spawn(process.execPath, ['server.js'], { cwd: server.appDir, env: env as NodeJS.ProcessEnv, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -411,7 +412,7 @@ export class Topology {
         '-v', `${this.run.appDir}:/srv/app:ro`, '-v', `${this.run.dataDir}:/data`, '-w', '/srv/app',
         '-e', 'PORT=3000', '-e', 'HOSTNAME=0.0.0.0', '-e', 'DATA_DIR=/data', '-e', 'RATE_PROVIDER=mock', '-e', `COOKIE_SECRET=${this.run.secret}`,
         '-e', `TRUST_PROXY=${options.trustProxy ? 'true' : 'false'}`, '-e', 'LOG_LEVEL=info', '-e', 'ADS_ENABLED=false', '-e', 'NEXT_TELEMETRY_DISABLED=1',
-        ...(options.admin === undefined ? [] : ['-e', `ADMIN_USERNAME=${options.admin.username}`, '-e', `ADMIN_PASSWORD_HASH=${options.admin.hash}`]),
+        ...(options.admin === undefined ? [] : ['-e', `ADMIN_USERNAME=${options.admin.username}`, '-e', `ADMIN_PASSWORD_HASH=${options.admin.hash}`, '-e', 'ADMIN_ACCESS=private']),
         pinnedNodeImage(), 'node', 'server.js',
       ]);
       if (started.status !== 0) throw new Error(`app container failed: ${started.stderr}`);

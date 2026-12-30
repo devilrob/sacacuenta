@@ -203,7 +203,7 @@ describe('B3: changing RATE_PROVIDER from eltoque to manual', () => {
 const HASH = formatScryptPhc({ log2N: 17, r: 8, p: 1, salt: Buffer.alloc(16, 1), hash: Buffer.alloc(32, 2) });
 const parsed = parseScryptPhc(HASH);
 if (!parsed.ok) throw new Error('fixture hash must parse');
-const credentials = { username: 'operator', passwordHash: parsed.value };
+const credentials = { username: 'operator', passwordHash: parsed.value, access: 'private', secondStep: { state: 'OFF' } } as const;
 
 /** The real client, synchronization, database and administration, over a scripted transport. */
 function withClient(response: Response, token = CANARY_TOKEN) {

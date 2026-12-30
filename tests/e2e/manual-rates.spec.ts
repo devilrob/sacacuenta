@@ -1,12 +1,12 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import { MODE } from '../../src/app/admin/rates/logic';
-import { randomBytes, randomUUID, scryptSync } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, test, type Page } from '@playwright/test';
 import { getDictionary } from '../../src/i18n';
-import { formatScryptPhc } from '../../src/server/config/admin';
 import { TestServer, closedLoopbackPort } from './support/harness';
+import { openPanel, ownerEnv } from './support/owner';
 
 /**
  * Manual rates while elTOQUE does not answer (1.0.2), in real Chromium against the built application: the rates page, the calculator and
@@ -31,9 +31,7 @@ const product: Record<string, string> = {};
 test.beforeAll(async ({ browser }) => {
   server = await TestServer.create();
   const provider = { RATE_PROVIDER: 'eltoque', ELTOQUE_API_TOKEN: `test-only-not-a-secret-${randomBytes(18).toString('base64url')}`, ELTOQUE_BASE_URL: `https://127.0.0.1:${await closedLoopbackPort()}` } as const;
-  const salt = randomBytes(16);
-  const hash = scryptSync(PASSWORD, salt, 32, { N: 2 ** 17, r: 8, p: 1, maxmem: 2 ** 28 + 2 ** 20 });
-  await server.start({}, provider, { ADMIN_USERNAME: 'operator', ADMIN_PASSWORD_HASH: formatScryptPhc({ log2N: 17, r: 8, p: 1, salt, hash }) });
+  await server.start({}, provider, ownerEnv(PASSWORD));
   page = await (await browser.newContext()).newPage();
   admin = await (await browser.newContext()).newPage();
 });
@@ -89,13 +87,17 @@ async function expectEverywhere(code: string, shown: Shown): Promise<void> {
   else await expect(page.locator('.product-summary')).toContainText(shown.price);
 }
 
-async function addManual(code: string, mode: string, value: string): Promise<void> {
-  await admin.getByLabel('Código').fill(code);
-  await admin.getByLabel('Modo').selectOption(mode);
-  await admin.getByLabel('CUP por unidad').fill(value);
-  await admin.getByLabel('Motivo').fill('e2e');
-  await admin.getByRole('button', { name: 'Crear' }).click();
-  await expect(admin.locator('.admin-rates__list li', { hasText: `${code} · ${MODE[mode]} · ${value}` })).toHaveCount(1);
+const adminRow = (code: string) => admin.locator(`tr[data-code="${code}"]`);
+
+async function addManual(code: string, mode: 'OVERRIDE' | 'FALLBACK', value: string): Promise<void> {
+  await adminRow(code).getByRole('button', { name: mode === 'FALLBACK' ? `Cambiar el respaldo de ${code}` : `Poner tasa de ${code}` }).click();
+  const dialog = admin.getByRole('dialog', { name: `Tasa manual de ${code}` });
+  await dialog.getByLabel('CUP por unidad').fill(value);
+  await dialog.getByLabel(MODE[mode] as string).check();
+  await dialog.getByLabel('Motivo').fill('e2e');
+  await dialog.getByRole('button', { name: 'Guardar' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(adminRow(code).locator(`[data-manual="${mode}"]`)).toContainText(value);
 }
 
 test('prepare: one product per currency, and rates with past dates', async () => {
@@ -138,21 +140,19 @@ test('a 30-day-old override and a fallback with no automatic rate still give pri
 });
 
 test('admin page: a fallback saved now replaces an old elTOQUE rate; revoking takes effect on the next page', async () => {
-  await admin.goto(`${server.baseURL}/admin/login`);
-  await admin.getByLabel('Usuario').fill('operator');
-  await admin.getByLabel('Contraseña').fill(PASSWORD);
-  await admin.getByRole('button', { name: 'Entrar' }).click();
-  await expect(admin.getByText('Si lo dejas vacío, la tasa vale hasta que la revoques')).toBeVisible();
-  await expect(admin.locator('#rate-expires')).toHaveAttribute('aria-describedby', 'rate-expires-help');
+  await openPanel(admin, server.baseURL, '/admin/rates', PASSWORD);
 
   await addManual('USD', 'FALLBACK', '695');
   // F1: entered now, so its own age is what the page says; the note says that it is a backup.
-  await expect(admin.locator('tr[data-code="USD"]')).toContainText(/Reciente\s*Vigente\s*Manual\s*Respaldo manual/);
+  await expect(adminRow('USD')).toContainText(/Manual[\s\S]*Respaldo manual[\s\S]*Vigente[\s\S]*Reciente/);
   await expectEverywhere('USD', { status: 'FRESH', value: '695', age: /^Puesta hace/, manual: true, fallback: true, price: '90.350' });
 
-  const old = admin.locator('.admin-rates__list li', { hasText: 'EUR · Respaldo · 790.00' });
-  await old.getByRole('button', { name: 'Revocar' }).click();
-  await expect(old).toHaveCount(0);
+  await adminRow('EUR').getByRole('button', { name: 'Quitar el respaldo de EUR' }).click();
+  const question = admin.getByRole('dialog', { name: '¿Quitar el respaldo de EUR?' });
+  // It tells the consequence before it happens, and it is what then happens.
+  await expect(question).toContainText('El sitio pasará a usar el último dato conocido de elTOQUE: 810,00 CUP. Está vencida');
+  await question.getByRole('button', { name: 'Quitar' }).click();
+  await expect(adminRow('EUR').locator('[data-manual]')).toHaveCount(0);
   await expectEverywhere('EUR', { status: 'EXPIRED', value: '810', age: `${d.rateStatus.EXPIRED}, hace 3 días`, manual: false, fallback: true, price: null });
 });
 

@@ -20,7 +20,7 @@ afterEach(() => {
 const HASH = formatScryptPhc({ log2N: 17, r: 8, p: 1, salt: Buffer.alloc(16, 1), hash: Buffer.alloc(32, 2) });
 const parsed = parseScryptPhc(HASH);
 if (!parsed.ok) throw new Error('fixture hash must parse');
-const credentials = { username: 'operator', passwordHash: parsed.value };
+const credentials = { username: 'operator', passwordHash: parsed.value, access: 'private', secondStep: { state: 'OFF' } } as const;
 
 function setup(overrides: Partial<AdminEltoqueDeps> = {}) {
   const env = environment();
@@ -189,9 +189,10 @@ describe('a simulated elTOQUE is always labelled (F5)', () => {
 describe('the page', () => {
   it('renders no data on the server and does not exist while admin is disabled', () => {
     vi.stubEnv('ADMIN_USERNAME', 'operator');
+    vi.stubEnv('ADMIN_ACCESS', 'private');
     vi.stubEnv('ADMIN_PASSWORD_HASH', HASH);
     const html = renderToStaticMarkup(createElement(AdminEltoquePage));
-    expect(html).toContain('<h1>elTOQUE</h1>');
+    expect(html).toContain('>elTOQUE</h1>');
     expect(html).toContain('Cargando…');
     vi.stubEnv('ADMIN_USERNAME', '');
     vi.stubEnv('ADMIN_PASSWORD_HASH', '');

@@ -27,7 +27,8 @@ import { createRateSnapshotRepository } from '../../src/server/db/rate-repositor
 import { handleProductRequest, type ProductHttpOptions } from '../../src/server/inventory/http';
 import { decorateProductResponse } from '../../src/server/inventory/valuation-service';
 import { createMetricsCounter, metricsCounterFor, utcDay, withRefreshCounters, type MetricsCounter } from '../../src/server/metrics/counters';
-import { buildMetrics, handleAdminMetrics, historyDays, type AdminMetricsDeps, type AdminMetricsOptions } from '../../src/server/metrics/service';
+import { buildUsage, handleAdminMetrics, historyDays, type AdminMetricsDeps, type AdminMetricsOptions, type Usage } from '../../src/server/metrics/service';
+import { settleAdminSessions } from '../../src/server/admin/auth';
 import { composeRates } from '../../src/server/rates/http';
 import { createRateService } from '../../src/server/rates/service';
 import { FakeClock, T0, installMigratedTemplate, newSessionEnv, operatorSql, query, seededIds } from '../identity/support';
@@ -55,19 +56,9 @@ const CONFIG = { freshMaxAgeSeconds: 21600, staleMaxAgeSeconds: 172800, refreshM
 
 const parsedHash = parseScryptPhc(formatScryptPhc({ log2N: 17, r: 8, p: 1, salt: randomBytes(16), hash: randomBytes(32) }));
 if (!parsedHash.ok) throw new Error('fixture hash must parse');
-const CREDENTIALS: AdminCredentials = { username: USERNAME, passwordHash: parsedHash.value };
+const CREDENTIALS: AdminCredentials = { username: USERNAME, passwordHash: parsedHash.value, access: 'private', secondStep: { state: 'OFF' } };
 
-interface Metrics {
-  users: { total: number; active7d: number; active30d: number };
-  products: { active: number };
-  counters: {
-    totals: { valuationsServed: number; rateRefreshSuccess: number; rateRefreshFailure: number };
-    last30Days: { day: string; valuationsServed: number; rateRefreshSuccess: number; rateRefreshFailure: number }[];
-  };
-  database: { sizeBytes: number };
-  runtime: { version: string; uptimeSeconds: number };
-  readiness: { database: boolean; migrations: boolean };
-}
+type Metrics = Extract<Usage, { enough: true }>;
 interface ApiBody {
   data: Metrics;
   error: { code: string };
@@ -98,9 +89,6 @@ function harness(overrides: Partial<AdminMetricsDeps> = {}): Harness {
   const deps: AdminMetricsDeps = {
     repository,
     clock: { now: () => new Date(state.now) },
-    version: () => '9.9.9-test',
-    uptimeSeconds: () => 42.7,
-    readiness: () => ({ database: true, migrations: true }),
     ...overrides,
   };
   const sessions = createAdminSessionRepository(env.db);
@@ -230,88 +218,72 @@ describe('daily_counters (migration 0010)', () => {
 /* ------------------------------------------------------------------------------------------------------------------ */
 
 describe('dashboard aggregates (ARC-COST-6)', () => {
-  it('counts every anonymous profile in total and the rolling 7 × 24 h / 30 × 24 h windows on last_seen_at', async () => {
+  it('counts the browsers of the rolling 7 × 24 h / 30 × 24 h windows on last_seen_at', async () => {
     const h = harness();
     const since7 = NOW - 7 * DAY;
     const since30 = NOW - 30 * DAY;
-    seedUser(h.dbPath, iso(NOW)); // active in both
+    for (let i = 0; i < 4; i += 1) seedUser(h.dbPath, iso(NOW)); // active in both
     seedUser(h.dbPath, iso(since7)); // exactly on the boundary: active (>=)
     seedUser(h.dbPath, iso(since7 - 1)); // 1 ms before the 7-day window: only 30d
-    seedUser(h.dbPath, iso(Date.UTC(2030, 2, 3, 0, 0, 0, 0))); // start of the calendar day 7 days ago: outside a 7 × 24 h window
     seedUser(h.dbPath, iso(since30)); // boundary of 30d
     seedUser(h.dbPath, iso(since30 - 1)); // outside both
-    seedUser(h.dbPath, iso(NOW - 400 * DAY), 'DISABLED'); // a disabled, long-idle profile still counts in the total
-    const { users } = await metricsOf(h);
-    expect(users).toEqual({ total: 7, active7d: 2, active30d: 5 });
+    expect((await metricsOf(h)).browsers).toEqual({ active7d: 5, active30d: 7 });
+  });
+
+  it('with fewer than five browsers in 30 days no figure leaves the server, and the fifth brings them all', async () => {
+    const h = harness();
+    h.repository.increment(utcDay(new Date(NOW)), 'valuations_served', 4242);
+    for (let i = 0; i < 4; i += 1) seedUser(h.dbPath, iso(NOW - 10 * DAY));
+    for (let i = 0; i < 9; i += 1) seedUser(h.dbPath, iso(NOW - 31 * DAY)); // older ones do not help
+    const answer = async (): Promise<string> => handleAdminMetrics(req('GET', '/api/admin/metrics', { cookie: h.cookie }), h.options).text();
+    expect(await answer()).toBe('{"data":{"enough":false}}');
+    seedUser(h.dbPath, iso(NOW - 10 * DAY));
+    const { data } = JSON.parse(await answer()) as { data: Metrics };
+    expect(data.browsers).toEqual({ active7d: null, active30d: 5 }); // fewer than five in 7 days: not said either
+    expect(data.calculations.total).toBe(4242);
   });
 
   it('counts only products that are not soft-deleted', async () => {
     const r = productRig('agg-products');
+    for (let i = 0; i < 5; i += 1) seedUser(r.env.dbPath, iso(NOW));
     const a = await r.create('Uno');
     await r.create('Dos', a.cookie);
     const c = await r.create('Tres', a.cookie);
-    expect((await metricsOfRig(r)).products.active).toBe(3);
+    expect((await metricsOfRig(r)).products).toBe(3);
     expect((await handleProductRequest('delete', r.request('DELETE', `/api/products/${c.product.id}`, {}, a.cookie), c.product.id, r.options)).status).toBe(200);
     expect(n(r.env.dbPath, 'products')).toBe(3);
-    expect((await metricsOfRig(r)).products.active).toBe(2);
+    expect((await metricsOfRig(r)).products).toBe(2);
   });
 
-  it('the last 30 UTC days are exactly 30 zero-filled rows ending today; older days are only in the all-time totals', async () => {
+  it('the last 30 UTC days are exactly 30 zero-filled days ending today, of calculations only', async () => {
     const h = harness();
+    for (let i = 0; i < 5; i += 1) seedUser(h.dbPath, iso(NOW));
     const today = utcDay(new Date(NOW));
     const dayN = (back: number): string => utcDay(new Date(NOW - back * DAY));
     h.repository.increment(today, 'valuations_served', 4);
-    h.repository.increment(dayN(29), 'rate_refresh_success', 2); // the oldest day inside the window
-    h.repository.increment(dayN(30), 'rate_refresh_success', 10); // one day outside
-    h.repository.increment(dayN(200), 'valuations_served', 100);
-    h.repository.increment(dayN(200), 'rate_refresh_failure', 7);
-    const { counters: c } = await metricsOf(h);
-    expect(c.last30Days).toHaveLength(30);
-    expect(c.last30Days.map((row) => row.day)).toEqual(historyDays(new Date(NOW)));
-    expect(c.last30Days[0]?.day).toBe(dayN(29));
-    expect(c.last30Days[29]?.day).toBe(today);
-    expect(c.last30Days[0]).toEqual({ day: dayN(29), valuationsServed: 0, rateRefreshSuccess: 2, rateRefreshFailure: 0 });
-    expect(c.last30Days[29]).toEqual({ day: today, valuationsServed: 4, rateRefreshSuccess: 0, rateRefreshFailure: 0 });
-    expect(c.last30Days.map((row) => row.day)).not.toContain(dayN(30));
-    expect(c.last30Days.reduce((sum, row) => sum + row.valuationsServed, 0)).toBe(4);
-    expect(c.totals).toEqual({ valuationsServed: 104, rateRefreshSuccess: 12, rateRefreshFailure: 7 });
+    h.repository.increment(dayN(29), 'valuations_served', 3); // the oldest day inside the window
+    h.repository.increment(dayN(29), 'rate_refresh_success', 2); // another counter
+    h.repository.increment(dayN(30), 'valuations_served', 10); // one day outside
+    const { calculations } = await metricsOf(h);
+    expect(calculations.byDay.map((row) => row.day)).toEqual(historyDays(new Date(NOW)));
+    expect(calculations.byDay).toHaveLength(30);
+    expect([calculations.byDay[0], calculations.byDay[29]]).toEqual([{ day: dayN(29), value: 3 }, { day: today, value: 4 }]);
+    expect(calculations.total).toBe(7);
   });
 
   it('the series days follow UTC across a day boundary, not the local zone', async () => {
     const h = harness();
     h.state.now = Date.UTC(2030, 2, 10, 0, 0, 0, 1); // just after UTC midnight
+    for (let i = 0; i < 5; i += 1) seedUser(h.dbPath, iso(h.state.now));
     h.repository.increment('2030-03-10', 'valuations_served', 1);
     h.repository.increment('2030-03-09', 'valuations_served', 1);
-    const { counters: c } = await metricsOf(h);
-    expect(c.last30Days[29]).toMatchObject({ day: '2030-03-10', valuationsServed: 1 });
-    expect(c.last30Days[28]).toMatchObject({ day: '2030-03-09', valuationsServed: 1 });
-  });
-
-  it('database size comes from SQLite (page count × page size); uptime and version are present and typed; no path leaks', async () => {
-    const h = harness();
-    const pages = (query<{ page_count: number }>(h.dbPath, 'PRAGMA page_count')[0] as { page_count: number }).page_count;
-    const pageSize = (query<{ page_size: number }>(h.dbPath, 'PRAGMA page_size')[0] as { page_size: number }).page_size;
-    const response = handleAdminMetrics(req('GET', '/api/admin/metrics', { cookie: h.cookie }), h.options);
-    const text = await response.clone().text();
-    const { data } = JSON.parse(text) as ApiBody;
-    expect(data.database).toEqual({ sizeBytes: pages * pageSize });
-    expect(Number.isInteger(data.database.sizeBytes) && data.database.sizeBytes > 0).toBe(true);
-    expect(data.runtime).toEqual({ version: '9.9.9-test', uptimeSeconds: 42 });
-    expect(data.readiness).toEqual({ database: true, migrations: true });
-    expect(text).not.toContain(h.env.dir);
-    expect(text).not.toMatch(/\.sqlite|sacacuenta\.sqlite|\/tmp\//);
-    expect(Object.keys(data).sort()).toEqual(['counters', 'database', 'products', 'readiness', 'runtime', 'users']);
-  });
-
-  it('readiness reports a failing check as false (it is data, not an error) and never calls the provider or writes', async () => {
-    const h = harness({ readiness: () => ({ database: true, migrations: false }) });
-    const before = [rows(h.dbPath, 'daily_counters'), rows(h.dbPath, 'provider_health'), rows(h.dbPath, 'rate_snapshots')];
-    expect((await metricsOf(h)).readiness).toEqual({ database: true, migrations: false });
-    expect([rows(h.dbPath, 'daily_counters'), rows(h.dbPath, 'provider_health'), rows(h.dbPath, 'rate_snapshots')]).toEqual(before);
+    const { byDay } = (await metricsOf(h)).calculations;
+    expect(byDay.slice(28)).toEqual([{ day: '2030-03-09', value: 1 }, { day: '2030-03-10', value: 1 }]);
   });
 
   it('a failing repository is the existing sanitized admin failure: 500, no raw error, no secret', async () => {
     const h = harness();
+    for (let i = 0; i < 5; i += 1) seedUser(h.dbPath, iso(NOW));
     const boom: AdminMetricsDeps['repository'] = { ...h.repository, activeProducts: () => { throw new Error(`disk I/O error ${SECRET}`); } };
     const response = handleAdminMetrics(req('GET', '/api/admin/metrics', { cookie: h.cookie }), { ...h.options, deps: { ...h.deps, repository: boom } });
     expect(response.status).toBe(500);
@@ -387,8 +359,8 @@ function productRig(seed: string): ProductRig {
 }
 
 async function metricsOfRig(r: ProductRig): Promise<Metrics> {
-  const deps: AdminMetricsDeps = { repository: r.repository, clock: { now: () => new Date(NOW) }, version: () => '1', uptimeSeconds: () => 1, readiness: () => ({ database: true, migrations: true }) };
-  return buildMetrics(deps) as unknown as Metrics;
+  const deps: AdminMetricsDeps = { repository: r.repository, clock: { now: () => new Date(NOW) } };
+  return buildUsage(deps) as unknown as Metrics;
 }
 
 describe('valuations_served: one unit per product that receives a valuation object', () => {
@@ -605,7 +577,7 @@ function privacyViolations(text: string): string[] {
   const found: string[] = [];
   const walk = (value: unknown, path: string): void => {
     if (Array.isArray(value)) {
-      if (path !== '.data.counters.last30Days') found.push(`array at ${path}`);
+      if (path !== '.data.calculations.byDay') found.push(`array at ${path}`);
       value.forEach((item, index) => walk(item, `${path}[${index}]`));
     } else if (typeof value === 'object' && value !== null) {
       for (const [key, child] of Object.entries(value)) {
@@ -621,7 +593,7 @@ function privacyViolations(text: string): string[] {
 
 describe('the payload is aggregates only (negative scan)', () => {
   it('the scanner itself detects each kind of leak (no false negatives)', () => {
-    const clean = JSON.stringify({ data: { users: { total: 1 }, counters: { last30Days: [{ day: '2030-03-10', valuationsServed: 0 }] } } });
+    const clean = JSON.stringify({ data: { products: 1, calculations: { byDay: [{ day: '2030-03-10', value: 0 }] } } });
     expect(privacyViolations(clean)).toEqual([]);
     const leaks: [string, string][] = [
       ['key userId', JSON.stringify({ data: { users: { userId: 'x' } } })],
@@ -640,16 +612,16 @@ describe('the payload is aggregates only (negative scan)', () => {
   it('a payload built over seeded users, sessions, products, counters and a configured secret holds none of them', async () => {
     const r = productRig('privacy');
     const a = await r.create('Uno');
-    const userIds = [seedUser(r.env.dbPath, iso(NOW)), seedUser(r.env.dbPath, iso(NOW - 3 * DAY))];
+    const userIds = Array.from({ length: 6 }, (_, i) => seedUser(r.env.dbPath, iso(NOW - i * DAY)));
     const digest = hashAdminToken(randomBytes(32).toString('base64url'));
     createAdminSessionRepository(r.env.db).create({ id: randomUUID(), tokenHash: digest, createdAt: iso(T0), expiresAt: iso(T0 + 3_600_000) });
     r.repository.increment(utcDay(new Date(NOW)), 'valuations_served', 3);
     vi.stubEnv('ADMIN_PASSWORD_HASH', SECRET);
-    const deps: AdminMetricsDeps = { repository: r.repository, clock: { now: () => new Date(NOW) }, version: () => '1.0.0', uptimeSeconds: () => 5, readiness: () => ({ database: true, migrations: true }) };
+    const deps: AdminMetricsDeps = { repository: r.repository, clock: { now: () => new Date(NOW) } };
     const text = await handleAdminMetrics(req('GET', '/api/admin/metrics'), { credentials: CREDENTIALS, deps }).text();
     expect(privacyViolations(text)).toEqual([]);
     for (const secret of [...userIds, digest, SECRET, a.cookie.slice('sc_admin='.length), a.product.id, r.env.dir]) expect(text, secret).not.toContain(secret);
-    expect(Object.keys((JSON.parse(text) as ApiBody).data.users).sort()).toEqual(['active30d', 'active7d', 'total']);
+    expect(Object.keys((JSON.parse(text) as ApiBody).data).sort()).toEqual(['browsers', 'calculations', 'enough', 'products']);
   });
 });
 
@@ -662,6 +634,7 @@ describe('GET /api/admin/metrics behind requireAdmin', () => {
   const route = (): Promise<RouteModule> => import(pathToFileURL(join(root, 'src/app/api/admin/metrics/route.ts')).href) as Promise<RouteModule>;
   function enable(dir: string): void {
     vi.stubEnv('ADMIN_USERNAME', USERNAME);
+    vi.stubEnv('ADMIN_ACCESS', 'private');
     vi.stubEnv('ADMIN_PASSWORD_HASH', formatScryptPhc({ log2N: 17, r: 8, p: 1, salt: randomBytes(16), hash: randomBytes(32) }));
     vi.stubEnv('DATA_DIR', dir);
     vi.stubEnv('TRUST_PROXY', 'false');
@@ -685,8 +658,12 @@ describe('GET /api/admin/metrics behind requireAdmin', () => {
     const h = harness();
     const r = await route();
     enable(h.env.dir);
-    seedUser(h.dbPath, iso(Date.now()));
-    const get = (): Promise<Response> => Promise.resolve((r['GET'] as RouteModule[string])(req('GET', '/api/admin/metrics', { cookie: h.cookie })));
+    for (let i = 0; i < 5; i += 1) seedUser(h.dbPath, iso(Date.now()));
+    settleAdminSessions(); // through the default wiring, only a session opened after this process took charge is good
+    const token = randomBytes(32).toString('base64url');
+    createAdminSessionRepository(h.db).create({ id: randomUUID(), tokenHash: hashAdminToken(token), createdAt: iso(Date.now()), expiresAt: iso(Date.now() + 3_600_000) });
+    const cookie = `sc_admin=${token}`;
+    const get = (): Promise<Response> => Promise.resolve((r['GET'] as RouteModule[string])(req('GET', '/api/admin/metrics', { cookie })));
     const tables = ['daily_counters', 'provider_health', 'rate_snapshots', 'admin_audit', 'manual_rates'];
     const before = tables.map((t) => rows(h.dbPath, t));
     const files = readdirSync(h.env.dir).sort();
@@ -694,22 +671,17 @@ describe('GET /api/admin/metrics behind requireAdmin', () => {
     expect(first.status).toBe(200);
     expect(first.headers.get('cache-control')).toBe('no-store');
     const body = (await bodyOf(first)).data;
-    expect(body.users.total).toBe(1);
-    expect(body.readiness).toEqual({ database: true, migrations: true }); // the real read-only checks over the migrated database
-    expect(typeof body.runtime.version).toBe('string');
-    expect(Number.isInteger(body.runtime.uptimeSeconds) && body.runtime.uptimeSeconds >= 0).toBe(true);
+    expect(body.browsers).toEqual({ active7d: 5, active30d: 5 });
     await get();
     await get();
     expect(tables.map((t) => rows(h.dbPath, t))).toEqual(before); // no counter, health row, snapshot, audit or rate written
     expect(readdirSync(h.env.dir).sort()).toEqual(files); // no probe file, nothing written to the filesystem
-    const post = await (r['POST'] as RouteModule[string])(req('POST', '/api/admin/metrics', { cookie: h.cookie }));
+    const post = await (r['POST'] as RouteModule[string])(req('POST', '/api/admin/metrics', { cookie }));
     expect([post.status, post.headers.get('allow')]).toEqual([405, 'GET']);
   });
 
-  it('the service composes no provider, refresh, migration or filesystem probe: only the two read-only readiness checks', () => {
+  it('the service composes no provider, refresh, migration, readiness or filesystem probe', () => {
     const source = readFileSync(join(root, 'src/server/metrics/service.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-    expect(source).toMatch(/isDatabaseReachable\(dataDir\)/);
-    expect(source).toMatch(/areMigrationsCurrent\(dataDir\)/);
     expect(source).not.toMatch(/probeDataDir|getReadiness|ops\/ready|runMigrations|migrateOnStartup|getRates|snapshotRates|writeFile|mkdir|appendFile|rmSync|\.record\(|increment\(/);
     expect(source).not.toMatch(/\b(INSERT|UPDATE|DELETE|SELECT)\b/);
   });
@@ -724,12 +696,12 @@ describe('the admin-shell page GET /admin/metrics', () => {
   const code = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)]));
 
-  it('the admin-shell is exactly /admin/rates, /admin/eltoque, /admin/metrics and /admin/ads; the API is protected and is not a shell or ingress entry', () => {
-    expect([...ADMIN_SHELL_PAGES]).toEqual(['GET /admin/rates', 'GET /admin/eltoque', 'GET /admin/metrics', 'GET /admin/ads']);
+  it('the admin-shell is exactly the seven pages; the API is protected and is not a shell or ingress entry', () => {
+    expect([...ADMIN_SHELL_PAGES]).toEqual(['GET /admin', 'GET /admin/rates', 'GET /admin/eltoque', 'GET /admin/metrics', 'GET /admin/security', 'GET /admin/system', 'GET /admin/ads']);
     for (const entry of ADMIN_SHELL_PAGES) expect(ADMIN_UNAUTHENTICATED_INGRESS).not.toContain(entry);
     expect(ADMIN_SHELL_PAGES.some((entry) => entry.includes('/api/'))).toBe(false);
     const pages = files(join(root, 'src/app/admin')).filter((f) => /page\.(tsx|ts)$/.test(f)).map((f) => relative(join(root, 'src/app'), f)).sort();
-    expect(pages).toEqual(['admin/ads/page.tsx', 'admin/eltoque/page.tsx', 'admin/login/page.tsx', 'admin/metrics/page.tsx', 'admin/rates/page.tsx']); // the login page is the ingress, the other four the shells
+    expect(pages).toEqual(['admin/ads/page.tsx', 'admin/eltoque/page.tsx', 'admin/login/page.tsx', 'admin/metrics/page.tsx', 'admin/page.tsx', 'admin/rates/page.tsx', 'admin/security/page.tsx', 'admin/system/page.tsx']); // the login page is the ingress, the others the shells
   });
 
   it('renders no metric server-side even when data exists; a failed API answer never becomes visible data', () => {
@@ -737,9 +709,10 @@ describe('the admin-shell page GET /admin/metrics', () => {
     seedUser(h.dbPath, iso(Date.now()));
     h.repository.increment(utcDay(new Date()), 'valuations_served', 4242);
     vi.stubEnv('ADMIN_USERNAME', USERNAME);
+    vi.stubEnv('ADMIN_ACCESS', 'private');
     vi.stubEnv('ADMIN_PASSWORD_HASH', formatScryptPhc({ log2N: 17, r: 8, p: 1, salt: randomBytes(16), hash: randomBytes(32) }));
     const html = renderToStaticMarkup(createElement(AdminMetricsPage));
-    expect(html).toContain('Métricas de administración');
+    expect(html).toContain('>Métricas</h1>');
     expect(html).not.toContain('4242');
     expect(html).not.toMatch(/<td|<dd/); // rows and values are filled only by the client from /api/admin/metrics
     expect(html).not.toMatch(/sizeBytes|uptime|Correcto/);

@@ -69,7 +69,7 @@ const SALT = randomBytes(16);
 const HASH_STRING = formatScryptPhc({ log2N: 17, r: 8, p: 1, salt: SALT, hash: scryptSync(PASSWORD.normalize('NFC'), SALT, 32, { N: 2 ** 17, r: 8, p: 1, maxmem: 268435456 }) });
 const parsed = parseScryptPhc(HASH_STRING);
 if (!parsed.ok) throw new Error('fixture hash must parse');
-const CREDENTIALS: AdminCredentials = { username: USERNAME, passwordHash: parsed.value };
+const CREDENTIALS: AdminCredentials = { username: USERNAME, passwordHash: parsed.value, access: 'private', secondStep: { state: 'OFF' } };
 
 /** Fast stand-in for the verifier: counts calls; the correct password is PASSWORD. */
 function fakeVerifier(): PasswordVerifier & { calls: number } {
@@ -370,6 +370,7 @@ describe('Admin-login limits (ARC-SEC-10, ARC-SEC-11)', () => {
       '../identity/http',
       '../log', // The legacy log line goes through the shared logger
       './audit',
+      './totp',
       'node:crypto',
       'node:net',
     ]);
@@ -629,6 +630,11 @@ describe('login and admin cookie (ARC-ID-16, ARC-ADM-2, ARC-API-2/5/8)', () => {
       revoke() {
         throw new Error('internal detail');
       },
+      revokeAll() {
+        throw new Error('internal detail');
+      },
+      listLive: () => [],
+      newestCreatedAt: () => null,
       transaction(work) {
         return work({ adminSessions: broken, audit: { append() {} } });
       },
@@ -827,7 +833,7 @@ describe('methods and disabled admin (ARC-ADM-1, ARC-API-6, ARC-API-10)', () => 
     expect(response.headers.get('allow')).toBe('POST, DELETE');
   });
 
-  it('unset credentials: every method of /api/admin/session is 404 NOT_FOUND; the login page is notFound(); no /admin page exists', async () => {
+  it('unset credentials: every method of /api/admin/session is 404 NOT_FOUND; the login page is notFound(); the admin pages and routes are exactly these', async () => {
     vi.stubEnv('ADMIN_USERNAME', '');
     vi.stubEnv('ADMIN_PASSWORD_HASH', '');
     vi.stubEnv('DATA_DIR', newMigratedDataDir());
@@ -849,17 +855,18 @@ describe('methods and disabled admin (ARC-ADM-1, ARC-API-6, ARC-API-10)', () => 
       caught = error;
     }
     expect(String((caught as { digest?: unknown }).digest)).toMatch(/404/);
-    // /admin itself and any other /api/admin/* have no route at all (Next answers 404)
-    // The inventories also name the files those tasks added under src/app/admin/{rates,metrics,ads} and src/app/api/admin/{rates,metrics,ads}.
-    expect(walk(join(root, 'src/app/admin')).map((f) => relative(join(root, 'src/app/admin'), f)).sort()).toEqual(['AdminFrame.tsx', 'ReloadOnRestore.tsx', 'admin.css', 'ads/AdsAdmin.tsx', 'ads/ads.css', 'ads/layout.tsx', 'ads/logic.ts', 'ads/page.tsx', 'eltoque/EltoqueAdmin.tsx', 'eltoque/eltoque.css', 'eltoque/layout.tsx', 'eltoque/logic.ts', 'eltoque/page.tsx', 'login/LoginForm.tsx', 'login/layout.tsx', 'login/logic.ts', 'login/login.css', 'login/page.tsx', 'metrics/MetricsView.tsx', 'metrics/layout.tsx', 'metrics/metrics.css', 'metrics/page.tsx', 'rates/RatesAdmin.tsx', 'rates/layout.tsx', 'rates/logic.ts', 'rates/page.tsx', 'rates/rates.css', 'session-expired.ts', 'words.ts']);
-    expect(walk(join(root, 'src/app/api/admin')).map((f) => relative(join(root, 'src/app/api/admin'), f)).sort()).toEqual(['ads/[entity]/[id]/route.ts', 'ads/[entity]/route.ts', 'ads/route.ts', 'eltoque/instruments/[code]/route.ts', 'eltoque/route.ts', 'eltoque/sync/route.ts', 'eltoque/test/route.ts', 'metrics/route.ts', 'rates/manual/[id]/revoke/route.ts', 'rates/manual/route.ts', 'rates/route.ts', 'session/route.ts']);
+    // Any other /admin/* or /api/admin/* has no route at all (Next answers 404)
+    expect(walk(join(root, 'src/app/admin')).map((f) => relative(join(root, 'src/app/admin'), f)).sort()).toEqual(['AdminFrame.tsx', 'AdminMenu.tsx', 'OverviewView.tsx', 'ReloadOnRestore.tsx', 'activity.ts', 'admin.css', 'ads/AdsAdmin.tsx', 'ads/ads.css', 'ads/layout.tsx', 'ads/logic.ts', 'ads/page.tsx', 'eltoque/EltoqueAdmin.tsx', 'eltoque/layout.tsx', 'eltoque/logic.ts', 'eltoque/page.tsx', 'login/LoginForm.tsx', 'login/layout.tsx', 'login/logic.ts', 'login/page.tsx', 'metrics/MetricsView.tsx', 'metrics/layout.tsx', 'metrics/logic.ts', 'metrics/page.tsx', 'navigation.ts', 'overview.ts', 'page.tsx', 'parts.tsx', 'rates/RatesAdmin.tsx', 'rates/layout.tsx', 'rates/logic.ts', 'rates/page.tsx', 'security/SecurityView.tsx', 'security/layout.tsx', 'security/page.tsx', 'session-expired.ts', 'system/SystemView.tsx', 'system/layout.tsx', 'system/logic.ts', 'system/page.tsx', 'use-panel-data.ts', 'words.ts']);
+    expect(walk(join(root, 'src/app/api/admin')).map((f) => relative(join(root, 'src/app/api/admin'), f)).sort()).toEqual(['ads/[entity]/[id]/route.ts', 'ads/[entity]/route.ts', 'ads/route.ts', 'eltoque/instruments/[code]/route.ts', 'eltoque/route.ts', 'eltoque/sync/route.ts', 'eltoque/test/route.ts', 'metrics/route.ts', 'overview/route.ts', 'rates/manual/[id]/revoke/route.ts', 'rates/manual/route.ts', 'rates/route.ts', 'security/route.ts', 'security/sessions/route.ts', 'session/route.ts', 'system/route.ts']);
     // only one of the two set is not "admin enabled" either (and fails startup, CFG-X5)
     vi.stubEnv('ADMIN_USERNAME', USERNAME);
+    vi.stubEnv('ADMIN_ACCESS', 'private');
     expect(isAdminEnabled()).toBe(false);
   });
 
   it('enabled through the environment: the route performs a real login and the login page renders the form', async () => {
     vi.stubEnv('ADMIN_USERNAME', USERNAME);
+    vi.stubEnv('ADMIN_ACCESS', 'private');
     vi.stubEnv('ADMIN_PASSWORD_HASH', HASH_STRING);
     vi.stubEnv('DATA_DIR', newMigratedDataDir());
     vi.stubEnv('TRUST_PROXY', 'false');
@@ -886,7 +893,7 @@ describe('methods and disabled admin (ARC-ADM-1, ARC-API-6, ARC-API-10)', () => 
     const post = (fields: Record<string, string>, headers: Record<string, string> = {}): Promise<Response> =>
       handleAdminSessionForm(new Request(URL_HTTP, { method: 'POST', headers: { ...SAME_ORIGIN, 'content-type': 'application/x-www-form-urlencoded', ...headers }, body: new URLSearchParams(fields).toString() }), h.options);
     const ok = await post({ username: USERNAME, password: PASSWORD });
-    expect([ok.status, ok.headers.get('location'), ok.headers.get('cache-control')]).toEqual([303, '/admin/rates', 'no-store']);
+    expect([ok.status, ok.headers.get('location'), ok.headers.get('cache-control')]).toEqual([303, '/admin', 'no-store']);
     expect(ok.headers.getSetCookie()[0]).toMatch(/^sc_admin=[A-Za-z0-9_-]{43}; Max-Age=\d+; Path=\/; HttpOnly; SameSite=Strict$/);
     expect((await post({ username: USERNAME, password: PASSWORD }, { origin: 'https://evil.example' })).headers.get('location')).toBe('/admin/login?status=error');
     expect((await post({ username: '', password: '' })).headers.get('location')).toBe('/admin/login?status=invalid');
@@ -1070,6 +1077,9 @@ function canarySessions(token: string): AdminSessionRepository {
     findLive: () => null,
     touchLive: () => null,
     revoke: () => false,
+    revokeAll: () => 0,
+    listLive: () => [],
+    newestCreatedAt: () => null,
     transaction: (work) => work({ adminSessions: store, audit: { append() {} } }),
   };
   return store;

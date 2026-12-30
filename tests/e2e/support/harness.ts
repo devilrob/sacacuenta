@@ -62,7 +62,7 @@ export type ProviderEnv = {
 };
 
 /** Test-only admin credentials of one server start; without them the admin area does not exist. */
-export type AdminEnv = { readonly ADMIN_USERNAME: string; readonly ADMIN_PASSWORD_HASH: string };
+export type AdminEnv = { readonly ADMIN_USERNAME: string; readonly ADMIN_PASSWORD_HASH: string; readonly ADMIN_ACCESS?: string; readonly ADMIN_TOTP_SECRET?: string };
 
 /** A loopback TCP port nothing listens on (found by binding and releasing it): connecting is refused immediately. */
 export async function closedLoopbackPort(): Promise<number> {

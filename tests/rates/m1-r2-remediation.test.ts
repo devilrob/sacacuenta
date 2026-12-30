@@ -182,7 +182,7 @@ describe('B1 a process that ends in the middle of a synchronization', () => {
 
 const parsed = parseScryptPhc(formatScryptPhc({ log2N: 17, r: 8, p: 1, salt: Buffer.alloc(16, 1), hash: Buffer.alloc(32, 2) }));
 if (!parsed.ok) throw new Error('fixture hash must parse');
-const credentials = { username: 'operator', passwordHash: parsed.value };
+const credentials = { username: 'operator', passwordHash: parsed.value, access: 'private', secondStep: { state: 'OFF' } } as const;
 const administration = (env: Env, sync: AdminEltoqueDeps['sync'] = env.sync) => {
   const deps: AdminEltoqueDeps = { sync, rates: env.rates, instruments: env.instruments, manualRates: env.manualRepository, health: env.health, audit: createAdminAuditRepository(env.db), clock: env.clock, newId: env.ids.newId };
   return async (action: 'test' | 'sync') => {

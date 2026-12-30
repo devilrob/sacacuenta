@@ -1,21 +1,20 @@
 /** Author: Roberto Martin — www.getconnection.us */
-import { randomBytes, scryptSync } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { getDictionary } from '../../src/i18n';
-import { formatScryptPhc } from '../../src/server/config/admin';
 import { startSimulator, type Simulator } from '../support/eltoque-simulator.mjs';
 import { TestServer, type AdminEnv, type ProviderEnv } from './support/harness';
+import { openPanel, ownerEnv } from './support/owner';
 
 /**
  * elTOQUE API v2 as the owner and a visitor use it, in real Chromium against the built application and a simulated elTOQUE over https
  * (invented values, 127.0.0.1 only). The real service is never contacted.
  */
 
-const USERNAME = 'operator';
 const PASSWORD = `test-only-${randomBytes(12).toString('hex')}`;
 const KEY = `test-only-not-a-secret-${randomBytes(18).toString('base64url')}`;
 
@@ -29,27 +28,16 @@ let keyFile: string;
 let admin: AdminEnv;
 const hosts = new Set<string>();
 
-const adminEnv = (): AdminEnv => {
-  const salt = randomBytes(16);
-  const hash = scryptSync(PASSWORD.normalize('NFC'), salt, 32, { N: 2 ** 17, r: 8, p: 1, maxmem: 2 ** 28 + 2 ** 20 });
-  return { ADMIN_USERNAME: USERNAME, ADMIN_PASSWORD_HASH: formatScryptPhc({ log2N: 17, r: 8, p: 1, salt, hash }) };
-};
-
 test.beforeAll(async ({ browser }) => {
   server = await TestServer.create();
   simulator = await startSimulator({ dir: join(server.dir, 'simulated-eltoque'), key: KEY });
   keyFile = join(server.dir, 'eltoque.key');
   provider = { RATE_PROVIDER: 'eltoque', ELTOQUE_API_TOKEN_FILE: keyFile, ELTOQUE_BASE_URL: simulator.url, NODE_EXTRA_CA_CERTS: simulator.cert };
   expect(server.validateConfig({}, provider)).toBe(0);
-  admin = adminEnv();
+  admin = ownerEnv(PASSWORD);
   await server.start({}, provider, admin);
   page = await (await browser.newContext()).newPage();
   page.on('request', (request) => hosts.add(new URL(request.url()).hostname));
-  await page.goto(`${server.baseURL}/admin/login`);
-  await page.getByLabel('Usuario').fill(USERNAME);
-  await page.getByLabel('Contraseña').fill(PASSWORD);
-  await page.getByRole('button', { name: 'Entrar' }).click();
-  await expect(page).toHaveURL(/\/admin\/rates$/);
 });
 test.afterAll(async () => {
   await page?.context().close();
@@ -62,7 +50,7 @@ const result = () => page.getByTestId('result');
 const state = () => page.getByTestId('state');
 const row = (code: string) => page.locator(`tr[data-code="${code}"]`);
 const card = (code: string) => page.locator(`.rate-card[data-code="${code}"]`);
-const open = (path: string) => page.goto(`${server.baseURL}${path}`);
+const open = (path: string): Promise<unknown> => (path.startsWith('/admin') ? openPanel(page, server.baseURL, path, PASSWORD) : page.goto(server.baseURL + path));
 /** Each button works once a minute. Restarting the server clears that wait, as an operator could. */
 async function restart(): Promise<void> {
   await server.restart({}, provider, admin);
@@ -159,12 +147,13 @@ test('a currency elTOQUE stops publishing uses the manual backup', async () => {
   await button('Actualizar ahora').click();
   await expect(result()).toContainText('Ya no se publican: CAD');
   await page.getByRole('link', { name: 'Poner tasa manual de CAD' }).click();
-  await expect(page.getByLabel('Código')).toHaveValue('CAD');
-  await expect(page.getByLabel('CUP por unidad')).toBeFocused();
-  await page.getByLabel('CUP por unidad').fill('345');
-  await page.getByLabel('Modo').selectOption('FALLBACK');
-  await page.getByLabel('Motivo').fill('prueba');
-  await page.getByRole('button', { name: 'Crear' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Tasa manual de CAD' });
+  await expect(dialog.getByLabel('CUP por unidad')).toBeFocused();
+  await dialog.getByLabel('CUP por unidad').fill('345');
+  await dialog.getByLabel('Solo como respaldo').check();
+  await dialog.getByLabel('Motivo').fill('prueba');
+  await dialog.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByText('tu respaldo de CAD está guardado')).toBeVisible();
   await open('/rates');
   await expect(card('CAD')).toContainText('345');
   await expect(card('CAD').locator('a')).toHaveCount(0);
@@ -205,7 +194,7 @@ test('after changing to manual rates, the site still says what elTOQUE withdrew 
 });
 
 test('axe finds nothing serious and nothing scrolls sideways, from 320 to 1280 px', async () => {
-  for (const width of [320, 640, 768, 1280]) {
+  for (const width of [320, 390, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     for (const path of ['/admin/eltoque', '/admin/rates', '/', '/rates']) {
       await open(path);
@@ -213,16 +202,20 @@ test('axe finds nothing serious and nothing scrolls sideways, from 320 to 1280 p
       // No label is broken inside a word: every button is one line high.
       if (path === '/admin/eltoque') for (const box of await page.locator('.eltoque button').all()) expect((await box.boundingBox())?.height).toBeLessThanOrEqual(48);
       if (path === '/admin/rates') {
-        const broken = await page.locator('.admin-rates__table').evaluate((table, cells) =>
-          [...table.querySelectorAll(cells)].flatMap((cell) => {
-            const text = cell.firstChild as Text;
-            return [...text.data.matchAll(/\S+/g)].filter((word) => {
+        // The codes and the states; the long names and notes may take several lines, but between words.
+        const broken = await page.locator('.admin-rates__table').evaluate((table) => {
+          const found: string[] = [];
+          const walker = document.createTreeWalker(table.querySelector('tbody') as Element, NodeFilter.SHOW_TEXT);
+          for (let node = walker.nextNode() as Text | null; node !== null; node = walker.nextNode() as Text | null) {
+            for (const word of node.data.matchAll(/\S+/g)) {
               const range = document.createRange();
-              range.setStart(text, word.index);
-              range.setEnd(text, word.index + word[0].length);
-              return range.getClientRects().length > 1;
-            }).map((word) => word[0]);
-          }), width < 768 ? 'tbody th, tbody td' : 'th, td'); // on a phone the header row is only for screen readers
+              range.setStart(node, word.index);
+              range.setEnd(node, word.index + word[0].length);
+              if (range.getClientRects().length > 1) found.push(word[0]);
+            }
+          }
+          return found;
+        });
         expect(broken, `words broken at ${width}`).toEqual([]);
       }
       const { violations } = await new AxeBuilder({ page }).analyze();

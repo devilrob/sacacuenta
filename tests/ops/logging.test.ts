@@ -2538,7 +2538,7 @@ describe('PART 2 — canaries: known secrets never reach a captured log or a res
   let app: App;
   const responses: RawResponse[] = [];
   beforeAll(async () => {
-    app = await startApp({ COOKIE_SECRET: C.cookieSecret, ELTOQUE_API_TOKEN: C.eltoque, LOG_LEVEL: 'debug', ADMIN_USERNAME: 'p10t06-admin', ADMIN_PASSWORD_HASH: testAdminHash('a-different-real-password-for-the-hash') });
+    app = await startApp({ COOKIE_SECRET: C.cookieSecret, ELTOQUE_API_TOKEN: C.eltoque, LOG_LEVEL: 'debug', ADMIN_USERNAME: 'p10t06-admin', ADMIN_ACCESS: 'private', ADMIN_PASSWORD_HASH: testAdminHash('a-different-real-password-for-the-hash') });
   }, 900_000);
   afterAll(async () => {
     await app?.stop();

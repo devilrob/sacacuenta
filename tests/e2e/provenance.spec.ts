@@ -1,11 +1,11 @@
 /** Author: Roberto Martin — www.getconnection.us */
-import { randomBytes, scryptSync } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { formatScryptPhc } from '../../src/server/config/admin';
 import { startSimulator, type Simulator } from '../support/eltoque-simulator.mjs';
 import { TestServer, type AdminEnv, type ProviderEnv } from './support/harness';
+import { openPanel, ownerEnv } from './support/owner';
 
 /**
  * The defect an independent review reproduced in Chromium: a simulation withdraws CAD, the application restarts with RATE_PROVIDER=manual over the same
@@ -25,9 +25,7 @@ let admin: AdminEnv;
 let page: Page;
 
 test.beforeAll(async ({ browser }) => {
-  const salt = randomBytes(16);
-  const hash = scryptSync(PASSWORD, salt, 32, { N: 2 ** 17, r: 8, p: 1, maxmem: 2 ** 28 + 2 ** 20 });
-  admin = { ADMIN_USERNAME: 'operator', ADMIN_PASSWORD_HASH: formatScryptPhc({ log2N: 17, r: 8, p: 1, salt, hash }) };
+  admin = ownerEnv(PASSWORD);
   server = await TestServer.create();
   simulator = await startSimulator({ dir: join(server.dir, 'simulated-eltoque'), key: KEY });
   const keyFile = join(server.dir, 'eltoque.key');
@@ -35,11 +33,6 @@ test.beforeAll(async ({ browser }) => {
   real = { RATE_PROVIDER: 'eltoque', ELTOQUE_API_TOKEN_FILE: keyFile, ELTOQUE_BASE_URL: simulator.url, NODE_EXTRA_CA_CERTS: simulator.cert };
   await server.start({}, real, admin);
   page = await (await browser.newContext()).newPage();
-  await page.goto(`${server.baseURL}/admin/login`);
-  await page.getByLabel('Usuario').fill('operator');
-  await page.getByLabel('Contraseña').fill(PASSWORD);
-  await page.getByRole('button', { name: 'Entrar' }).click();
-  await expect(page).toHaveURL(/\/admin\/rates$/);
 });
 test.afterAll(async () => {
   await page?.context().close();
@@ -57,7 +50,7 @@ const cardText = async (code: string): Promise<string> => {
 async function synchronize(env: ProviderEnv, scenario: string): Promise<void> {
   simulator.state.scenario = scenario;
   await server.restart({}, env, admin);
-  await page.goto(`${server.baseURL}/admin/eltoque`);
+  await openPanel(page, server.baseURL, '/admin/eltoque', PASSWORD);
   await page.getByRole('button', { name: 'Actualizar ahora', exact: true }).click();
   await expect(page.getByTestId('result')).toContainText('Sincronización terminada.');
 }

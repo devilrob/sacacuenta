@@ -15,7 +15,7 @@ import type { ProviderHealthRecord, ProviderHealthRepository } from '../../src/d
 import type { RateSnapshotRepository } from '../../src/domain/rates/repository';
 import AdminRatesPage from '../../src/app/admin/rates/page';
 import { ADMIN_SHELL_PAGES, requireAdmin } from '../../src/server/admin/guard';
-import { createAdminLoginState, hashAdminToken, type AdminAuthOptions } from '../../src/server/admin/auth';
+import { settleAdminSessions, createAdminLoginState, hashAdminToken, type AdminAuthOptions } from '../../src/server/admin/auth';
 import { handleAdminManualRateCreate, handleAdminManualRateRevoke, handleAdminRatesStatus, type AdminRatesDeps, type AdminRatesOptions } from '../../src/server/admin/rates-service';
 import { formatScryptPhc, parseScryptPhc } from '../../src/server/config/admin';
 import type { AdminCredentials } from '../../src/server/config';
@@ -54,7 +54,7 @@ const ORIGIN = { origin: 'http://localhost:3000', host: 'localhost:3000', 'conte
 
 const parsedHash = parseScryptPhc(formatScryptPhc({ log2N: 17, r: 8, p: 1, salt: randomBytes(16), hash: randomBytes(32) }));
 if (!parsedHash.ok) throw new Error('fixture hash must parse');
-const CREDENTIALS: AdminCredentials = { username: USERNAME, passwordHash: parsedHash.value };
+const CREDENTIALS: AdminCredentials = { username: USERNAME, passwordHash: parsedHash.value, access: 'private', secondStep: { state: 'OFF' } };
 
 class ScriptedProvider implements ExchangeRateProvider {
   readonly id = 'scripted-provider';
@@ -388,7 +388,7 @@ describe('GET /api/admin/rates status', () => {
     expect(response.headers.get('x-request-id')).toMatch(REQUEST_ID);
     expect(response.headers.get('cache-control')).toBe('no-store');
     const { data } = await bodyOf(response);
-    expect(Object.keys(data).sort()).toEqual(['anyMock', 'health', 'manualRates', 'provider', 'rates']);
+    expect(Object.keys(data).sort()).toEqual(['afterRemoval', 'anyMock', 'health', 'manualRates', 'provider', 'rates']);
     expect(data.provider).toEqual({ id: 'scripted-provider', kind: 'mock' });
     expect(data.anyMock).toBe(true);
     expect(data.health).toEqual({ lastSuccessAt: iso(T0), lastSuccessOrigin: 'SIMULATION', lastFailureAt: null, lastFailureCategory: null, lastFailureOrigin: null });
@@ -804,6 +804,14 @@ describe('security (ARC-ADM-1, ARC-API-10, ARC-SEC-8)', () => {
 /* Routes (real modules): guard before anything, end to end                                                              */
 /* ------------------------------------------------------------------------------------------------------------------ */
 
+/** Through the default wiring, a session is good only if it was opened after this process took charge of them. */
+function sessionOfThisProcess(h: Harness): string {
+  settleAdminSessions();
+  const token = randomBytes(32).toString('base64url');
+  createAdminSessionRepository(h.db).create({ id: randomUUID(), tokenHash: hashAdminToken(token), createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 3_600_000).toISOString() });
+  return `sc_admin=${token}`;
+}
+
 describe('the real routes behind requireAdmin', () => {
   async function routes() {
     const at = (path: string) => import(pathToFileURL(join(root, 'src/app/api/admin', path)).href) as Promise<Record<string, (request: Request, context?: unknown) => Response | Promise<Response>>>;
@@ -811,6 +819,7 @@ describe('the real routes behind requireAdmin', () => {
   }
   function enable(dir: string): void {
     vi.stubEnv('ADMIN_USERNAME', USERNAME);
+    vi.stubEnv('ADMIN_ACCESS', 'private');
     vi.stubEnv('ADMIN_PASSWORD_HASH', formatScryptPhc({ log2N: 17, r: 8, p: 1, salt: randomBytes(16), hash: randomBytes(32) }));
     vi.stubEnv('DATA_DIR', dir);
     vi.stubEnv('TRUST_PROXY', 'false');
@@ -841,7 +850,7 @@ describe('the real routes behind requireAdmin', () => {
     const h = harness();
     const r = await routes();
     enable(h.dir);
-    const cookie = h.cookie;
+    const cookie = sessionOfThisProcess(h);
     // authenticate with the session the harness stored (the default wiring reads the same database through DATA_DIR)
     const put = await (r.status['PUT'] as (request: Request) => Response)(req('PUT', '/api/admin/rates', { cookie }));
     expect([put.status, put.headers.get('allow')]).toEqual([405, 'GET']);
@@ -861,7 +870,7 @@ describe('the real routes behind requireAdmin', () => {
     expect(usdOf(await bodyOf(await handleRatesRequest()))).toMatchObject({ source: 'mock' });
     const again = await (r.revoke['POST'] as (request: Request, context: unknown) => Promise<Response>)(req('POST', `/api/admin/rates/manual/${id}/revoke`, { cookie, body: '{}' }), { params: Promise.resolve({ id }) });
     expect(again.status).toBe(404);
-    expect(audit(h.dbPath).map((a) => a.action)).toEqual(['manual_rate_create', 'manual_rate_revoke']);
+    expect(audit(h.dbPath).map((a) => a.action)).toEqual(['sessions_close_all', 'manual_rate_create', 'manual_rate_revoke']);
     const after = await bodyOf((await (r.status['GET'] as (request: Request) => Response)(req('GET', '/api/admin/rates', { cookie }))) as Response);
     expect(after.data.provider).toEqual({ id: 'mock-rate-provider', kind: 'mock' });
     expect(after.data.health.lastSuccessAt).toEqual(expect.any(String)); // the PUBLIC read refreshed once and wrote one health row
@@ -877,8 +886,8 @@ describe('the admin-shell page (GET /admin/rates)', () => {
   const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)]));
   const SHELL_DIR = join(root, 'src/app/admin/rates');
 
-  it('is declared as an admin-shell entry (exactly four)', () => {
-    expect([...ADMIN_SHELL_PAGES]).toEqual(['GET /admin/rates', 'GET /admin/eltoque', 'GET /admin/metrics', 'GET /admin/ads']);
+  it('is declared as an admin-shell entry (exactly these)', () => {
+    expect([...ADMIN_SHELL_PAGES]).toEqual(['GET /admin', 'GET /admin/rates', 'GET /admin/eltoque', 'GET /admin/metrics', 'GET /admin/security', 'GET /admin/system', 'GET /admin/ads']);
   });
 
   it('renders no administrative data server-side even when provider state, manual rates and health rows exist', async () => {
@@ -886,9 +895,10 @@ describe('the admin-shell page (GET /admin/rates)', () => {
     await h.service.getRates();
     await create(h, VALID);
     vi.stubEnv('ADMIN_USERNAME', USERNAME);
+    vi.stubEnv('ADMIN_ACCESS', 'private');
     vi.stubEnv('ADMIN_PASSWORD_HASH', formatScryptPhc({ log2N: 17, r: 8, p: 1, salt: randomBytes(16), hash: randomBytes(32) }));
     const html = renderToStaticMarkup(createElement(AdminRatesPage));
-    expect(html).toContain('Tasas de administración');
+    expect(html).toContain('>Tasas</h1>');
     for (const leak of [REASON, '999.50', '710.00', 'scripted-provider', 'mock-rate-provider', 'FRESH', 'UNAVAILABLE', 'ProviderTimeout', USERNAME, 'sc_admin']) expect(html, leak).not.toContain(leak);
     expect(html).not.toMatch(/<td|<li/); // no data rows: the tables and lists are filled only by the client from /api/admin/rates
   });

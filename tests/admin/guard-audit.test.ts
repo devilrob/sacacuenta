@@ -44,7 +44,7 @@ const PASSWORD = 'guard-audit correct password (test only)';
 const WRONG = 'guard-audit wrong password (test only)';
 const parsed = parseScryptPhc(formatScryptPhc({ log2N: 17, r: 8, p: 1, salt: randomBytes(16), hash: randomBytes(32) }));
 if (!parsed.ok) throw new Error('fixture hash must parse');
-const CREDENTIALS: AdminCredentials = { username: USERNAME, passwordHash: parsed.value };
+const CREDENTIALS: AdminCredentials = { username: USERNAME, passwordHash: parsed.value, access: 'private', secondStep: { state: 'OFF' } };
 
 const URL_HTTP = 'http://localhost:3000/api/admin/session';
 const SAME_ORIGIN = { origin: 'http://localhost:3000', host: 'localhost:3000', 'content-type': 'application/json' };
@@ -105,8 +105,8 @@ async function signIn(h: Harness): Promise<{ response: Response; cookie: string 
 
 const HTTP_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] as const;
 const INGRESS = ['GET /admin/login', 'POST /api/admin/session'];
-// `admin-shell` pages : exactly four; they are not ingress and exempt no API.
-const ADMIN_SHELL = ['GET /admin/rates', 'GET /admin/eltoque', 'GET /admin/metrics', 'GET /admin/ads'];
+// `admin-shell` pages: exactly these; they are not ingress and exempt no API.
+const ADMIN_SHELL = ['GET /admin', 'GET /admin/rates', 'GET /admin/eltoque', 'GET /admin/metrics', 'GET /admin/security', 'GET /admin/system', 'GET /admin/ads'];
 
 function walk(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)]));
@@ -140,6 +140,7 @@ async function adminRegistry(): Promise<{ entries: string[]; handlers: Map<strin
 function enableAdminEnvironment(): string {
   const dataDir = newMigratedDataDir();
   vi.stubEnv('ADMIN_USERNAME', USERNAME);
+  vi.stubEnv('ADMIN_ACCESS', 'private');
   vi.stubEnv('ADMIN_PASSWORD_HASH', formatScryptPhc(CREDENTIALS.passwordHash));
   vi.stubEnv('DATA_DIR', dataDir);
   vi.stubEnv('TRUST_PROXY', 'false');
@@ -151,7 +152,7 @@ describe('admin route registry (ingress allowlist)', () => {
     expect([...ADMIN_UNAUTHENTICATED_INGRESS].sort()).toEqual(INGRESS);
   });
 
-  it('the guard declares exactly the three admin-shell pages, and they are not part of the ingress allowlist', () => {
+  it('the guard declares exactly the admin-shell pages, and they are not part of the ingress allowlist', () => {
     expect([...ADMIN_SHELL_PAGES]).toEqual(ADMIN_SHELL);
     for (const entry of ADMIN_SHELL) expect(ADMIN_UNAUTHENTICATED_INGRESS).not.toContain(entry);
   });
@@ -179,10 +180,14 @@ describe('admin route registry (ingress allowlist)', () => {
         ...forRoute('/api/admin/eltoque/sync'),
         ...forRoute('/api/admin/eltoque/test'),
         ...forRoute('/api/admin/metrics'),
+        ...forRoute('/api/admin/overview'),
         ...forRoute('/api/admin/rates'),
         ...forRoute('/api/admin/rates/manual'),
         ...forRoute('/api/admin/rates/manual/[id]/revoke'),
+        ...forRoute('/api/admin/security'),
+        ...forRoute('/api/admin/security/sessions'),
         ...forRoute('/api/admin/session', ['POST']),
+        ...forRoute('/api/admin/system'),
       ].sort(),
     );
   });

@@ -1,10 +1,10 @@
 /** Author: Roberto Martin — www.getconnection.us */
-import { randomBytes, scryptSync } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { formatScryptPhc } from '../../src/server/config/admin';
 import { TestServer } from './support/harness';
+import { ownerEnv } from './support/owner';
 
 /**
  * Security regressions of 1.0.1: administrative login, page protection and logout as a person uses them, in real Chromium against the
@@ -16,15 +16,13 @@ const USERNAME = 'operator';
 /** Per-run test value, never a real credential. `&`, `=`, `+`, `%` and a non-ASCII letter prove the form encoding round-trips. */
 const PASSWORD = `test-only &=+%ñ ${randomBytes(12).toString('hex')}`;
 const MARKER = 'test-only';
-const PAGES = ['/admin/rates', '/admin/eltoque', '/admin/ads', '/admin/metrics'];
+const PAGES = ['/admin', '/admin/rates', '/admin/eltoque', '/admin/metrics', '/admin/security', '/admin/system', '/admin/ads'];
 
 let server: TestServer;
 
 test.beforeAll(async () => {
-  const salt = randomBytes(16);
-  const hash = scryptSync(PASSWORD.normalize('NFC'), salt, 32, { N: 2 ** 17, r: 8, p: 1, maxmem: 2 ** 28 + 2 ** 20 });
   server = await TestServer.create();
-  await server.start({}, undefined, { ADMIN_USERNAME: USERNAME, ADMIN_PASSWORD_HASH: formatScryptPhc({ log2N: 17, r: 8, p: 1, salt, hash }) });
+  await server.start({}, undefined, ownerEnv(PASSWORD));
 });
 test.afterAll(async () => server?.dispose());
 
@@ -79,8 +77,8 @@ for (const mode of MODES) {
     const page = await context.newPage();
     const seen = recordAddresses(page);
     await signIn(page);
-    await expect(page).toHaveURL(`${server.baseURL}/admin/rates`);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tasas de administración');
+    await expect(page).toHaveURL(`${server.baseURL}/admin`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Resumen');
     expectNoCredentials(seen);
     await context.close();
   });
@@ -114,7 +112,7 @@ for (const mode of MODES) {
     expect(replay.status).toBe(401);
 
     await page.goBack();
-    await expect(page.getByText('Proveedor:')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Por atender' })).toHaveCount(0);
     for (const path of PAGES) {
       await page.goto(server.baseURL + path);
       await expect(page, path).toHaveURL(/\/admin\/login$/);
@@ -129,7 +127,7 @@ test('plain HTTP on a host name (no Sec-Fetch-Site): login and logout work witho
   const page = await context.newPage();
   const origin = `http://lan.test:${server.port}`;
   await signIn(page, PASSWORD, origin);
-  await expect(page).toHaveURL(`${origin}/admin/rates`);
+  await expect(page).toHaveURL(`${origin}/admin`);
   await page.getByRole('button', { name: 'Cerrar sesión' }).click();
   await expect(page.getByText('Sesión de administración cerrada.')).toBeVisible();
   await browser.close();
@@ -140,15 +138,15 @@ test('signed out: every admin page redirects to login on the server and renders 
     const response = await fetch(server.baseURL + path, { redirect: 'manual' });
     expect(response.status, path).toBe(307);
     expect(response.headers.get('location'), path).toBe('/admin/login');
-    expect(await response.text(), path).not.toContain('Nueva tasa manual');
+    expect(await response.text(), path).not.toContain('Cerrar sesión');
   }
 });
 
 test('signed in: the login page leads to the admin area, and the admin pages link to each other', async ({ page }) => {
   await signIn(page);
   await page.goto(`${server.baseURL}/admin/login`);
-  await expect(page).toHaveURL(`${server.baseURL}/admin/rates`);
-  for (const [name, path] of [['Métricas', '/admin/metrics'], ['elTOQUE', '/admin/eltoque'], ['Publicidad', '/admin/ads'], ['Tasas', '/admin/rates']] as const) {
+  await expect(page).toHaveURL(`${server.baseURL}/admin`);
+  for (const [name, path] of [['Métricas', '/admin/metrics'], ['elTOQUE', '/admin/eltoque'], ['Seguridad', '/admin/security'], ['Sistema', '/admin/system'], ['Tasas', '/admin/rates'], ['Resumen', '/admin']] as const) {
     await page.getByRole('navigation', { name: 'Administración' }).getByRole('link', { name }).click();
     await expect(page).toHaveURL(server.baseURL + path);
   }
@@ -156,12 +154,13 @@ test('signed in: the login page leads to the admin area, and the admin pages lin
 
 test('a session that ends while an admin page is open leads back to login', async ({ page, context }) => {
   await signIn(page);
-  await expect(page.getByText('Proveedor:')).toBeVisible();
+  await expect(page).toHaveURL(`${server.baseURL}/admin`);
+  await page.goto(`${server.baseURL}/admin/rates`);
+  await page.getByRole('button', { name: 'Poner tasa de USD' }).click();
   await context.clearCookies();
-  await page.getByLabel('Código').fill('USD');
   await page.getByLabel('CUP por unidad').fill('400');
   await page.getByLabel('Motivo').fill('test');
-  await page.getByRole('button', { name: 'Crear' }).click();
+  await page.getByRole('button', { name: 'Guardar' }).click();
   await expect(page).toHaveURL(/\/admin\/login\?status=expired$/);
   await expect(page.getByText('Tu sesión terminó. Vuelve a entrar.')).toBeVisible();
 });

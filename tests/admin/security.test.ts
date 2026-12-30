@@ -14,9 +14,12 @@ import AdminAdsPage from '../../src/app/admin/ads/page';
 import AdminLoginPage from '../../src/app/admin/login/page';
 import AdminEltoquePage from '../../src/app/admin/eltoque/page';
 import AdminMetricsPage from '../../src/app/admin/metrics/page';
+import AdminHomePage from '../../src/app/admin/page';
+import AdminSecurityPage from '../../src/app/admin/security/page';
+import AdminSystemPage from '../../src/app/admin/system/page';
 import AdminRatesPage from '../../src/app/admin/rates/page';
 import { ADMIN_AUDIT_SUMMARIES } from '../../src/server/admin/audit';
-import {
+import { settleAdminSessions,
   ADMIN_ABSOLUTE_LIFETIME_SECONDS,
   ADMIN_IDLE_TIMEOUT_SECONDS,
   ADMIN_PLAIN_COOKIE_NAME,
@@ -34,6 +37,7 @@ import {
   type AdminAuthOptions,
   type PasswordVerifier,
 } from '../../src/server/admin/auth';
+import { captureAdsFlagAtStartup } from '../../src/server/ads/flag';
 import { ADMIN_SHELL_PAGES, ADMIN_UNAUTHENTICATED_INGRESS, requireAdmin } from '../../src/server/admin/guard';
 import { formatScryptPhc, parseScryptPhc } from '../../src/server/config/admin';
 import { closeDatabase, openDatabase } from '../../src/server/db';
@@ -81,7 +85,7 @@ const SALT = createHash('sha256').update('p08-t06r1/fixture-salt').digest().suba
 const HASH_STRING = formatScryptPhc({ log2N: 17, r: 8, p: 1, salt: SALT, hash: scryptSync(PASSWORD.normalize('NFC'), SALT, 32, { N: 2 ** 17, r: 8, p: 1, maxmem: 268435456 }) });
 const parsedHash = parseScryptPhc(HASH_STRING);
 if (!parsedHash.ok) throw new Error('fixture hash must parse');
-const CREDENTIALS: AdminCredentials = { username: USERNAME, passwordHash: parsedHash.value };
+const CREDENTIALS: AdminCredentials = { username: USERNAME, passwordHash: parsedHash.value, access: 'private', secondStep: { state: 'OFF' } };
 
 /* ------------------------------------------------------------------------------------------------------------------ */
 /* Deterministic entropy and time (E-TEST-1): a seeded byte source and a frozen Date; nothing here reads the real clock   */
@@ -132,11 +136,14 @@ function enableAdmin(): Env {
   closeDatabase();
   const dir = newMigratedDataDir();
   vi.stubEnv('ADMIN_USERNAME', USERNAME);
+  vi.stubEnv('ADMIN_ACCESS', 'private');
   vi.stubEnv('ADMIN_PASSWORD_HASH', HASH_STRING);
   vi.stubEnv('DATA_DIR', dir);
   vi.stubEnv('TRUST_PROXY', 'false');
   vi.stubEnv('COOKIE_SECRET', COOKIE_SECRET_CANARY);
   vi.stubEnv('ADS_GATE_APPROVAL_REF', GATE_CANARY);
+  vi.stubEnv('ADS_ENABLED', 'true'); // only so that the sweep covers its routes too; while it is off they are 404 (panel.test.ts)
+  captureAdsFlagAtStartup();
   return { dir, dbPath: join(dir, DATABASE_FILE_NAME) };
 }
 
@@ -227,6 +234,7 @@ async function call(route: RouteModule, method: string, init: { cookie?: string;
 
 /** A live admin session inserted through the real repository; returns its cookie header. */
 function newSession(env: Env, options: { createdMs?: number; expiresMs?: number; revokedAt?: string } = {}): string {
+  settleAdminSessions(); // the process takes charge of the sessions first; what was open before is closed
   const sessions = createAdminSessionRepository(openDatabase({ dataDir: env.dir }));
   const token = seededToken();
   const createdMs = options.createdMs ?? T0;
@@ -269,6 +277,9 @@ const setCookieOf = (response: Response): string[] => response.headers.getSetCoo
 const SHELL = [...ADMIN_SHELL_PAGES];
 const INGRESS = [...ADMIN_UNAUTHENTICATED_INGRESS];
 const PAGE_COMPONENTS: Record<string, () => unknown> = {
+  '/admin': () => (AdminHomePage() as ReactElement<{ children: ReactElement }>).props.children, // its frame needs a request
+  '/admin/security': () => AdminSecurityPage(),
+  '/admin/system': () => AdminSystemPage(),
   '/admin/login': () => AdminLoginPage({ searchParams: Promise.resolve({}) }),
   '/admin/ads': () => AdminAdsPage(),
   '/admin/eltoque': () => AdminEltoquePage(),
@@ -410,6 +421,7 @@ describe('1. unauthenticated route sweep', () => {
 const MUTATION_REGISTRY: Record<string, { csrfProbeBody: unknown; actions: string[] }> = {
   'POST /api/admin/session': { csrfProbeBody: { username: USERNAME, password: PASSWORD }, actions: ['login', 'login_failed'] },
   'DELETE /api/admin/session': { csrfProbeBody: {}, actions: ['logout'] },
+  'POST /api/admin/security/sessions': { csrfProbeBody: {}, actions: ['sessions_close_others'] },
   'POST /api/admin/rates/manual': { csrfProbeBody: { code: 'USD', mode: 'OVERRIDE', cupPerUnit: '500.00', reason: 'sec' }, actions: ['manual_rate_create'] },
   'POST /api/admin/eltoque/test': { csrfProbeBody: {}, actions: [] }, // stores nothing, so it leaves no audit row
   'POST /api/admin/eltoque/sync': { csrfProbeBody: {}, actions: ['rates_sync', 'rates_sync_join'] },
@@ -902,10 +914,13 @@ describe('6. audit completeness', () => {
     await step('rates_sync', () => post('/api/admin/eltoque/sync', cookie, {}), 200, 'null');
     await step('instrument_show', () => post('/api/admin/eltoque/instruments/[code]', cookie, { visible: true }, { code: 'GBP' }), 200, 'code');
     await step('instrument_hide', () => post('/api/admin/eltoque/instruments/[code]', cookie, { visible: false }, { code: 'GBP' }), 200, 'code');
+    newSession(env);
+    await step('sessions_close_others', () => post('/api/admin/security/sessions', cookie, {}), 200, 'null');
     await step('logout', async () => record('DELETE session', await (session.methods.get('DELETE') as Handler)(request('DELETE', `${ORIGIN}/api/admin/session`, { cookie, body: '{}' }), {})), 200, 'null');
-    // the registry, the audited actions and the fixed table are one and the same set
-    expect([...seen].sort()).toEqual(Object.keys(ADMIN_AUDIT_SUMMARIES).sort());
-    expect(Object.values(MUTATION_REGISTRY).flatMap((entry) => entry.actions).sort()).toEqual(Object.keys(ADMIN_AUDIT_SUMMARIES).sort());
+    // the registry, the audited actions and the fixed table are one and the same set, but for the one that no request asks for
+    const requested = Object.keys(ADMIN_AUDIT_SUMMARIES).filter((action) => action !== 'sessions_close_all').sort();
+    expect([...seen].sort()).toEqual(requested);
+    expect(Object.values(MUTATION_REGISTRY).flatMap((entry) => entry.actions).sort()).toEqual(requested);
     // no-ops and refusals leave no row: re-run a failing request and a no-op change
     const rows = auditRows(env).length;
     await post('/api/admin/ads/[entity]', cookie, { name: '' }, { entity: 'advertisers' });
@@ -995,7 +1010,7 @@ describe('7. secret canary sweep', () => {
     expect(withToken.map((seen) => seen.label)).toEqual(['POST /api/admin/session']);
     // the ads overview shows the gate reference only as a boolean
     const overview = transcript.filter((seen) => seen.label === 'GET /api/admin/ads' && seen.status === 200).at(-1);
-    expect((JSON.parse(overview?.body ?? '{}') as Body).data?.['settings']).toEqual({ adsEnabled: false, gateReferencePresent: true });
+    expect((JSON.parse(overview?.body ?? '{}') as Body).data?.['settings']).toEqual({ adsEnabled: true, gateReferencePresent: true });
   }, 120_000);
 
   it('SEC-7.2 every error payload of the admin API is the sanitized envelope: code, fixed message and request id, never a stack, a store error or an input value', async () => {

@@ -22,7 +22,7 @@ function auditedFiles(): string[] {
 /** JSX attributes and object keys whose string values are machine values, never user-facing copy. */
 const NON_COPY_ATTRIBUTES = new Set(['className', 'id', 'href', 'role', 'key', 'rel', 'type', 'lang', 'scope', 'icon', 'name', 'viewBox', 'fill', 'stroke', 'strokeLinecap', 'strokeLinejoin', 'd', 'aria-hidden', 'aria-current', 'aria-live', 'tone']);
 const NON_COPY_KEYS = new Set(['href', 'also', 'icon', 'tone', 'labelKey', 'width', 'colorScheme', 'FRESH', 'STALE', 'EXPIRED', 'UNAVAILABLE']);
-const NON_COPY_CONSTANTS = new Set(['mainContentId', 'privacyPath', 'TONES', 'tone']);
+const NON_COPY_CONSTANTS = new Set(['mainContentId', 'privacyPath', 'panelPath', 'TONES', 'tone']);
 
 const nameOf = (name: ts.Node): string => (ts.isIdentifier(name) || ts.isStringLiteral(name) ? name.text : name.getText());
 
