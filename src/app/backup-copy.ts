@@ -1,13 +1,14 @@
 /** Author: Roberto Martin — www.getconnection.us */
 
 /**
- * A copy of the products on its way back. It always goes whole, in one request, so that the server checks all of it before changing anything and brings
- * all of it or nothing. A large one goes compressed: a proxy in front of the site takes about a megabyte.
+ * A copy of the products on its way back. A request takes about a megabyte, so a larger copy is sent in parts, which the server only keeps until all of
+ * them are there: it then checks and brings the whole copy, or nothing. Any copy that the site gives can come back, whatever it weighs.
  */
 
-const MAX_REQUEST_BYTES = 1_000_000;
-/** The server refuses more than this; a larger file is not even read. */
-export const MAX_COPY_BYTES = 3_000_000;
+/** What a part weighs at most, with room in the request for the rest of it. */
+const MAX_PART_BYTES = 900_000;
+/** Above this, compressing saves the visitor's data. */
+const WORTH_COMPRESSING = 100_000;
 
 export type Choices = { readonly addSameName: boolean; readonly replace: boolean };
 export type Preview = {
@@ -19,13 +20,55 @@ export type Preview = {
   readonly unconfirmedRates: number;
 };
 
-/** What a request sends for this JSON; `null` when it is too large even compressed, or this browser cannot compress. */
-export async function packed(json: string): Promise<{ readonly body: BodyInit; readonly headers: Record<string, string> } | null> {
+type Rest = { purchases: unknown[]; additionalCosts: unknown[] };
+/** `rest`: the end of the last product of the part before, when that one does not fit in a part. */
+export type Part = { readonly backup: Record<string, unknown> & { readonly products: readonly unknown[] }; readonly rest: Rest | null };
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const bytesOf = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value) ?? '').length + 1; // and its comma
+
+/** The parts of a file, or `null` when it goes in one request: it fits, or it is not a copy and the server has to say what is wrong with it. */
+export function partsOf(file: unknown, maxBytes: number = MAX_PART_BYTES): readonly Part[] | null {
+  if (!isRecord(file) || !Array.isArray(file['products']) || bytesOf(file) <= maxBytes) return null;
+  const frame = bytesOf({ ...file, products: [] });
+  const parts: { products: unknown[]; rest: Rest | null }[] = [{ products: [], rest: null }];
+  let size = frame;
+  const current = () => parts.at(-1) as (typeof parts)[number];
+  /** Makes room for something of these bytes. Something larger than a part goes alone, for the server to refuse. */
+  const room = (bytes: number, rest: Rest | null): boolean => {
+    if (size + bytes <= maxBytes || size === frame) return (size += bytes), false;
+    parts.push({ products: [], rest });
+    size = frame + bytes;
+    return true;
+  };
+  for (const product of file['products'] as unknown[]) {
+    const bytes = bytesOf(product);
+    if (frame + bytes <= maxBytes || !isRecord(product) || !Array.isArray(product['purchases']) || !Array.isArray(product['additionalCosts'])) {
+      room(bytes, null);
+      current().products.push(product);
+      continue;
+    }
+    // A history longer than a part: the product with its beginning, and the rest in the parts that follow.
+    const [first, ...purchases] = product['purchases'] as unknown[];
+    let open: Rest = { purchases: [first], additionalCosts: [] }; // a product is not one without its first purchase
+    room(bytesOf({ ...product, ...open }), null);
+    current().products.push({ ...product, ...open }); // the same two lists, which now fill up
+    for (const [key, entries] of [['purchases', purchases], ['additionalCosts', product['additionalCosts'] as unknown[]]] as const) {
+      for (const entry of entries) {
+        const next: Rest = { purchases: [], additionalCosts: [] };
+        if (room(bytesOf(entry), next)) open = next;
+        open[key].push(entry);
+      }
+    }
+  }
+  return parts.map(({ products, rest }) => ({ backup: { ...file, products }, rest }));
+}
+
+/** What a request sends for this JSON. Every part fits also without compressing it, for the browsers that cannot. */
+export async function packed(json: string): Promise<{ readonly body: BodyInit; readonly headers: Record<string, string> }> {
   const plain = new Blob([json]);
-  if (plain.size <= MAX_REQUEST_BYTES) return { body: json, headers: {} };
-  if (typeof CompressionStream === 'undefined') return null;
-  const body = await new Response(plain.stream().pipeThrough(new CompressionStream('gzip'))).blob();
-  return body.size <= MAX_REQUEST_BYTES ? { body, headers: { 'content-encoding': 'gzip' } } : null;
+  if (plain.size <= WORTH_COMPRESSING || typeof CompressionStream === 'undefined') return { body: json, headers: {} };
+  return { body: await new Response(plain.stream().pipeThrough(new CompressionStream('gzip'))).blob(), headers: { 'content-encoding': 'gzip' } };
 }
 
 /** How many products the choices add and replace. */

@@ -3,7 +3,7 @@ import type { EntityId } from '../../domain/inventory/model';
 import type { OwnedProduct, PortableProduct } from '../../domain/inventory/portable';
 import type { Database } from './connection';
 import { migrationExecutor } from './connection';
-import { VERSION_COLUMNS, insertAcquisition, insertAdditionalCost, toAcquisitionVersion, toAdditionalCost, toProduct, type InventoryRepositoryDeps } from './inventory-repository';
+import { HISTORY_COLUMNS, insertAcquisition, insertAdditionalCost, toAcquisitionVersion, toAdditionalCost, toProduct, type InventoryRepositoryDeps } from './inventory-repository';
 
 /**
  * Reading and writing whole products, with their history, for the copies of a visitor. As in the inventory repository, the owner is a predicate of every
@@ -28,7 +28,7 @@ export function createTransferRepository(db: Database, { ids, clock }: Inventory
   const owned = (userId: EntityId): readonly OwnedProduct[] => {
     if (typeof userId !== 'string' || userId === '') throw new TypeError('transfer repository methods require a userId');
     const LIVE = 'JOIN products AS p ON p.id = x.product_id WHERE p.user_id = ? AND p.deleted_at IS NULL';
-    const versions = Map.groupBy(sql.all(`SELECT ${VERSION_COLUMNS} FROM product_acquisition_versions AS v ${LIVE.replace('x.', 'v.')} ORDER BY v.version`, userId).map(toAcquisitionVersion), ({ productId }) => productId);
+    const versions = Map.groupBy(sql.all(`SELECT ${HISTORY_COLUMNS} FROM product_acquisition_versions AS v ${LIVE.replace('x.', 'v.')} ORDER BY v.version`, userId).map(toAcquisitionVersion), ({ productId }) => productId);
     const costs = Map.groupBy(sql.all(`SELECT x.* FROM product_additional_costs AS x ${LIVE} ORDER BY x.created_at, x.id`, userId).map(toAdditionalCost), ({ productId }) => productId);
     return sql.all('SELECT * FROM products WHERE user_id = ? AND deleted_at IS NULL ORDER BY created_at DESC, id DESC', userId).map((row) => {
       const product = toProduct(row);

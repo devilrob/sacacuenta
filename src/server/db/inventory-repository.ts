@@ -57,6 +57,10 @@ const LAST_START = `SELECT max(s.version) FROM product_acquisition_versions AS s
 export const VERSION_COLUMNS = `v.*,
   1 + (SELECT count(*) FROM product_acquisition_versions AS s WHERE s.product_id = v.product_id AND s.version <= v.version AND s.is_new_purchase = 1) AS purchase,
   1 + v.version - coalesce((${LAST_START}), 1) AS revision`;
+/** The same for whole histories, in one pass: with the queries above, reading one of ten thousand versions takes seconds. Only without a condition on the version. */
+export const HISTORY_COLUMNS = `v.*,
+  1 + sum(v.is_new_purchase) OVER (PARTITION BY v.product_id ORDER BY v.version) AS purchase,
+  1 + v.version - coalesce(max(CASE WHEN v.is_new_purchase = 1 THEN v.version END) OVER (PARTITION BY v.product_id ORDER BY v.version), 1) AS revision`;
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 export function createInventoryRepository(db: Database, deps: InventoryRepositoryDeps): InventoryRepository {
@@ -78,7 +82,7 @@ export function createInventoryRepository(db: Database, deps: InventoryRepositor
   const versionsOf = (userId: string, id: string): readonly AcquisitionVersion[] =>
     sql
       .all(
-        `SELECT ${VERSION_COLUMNS} FROM product_acquisition_versions AS v
+        `SELECT ${HISTORY_COLUMNS} FROM product_acquisition_versions AS v
          JOIN products AS p ON p.id = v.product_id
          WHERE p.user_id = ? AND v.product_id = ?
          ORDER BY v.version`,

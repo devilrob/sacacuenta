@@ -1,6 +1,5 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import { gunzipSync } from 'node:zlib';
-import { randomBytes } from 'node:crypto';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -21,20 +20,36 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 afterEach(() => vi.unstubAllGlobals());
 
 describe('a large copy', () => {
-  it('goes as it is up to a megabyte, and compressed above', async () => {
+  it('is compressed when it is worth it and the browser can', async () => {
     expect(await packed('{}')).toEqual({ body: '{}', headers: {} });
-    const large = JSON.stringify('ñ'.repeat(500_000)); // over a megabyte in bytes, not in characters
+    const large = JSON.stringify('ñ'.repeat(60_000)); // in bytes, not in characters
     const sent = await packed(large);
-    expect(sent?.headers).toEqual({ 'content-encoding': 'gzip' });
-    expect(gunzipSync(await (sent?.body as Blob).bytes()).toString()).toBe(large);
+    expect(sent.headers).toEqual({ 'content-encoding': 'gzip' });
+    expect(gunzipSync(await (sent.body as Blob).bytes()).toString()).toBe(large);
+    vi.stubGlobal('CompressionStream', undefined);
+    expect(await packed(large)).toEqual({ body: large, headers: {} });
   });
 
-  it('that does not fit even so, or in a browser that cannot compress, is refused without sending anything', async () => {
-    const ask = vi.fn();
-    expect(await openBackup(ask, JSON.stringify(randomBytes(900_000).toString('base64') + randomBytes(900_000).toString('base64')))).toEqual({ kind: 'tooLarge' });
+  it('goes in parts, one after another, and is asked about by its name; the first refusal ends it', async () => {
+    const file = { format: 'x', products: Array.from({ length: 30 }, (_, id) => ({ id, purchases: [], additionalCosts: [], notes: 'n'.repeat(90_000) })) };
     vi.stubGlobal('CompressionStream', undefined);
-    expect(await openBackup(ask, JSON.stringify('a'.repeat(1_000_001)))).toEqual({ kind: 'tooLarge' });
-    expect(ask).not.toHaveBeenCalled();
+    const sent: [string, Record<string, unknown>][] = [];
+    const fake = (failAt?: number) => async (url: string, init?: RequestInit) => {
+      sent.push([url, JSON.parse(String(init?.body)) as Record<string, unknown>]);
+      if (sent.length === failAt) return json({ error: { code: 'VALIDATION_FAILED', details: { fields: [] } } }, 400);
+      return json({ data: url.endsWith('/parts') ? { upload: 'name' } : preview() });
+    };
+    expect(await openBackup(fake(), JSON.stringify(file))).toEqual({ kind: 'ok', opened: { source: { upload: 'name' }, preview: preview() } });
+    expect(sent.map(([url, { upload, position }]) => [url, upload, position])).toEqual([
+      ['/api/products/import/parts', null, 0],
+      ['/api/products/import/parts', 'name', 1],
+      ['/api/products/import/parts', 'name', 2],
+      ['/api/products/import/parts', 'name', 3],
+      ['/api/products/import/preview', 'name', undefined],
+    ]);
+    sent.length = 0;
+    expect(await openBackup(fake(2), JSON.stringify(file))).toEqual({ kind: 'invalid' });
+    expect(sent).toHaveLength(2);
   });
 
   it('counts what the choices do', () => {
@@ -50,8 +65,8 @@ describe('opening and bringing', () => {
     ['another JSON', '{}', json({ error: { code: 'VALIDATION_FAILED', details: { fields: [{ path: 'backup.format', code: 'INVALID_FORMAT' }] } } }, 400), 'notBackup'],
     ['a newer version', '{}', json({ error: { code: 'UNSUPPORTED_VERSION' } }, 400), 'version'],
     ['a wrong value', '{}', json({ error: { code: 'VALIDATION_FAILED', details: { fields: [{ path: 'backup.products[0].name', code: 'TOO_LONG' }] } } }, 400), 'invalid'],
-    ['too large', '{}', json({ error: { code: 'PAYLOAD_TOO_LARGE' } }, 413), 'tooLarge'],
-    ['too large for the proxy, which answers with a page', '{}', new Response('<html>', { status: 413 }), 'tooLarge'],
+    ['too large', '{}', json({ error: { code: 'PAYLOAD_TOO_LARGE' } }, 413), 'invalid'],
+    ['too large for the proxy, which answers with a page', '{}', new Response('<html>', { status: 413 }), 'invalid'],
     ['a failure', '{}', json({ error: { code: 'INTERNAL_ERROR' } }, 500), 'error'],
     ['an answer that is not one', '{}', json({ data: { plan: 1 } }), 'error'],
   ])('%s', async (_name, text, answer, kind) => {
@@ -67,7 +82,7 @@ describe('opening and bringing', () => {
   });
 
   it('is one request, that confirms the number of products to replace; without choices, nothing is replaced', async () => {
-    const opened = { backup: 1, preview: preview({ plan: 'a', different: ['x', 'y'], new: ['z'] }) };
+    const opened = { source: { backup: 1 }, preview: preview({ plan: 'a', different: ['x', 'y'], new: ['z'] }) };
     const sent: unknown[] = [];
     const fake = async (url: string, init?: RequestInit) => (sent.push([url, JSON.parse(String(init?.body))]), json({ data: {} }));
     expect(await bringBackup(fake, opened, { addSameName: false, replace: true })).toEqual({ kind: 'ok' });
@@ -79,7 +94,7 @@ describe('opening and bringing', () => {
   });
 
   it('an import without an answer is not taken for one that failed', async () => {
-    const opened = { backup: 1, preview: preview() };
+    const opened = { source: { backup: 1 }, preview: preview() };
     const safe = { addSameName: false, replace: false };
     expect(await bringBackup(async () => json({ error: { code: 'IMPORT_CHANGED' } }, 409), opened, safe)).toEqual({ kind: 'changed' });
     expect(await bringBackup(async () => json({ error: { code: 'INTERNAL_ERROR' } }, 500), opened, safe)).toEqual({ kind: 'error' });

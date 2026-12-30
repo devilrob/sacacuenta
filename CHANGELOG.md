@@ -49,7 +49,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 ### Removed
 - elTOQUE API v1.
 
-The database gets three new tables and some empty columns (migrations 0011 to 0018). To go back to 1.0.2, restore a backup made before the upgrade.
+The database gets three new tables and some empty columns (migrations 0011 to 0019). To go back to 1.0.2, restore a backup made before the upgrade.
 
 ## [1.0.2] - 2026-12-26
 

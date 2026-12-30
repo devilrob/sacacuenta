@@ -152,7 +152,7 @@ describe('Identity boundary (project data-path ruling; ARC-ID-7; tests/identity/
   });
 
   it('the copy screen asks for its three addresses and sends nothing but POST', () => {
-    expect(mutationsIn(code(readFileSync(join(root, COPIES), 'utf8')))).toEqual({ urls: ['/api/products/backup', '/api/products/import', '/api/products/import/preview'], methods: ['POST'] });
+    expect(mutationsIn(code(readFileSync(join(root, COPIES), 'utf8')))).toEqual({ urls: ['/api/products/backup', '/api/products/import', '/api/products/import/parts', '/api/products/import/preview'], methods: ['POST'] });
   });
 
   it('positive controls: another API path, a PUT or a mutation outside the forms model is detected', () => {

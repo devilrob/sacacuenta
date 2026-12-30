@@ -1,4 +1,5 @@
 /** Author: Roberto Martin — www.getconnection.us */
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, test, type Browser, type Page } from '@playwright/test';
@@ -154,19 +155,32 @@ test('a product that changes between the preview and the import stops all of it'
   await page.context().close();
 });
 
-test('a file over the limit is refused without sending it', async ({ browser }) => {
+test('an inventory over 3 MB, with a product whose history is over a request by itself: downloaded and opened in another browser, nothing is missing', async ({ browser }) => {
   const { page, file } = await merchant(browser);
-  const before = everyRow();
-  const requests: string[] = [];
-  page.on('request', (request) => requests.push(request.url()));
-  await page.goto(`${server.baseURL}/products/backup`);
   const own = file.products[0] as Product;
-  const huge = { ...file, products: Array.from({ length: 3000 }, () => ({ ...own, notes: 'n'.repeat(1900) })) };
-  await page.getByLabel(b.fileLabel).setInputFiles({ name: 'sacacuenta-copia.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(huge)) });
-  await expect(page.locator('.notice--bad')).toContainText(b.tooLarge);
-  await expect(page.locator('.notice--bad')).toContainText(b.nothingChanged);
-  expect(requests.filter((url) => url.includes('/import'))).toEqual([]);
-  expect(changesSince(before)).toEqual([]);
+  const [first] = own.purchases as [Record<string, unknown>];
+  const history = Array.from({ length: 4000 }, (_, index) => ({ ...first, purchaseAmount: `${index + 1}`, correctionReason: index % 3 === 1 ? 'Corregida' : null }));
+  const more = Array.from({ length: 1200 }, (_, index) => ({ ...own, id: `00000000-0000-4000-8000-${(ids += 1).toString(16).padStart(12, '0')}`, name: `Producto ${index}`, notes: 'n'.repeat(1900) }));
+  const copy = { ...file, products: [own, { ...own, id: '00000000-0000-4000-8000-00000000abcd', name: 'Arroz', purchases: history }, ...more] };
+  const bring = async (where: Page, buffer: Buffer, added: string) => {
+    await where.goto(`${server.baseURL}/products/backup`);
+    await where.getByLabel(b.fileLabel).setInputFiles({ name: 'sacacuenta-copia.json', mimeType: 'application/json', buffer });
+    await where.locator('.product-actions .button--main').click({ timeout: 30_000 });
+    await expect(where.getByText(b.addedMany.replace('{0}', added))).toBeVisible({ timeout: 30_000 });
+  };
+  await bring(page, Buffer.from(JSON.stringify(copy)), '1201');
+  await page.goto(`${server.baseURL}/products/backup`);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: b.download }).click()]);
+  const saved = readFileSync(await download.path());
+  expect(saved.byteLength).toBeGreaterThan(3_000_000);
+
+  const other = await (await browser.newContext()).newPage();
+  await bring(other, saved, '1202');
+  const byId = (products: readonly Product[]) => products.toSorted((x, y) => (x.id < y.id ? -1 : 1));
+  const now = (await (await other.request.get(`${server.baseURL}/api/products/backup`)).json()) as File;
+  expect(byId(now.products)).toEqual(byId((JSON.parse(saved.toString('utf8')) as File).products));
+  expect(now.products.find(({ name }) => name === 'Arroz')?.purchases).toEqual(history);
+  await other.context().close();
   await page.context().close();
 });
 

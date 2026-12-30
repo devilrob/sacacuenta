@@ -27,6 +27,19 @@ export interface PortableProduct extends Omit<NewProduct, 'acquisition' | 'addit
   readonly additionalCosts: readonly PortableCost[];
 }
 
+/** The end of a product whose beginning came in the part before: more of its history. */
+export interface ProductRest {
+  readonly purchases: readonly PortablePurchase[];
+  readonly additionalCosts: readonly PortableCost[];
+}
+
+/** A checked part of a copy that is too large for one request. `rest` belongs to the last product of the parts before it. */
+export interface CopyPart {
+  readonly rest: ProductRest | null;
+  readonly products: readonly PortableProduct[];
+  readonly unconfirmedRates: number;
+}
+
 /** A product that the visitor has now. */
 export interface OwnedProduct {
   readonly productId: EntityId;

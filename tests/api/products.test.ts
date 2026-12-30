@@ -1085,13 +1085,13 @@ describe('Literal storage, errors and scope (ARC-SEC-7, ARC-API-2/5/6/8, CR-5)',
     }
   });
 
-  it('only the ten thin routes exist (no history or valuation route); routes import only the product HTTP layer', () => {
+  it('only the eleven thin routes exist (no history or valuation route); routes import only the product HTTP layer', () => {
     const dir = join(root, 'src/app/api/products');
     const files = readdirSync(dir, { recursive: true, withFileTypes: true })
       .filter((entry) => entry.isFile())
       .map((entry) => relative(dir, join(entry.parentPath, entry.name)).split('\\').join('/'))
       .sort();
-    expect(files).toEqual(['[id]/corrections/route.ts', '[id]/purchases/preview/route.ts', '[id]/purchases/route.ts', '[id]/route.ts', 'backup/route.ts', 'export/route.ts', 'import/preview/route.ts', 'import/route.ts', 'overview/route.ts', 'route.ts']);
+    expect(files).toEqual(['[id]/corrections/route.ts', '[id]/purchases/preview/route.ts', '[id]/purchases/route.ts', '[id]/route.ts', 'backup/route.ts', 'export/route.ts', 'import/parts/route.ts', 'import/preview/route.ts', 'import/route.ts', 'overview/route.ts', 'route.ts']);
     for (const file of files) {
       const text = readFileSync(join(dir, file), 'utf8');
       const specifiers = [...text.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]);

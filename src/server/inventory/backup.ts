@@ -3,23 +3,23 @@ import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { gunzip } from 'node:zlib';
 import { classify, contentOf, type Incoming, type IncomingState, type OwnedProduct } from '../../domain/inventory/portable';
+import { createImportPartsRepository } from '../db/import-parts-repository';
 import { createTransferRepository } from '../db/transfer-repository';
-import { backupFile, parseBackup, type ReadBackup } from './backup-schema';
-import { apiError, jsonOf, jsonResponse, readBytes, serveProducts, type Outcome, type ProductHttpOptions } from './http';
+import { backupFile, joinParts, parseBackup, parsePart, type ReadBackup } from './backup-schema';
+import { apiError, jsonOf, jsonResponse, readBytes, serveProducts, type Outcome, type ProductHttpOptions, type ProductStores } from './http';
 import type { FieldIssue } from './schemas';
 
 /**
  * The copies of the products (JSON): `GET /api/products/backup`, `POST /api/products/import/preview` and `POST /api/products/import`. The visitor is the
  * one of the session, always; the file never says whose it is. An import is what its preview showed or nothing: the preview gives a `plan`, a digest of
  * the file and of what the visitor has, and the import repeats the reading and the writing in one transaction and stops if the digest is another.
- * The file always comes whole, so that nothing is written before all of it is known to be valid; a large one comes compressed.
+ * No product is written before the whole copy is known to be valid. One that does not fit in a request comes in parts to `POST /api/products/import/parts`,
+ * which only keeps them; then the same preview and the same import work on all of it, named by its `upload` instead of its `backup`.
  * Without other instructions it only adds what the visitor does not have. Replacing takes the choice and the exact number of products to lose.
  */
 
-/** What a request can weigh: below the 1 MiB that the documented proxy accepts. */
+/** What a request can weigh, before and after decompressing it: below the 1 MiB that the documented proxy accepts. */
 export const MAX_REQUEST_BYTES = 1_000_000;
-/** What it can weigh once decompressed. Bringing this much takes a few seconds, and nobody else is served meanwhile. */
-export const MAX_BACKUP_BYTES = 3_000_000;
 
 const decompress = promisify(gunzip);
 
@@ -29,7 +29,7 @@ async function readCopy(request: Request): Promise<ReturnType<typeof jsonOf>> {
   if (!body.ok) return body;
   if (request.headers.get('content-encoding')?.trim().toLowerCase() !== 'gzip') return jsonOf(body.bytes);
   try {
-    return jsonOf(await decompress(body.bytes, { maxOutputLength: MAX_BACKUP_BYTES }));
+    return jsonOf(await decompress(body.bytes, { maxOutputLength: MAX_REQUEST_BYTES }));
   } catch (error) {
     return { ok: false, code: (error as { code?: unknown }).code === 'ERR_BUFFER_TOO_LARGE' ? 'PAYLOAD_TOO_LARGE' : 'MALFORMED_JSON' };
   }
@@ -40,7 +40,9 @@ class ImportChangedError extends Error {}
 const issue = (path: string, code: FieldIssue['code'], message: string): FieldIssue => ({ path, code, message });
 const refused = (requestId: string, ...issues: readonly FieldIssue[]): Outcome => ({ kind: 'error', response: apiError('VALIDATION_FAILED', requestId, issues) });
 
-const REQUEST_FIELDS = { preview: ['backup'], import: ['backup', 'plan', 'sameName', 'different', 'confirmReplace'] } as const;
+type ImportKind = 'part' | 'preview' | 'import';
+const REQUEST_FIELDS = { part: ['backup', 'rest', 'upload', 'position'], preview: ['backup', 'upload'], import: ['backup', 'upload', 'plan', 'sameName', 'different', 'confirmReplace'] } as const;
+const UPLOAD = /^[0-9a-f-]{36}$/;
 
 interface ImportChoices {
   readonly plan: string;
@@ -85,7 +87,44 @@ const decide = ({ products }: ReadBackup, choices: ImportChoices) => (owned: rea
   return { add: [...added, ...replaced].map(({ product }) => product), remove: replaced.map(({ productId }) => productId as string) };
 };
 
-async function prepareImport(request: Request, kind: 'preview' | 'import', now: Date, requestId: string): Promise<Outcome> {
+/** Keeps a part of a large copy, already checked. */
+function preparePart(fields: Record<string, unknown>, now: Date, requestId: string): Outcome {
+  const { upload = null, position, rest = null } = fields;
+  if (upload !== null && (typeof upload !== 'string' || !UPLOAD.test(upload))) return refused(requestId, issue('upload', 'INVALID_FORMAT', 'This field has an invalid format.'));
+  if (!Number.isSafeInteger(position) || (position as number) < 0) return refused(requestId, issue('position', 'INVALID_TYPE', 'This field has the wrong type.'));
+  const part = parsePart(fields['backup'], rest, now);
+  if (!part.ok) return unreadable(part, requestId);
+  return {
+    kind: 'run',
+    run: (_repository, userId, stores) => {
+      const id = createImportPartsRepository(stores.db, stores).add(userId, upload, position as number, part.value);
+      return id === null ? apiError('IMPORT_CHANGED', requestId) : jsonResponse({ data: { upload: id } }, 200, requestId);
+    },
+  };
+}
+
+const unreadable = (read: Exclude<ReturnType<typeof parseBackup>, { ok: true }>, requestId: string): Outcome => ({
+  kind: 'error',
+  response: read.code === 'VALIDATION_FAILED' ? apiError(read.code, requestId, read.issues) : apiError(read.code === 'UNSUPPORTED_VERSION' ? read.code : 'INTERNAL_ERROR', requestId),
+});
+
+/** The copy of a request: in it, or in the parts that came before. */
+function sourceOf(fields: Record<string, unknown>, now: Date, requestId: string): Outcome | ((userId: string, stores: ProductStores) => ReadBackup | Response) {
+  const { upload } = fields;
+  if (upload === undefined) {
+    const read = parseBackup(fields['backup'], 'backup', now);
+    return read.ok ? () => read.value : unreadable(read, requestId);
+  }
+  if (typeof upload !== 'string' || !UPLOAD.test(upload) || fields['backup'] !== undefined) return refused(requestId, issue('upload', 'INVALID_FORMAT', 'This field has an invalid format.'));
+  return (userId, stores) => {
+    const parts = createImportPartsRepository(stores.db, stores).parts(userId, upload);
+    if (parts.length === 0) return apiError('IMPORT_CHANGED', requestId);
+    const whole = joinParts(parts);
+    return whole.ok ? whole.value : apiError('VALIDATION_FAILED', requestId, whole.code === 'VALIDATION_FAILED' ? whole.issues : []);
+  };
+}
+
+async function prepareImport(request: Request, kind: ImportKind, now: Date, requestId: string): Promise<Outcome> {
   const json = await readCopy(request);
   if (!json.ok) return { kind: 'error', response: apiError(json.code, requestId) };
   const body = json.value;
@@ -93,17 +132,33 @@ async function prepareImport(request: Request, kind: 'preview' | 'import', now: 
   const unknown = Object.keys(body).filter((key) => !(REQUEST_FIELDS[kind] as readonly string[]).includes(key));
   if (unknown.length > 0) return refused(requestId, ...unknown.slice(0, 20).map((key) => issue(key, 'UNKNOWN_FIELD', 'This field is not allowed.')));
   const fields = body as Record<string, unknown>;
-  const read = parseBackup(fields['backup'], 'backup', now);
-  if (!read.ok) return { kind: 'error', response: read.code === 'VALIDATION_FAILED' ? apiError(read.code, requestId, read.issues) : apiError('UNSUPPORTED_VERSION', requestId) };
-  if (kind === 'preview') return { kind: 'run', run: (_repository, userId, stores) => jsonResponse({ data: previewOf(read.value, createTransferRepository(stores.db, stores).owned(userId)) }, 200, requestId) };
+  if (kind === 'part') return preparePart(fields, now, requestId);
+  const source = sourceOf(fields, now, requestId);
+  if (typeof source !== 'function') return source;
+  if (kind === 'preview') {
+    return {
+      kind: 'run',
+      run: (_repository, userId, stores) => {
+        const copy = source(userId, stores);
+        return copy instanceof Response ? copy : jsonResponse({ data: previewOf(copy, createTransferRepository(stores.db, stores).owned(userId)) }, 200, requestId);
+      },
+    };
+  }
 
   const choices = choicesOf(fields);
   if ('path' in choices) return refused(requestId, choices);
   return {
     kind: 'run',
     run: (_repository, userId, stores) => {
+      const copy = source(userId, stores);
+      if (copy instanceof Response) return copy;
+      const changes = decide(copy, choices);
       try {
-        const { add, remove } = createTransferRepository(stores.db, stores).apply(userId, decide(read.value, choices));
+        const { add, remove } = createTransferRepository(stores.db, stores).apply(userId, (owned) => {
+          const decided = changes(owned);
+          createImportPartsRepository(stores.db, stores).discard(userId); // in the same transaction
+          return decided;
+        });
         return jsonResponse({ data: { added: add.length - remove.length, replaced: remove.length } }, 200, requestId);
       } catch (error) {
         if (error instanceof ImportChangedError) return apiError('IMPORT_CHANGED', requestId);
@@ -113,7 +168,7 @@ async function prepareImport(request: Request, kind: 'preview' | 'import', now: 
   };
 }
 
-export const handleImport = (kind: 'preview' | 'import', request: Request, options: ProductHttpOptions = {}): Promise<Response> =>
+export const handleImport = (kind: ImportKind, request: Request, options: ProductHttpOptions = {}): Promise<Response> =>
   serveProducts(request, options, (clock, requestId) => prepareImport(request, kind, clock.now(), requestId));
 
 /** Every live product of the visitor as a file to keep. */

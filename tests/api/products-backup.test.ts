@@ -1,13 +1,13 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
-import { gzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as backupRoute from '../../src/app/api/products/backup/route';
+import * as partsRoute from '../../src/app/api/products/import/parts/route';
 import * as previewRoute from '../../src/app/api/products/import/preview/route';
 import * as importRoute from '../../src/app/api/products/import/route';
 import { getCookieSecret } from '../../src/server/config';
-import { MAX_BACKUP_BYTES, MAX_REQUEST_BYTES, handleBackup, handleImport } from '../../src/server/inventory/backup';
+import { MAX_REQUEST_BYTES, handleBackup, handleImport } from '../../src/server/inventory/backup';
 import { handleProductRequest, type ProductHttpOptions } from '../../src/server/inventory/http';
 import { backupProof, isBackupProof, referenceOf } from '../../src/server/rates/reference';
 import { T0, installMigratedTemplate, newSessionEnv, seededIds } from '../identity/support';
@@ -261,7 +261,7 @@ describe('visitors', () => {
   });
 
   it('each address has one method', () => {
-    for (const [route, allowed] of [[backupRoute, 'GET'], [previewRoute, 'POST'], [importRoute, 'POST']] as const) {
+    for (const [route, allowed] of [[backupRoute, 'GET'], [partsRoute, 'POST'], [previewRoute, 'POST'], [importRoute, 'POST']] as const) {
       for (const method of (['GET', 'HEAD', 'OPTIONS', 'POST', 'PUT', 'PATCH', 'DELETE'] as const).filter((candidate) => candidate !== allowed)) {
         const response = (route as Any)[method]();
         expect([response.status, response.headers.get('allow')]).toEqual([405, allowed]);
@@ -370,109 +370,5 @@ describe('files that are refused, whole', () => {
     expect(await codes({ backup: copy, user: 'x' })).toEqual([400, 'VALIDATION_FAILED']);
     const { plan } = await me.preview(copy);
     for (const choice of [{ plan: 'x' }, { plan, sameName: 'YES' }, { plan, different: 'DELETE' }, { plan, confirmReplace: '1' }]) expect(await codes({ backup: copy, ...choice }, 'import')).toEqual([400, 'VALIDATION_FAILED']);
-  });
-});
-
-describe('a large copy: whole or not at all', () => {
-  const GZIP = { 'content-encoding': 'gzip' };
-  const zipped = (body: unknown) => gzipSync(typeof body === 'string' ? body : JSON.stringify(body));
-  const hex = (index: number) => index.toString(16).padStart(12, '0');
-  /** The product of the visitor with another quantity, and 700 more. */
-  async function large() {
-    const r = rig();
-    const me = r.visitor();
-    const id = await rich(r, me);
-    const file = await me.backup();
-    const [own] = file.products;
-    const products = [{ ...own, quantityOnHand: 99 }, ...Array.from({ length: 700 }, (_, index) => ({ ...own, id: `00000000-0000-4000-8000-${hex(index)}`, name: `Producto ${index}`, notes: 'n'.repeat(1900) }))];
-    const rows = () => ['products', 'product_acquisition_versions', 'product_additional_costs'].map((table) => r.query(`SELECT * FROM ${table} ORDER BY id`));
-    const ask = async (kind: 'preview' | 'import', body: unknown) => {
-      const response = await me.importing(kind, zipped(body), GZIP);
-      return { status: response.status, body: (await response.json()) as Any };
-    };
-    return { r, me, id, rows, ask, copy: { ...file, products } };
-  }
-
-  it('compressed, it replaces what was confirmed, adds the rest and keeps the history of the replaced one', async () => {
-    const { me, r, id, ask, copy } = await large();
-    const versions = r.query('SELECT * FROM product_acquisition_versions WHERE product_id = ? ORDER BY version', id);
-    expect(Buffer.byteLength(JSON.stringify(copy))).toBeGreaterThan(MAX_REQUEST_BYTES);
-    const { data } = (await ask('preview', { backup: copy })).body;
-    expect([data.new.length, data.different]).toEqual([700, ['Café molido']]);
-    expect(await ask('import', { backup: copy, plan: data.plan, different: 'REPLACE', confirmReplace: 1 })).toMatchObject({ status: 200, body: { data: { added: 700, replaced: 1 } } });
-    expect(withoutDate(await me.backup()).products.toSorted((a: Any, b: Any) => (a.id < b.id ? -1 : 1))).toEqual(withoutDate(copy).products.toSorted((a: Any, b: Any) => (a.id < b.id ? -1 : 1)));
-    expect(r.query('SELECT * FROM product_acquisition_versions WHERE product_id = ? ORDER BY version', id)).toEqual(versions);
-    expect((await ask('preview', { backup: copy })).body.data).toMatchObject({ new: [], different: [], sameName: [] });
-  });
-
-  it.each([
-    ['a product twice, first and last', (products: Any[]) => products.push({ ...products[0], quantityOnHand: 5 }), 'backup.products[701].id'],
-    ['a wrong value in the last one', (products: Any[]) => Object.assign(products[700], { quantityOnHand: -1 }), 'backup.products[700].quantityOnHand'],
-    ['a wrong purchase in the last one', (products: Any[]) => Object.assign(products[700], { purchases: [] }), 'backup.products[700].purchases'],
-  ])('with %s, nothing changes, in the preview or without it', async (_name, damage, path) => {
-    const { rows, ask, copy } = await large();
-    const { plan } = (await ask('preview', { backup: copy })).body.data;
-    const damaged = { ...copy, products: copy.products.slice() };
-    damage(damaged.products);
-    const before = rows();
-    for (const [kind, body] of [['preview', { backup: damaged }], ['import', { backup: damaged, plan, different: 'REPLACE', confirmReplace: 1 }]] as const) {
-      expect(await ask(kind, body)).toMatchObject({ status: 400, body: { error: { code: 'VALIDATION_FAILED', details: { fields: [{ path }] } } } });
-    }
-    expect(rows()).toEqual(before);
-  });
-
-  it.each([
-    ['products', "NEW.name = 'Producto 699'"],
-    ['product_acquisition_versions', '(SELECT count(*) FROM product_acquisition_versions) > 1500'],
-    ['product_additional_costs', '(SELECT count(*) FROM product_additional_costs) > 1000'],
-  ])('a failure while writing %s takes everything back, the replacement too', async (table, when) => {
-    const { r, rows, ask, copy } = await large();
-    const change = (sql: string) => {
-      const db = new DatabaseSync(join(r.env.dir, 'sacacuenta.sqlite'));
-      db.exec(sql);
-      db.close();
-    };
-    const { plan } = (await ask('preview', { backup: copy })).body.data;
-    const request = { backup: copy, plan, different: 'REPLACE', confirmReplace: 1 };
-    const before = rows();
-    change(`CREATE TRIGGER test_failure BEFORE INSERT ON ${table} WHEN ${when} BEGIN SELECT RAISE(ABORT, 'test'); END`);
-    expect((await ask('import', request)).status).toBe(500);
-    expect(rows()).toEqual(before);
-    change('DROP TRIGGER test_failure');
-    expect(await ask('import', request)).toMatchObject({ status: 200, body: { data: { added: 700, replaced: 1 } } }); // the preview was still good
-  });
-
-  it('comes in with as many products as the limit takes', async () => {
-    const { me, ask, copy } = await large();
-    const [own] = copy.products;
-    const products = Array.from({ length: 4500 }, (_, index) => ({ ...own, notes: null, additionalCosts: [], purchases: own.purchases.slice(0, 1), id: `00000000-0000-4000-9000-${hex(index)}`, name: `Producto ${index}` }));
-    const full = { ...copy, products };
-    expect(Buffer.byteLength(JSON.stringify(full))).toBeGreaterThan(MAX_BACKUP_BYTES * 0.9);
-    const { plan } = (await ask('preview', { backup: full })).body.data;
-    expect(await ask('import', { backup: full, plan })).toMatchObject({ status: 200, body: { data: { added: 4500, replaced: 0 } } });
-    expect((await me.backup()).products).toHaveLength(4501);
-  }, 60_000);
-
-  it('is refused without unpacking more than the limit, or when it is not what it says', async () => {
-    const { me, rows } = await large();
-    const before = rows();
-    const answer = async (body: Uint8Array, headers: Record<string, string> = GZIP) => {
-      const response = await me.importing('preview', body, headers);
-      return [response.status, ((await response.json()) as Any).error.code];
-    };
-    expect(await answer(zipped(' '.repeat(MAX_BACKUP_BYTES + 1)))).toEqual([413, 'PAYLOAD_TOO_LARGE']);
-    expect(await answer(zipped(' '.repeat(200_000_000)))).toEqual([413, 'PAYLOAD_TOO_LARGE']);
-    expect(await answer(zipped('{}').subarray(0, 12))).toEqual([400, 'MALFORMED_JSON']);
-    expect(await answer(Buffer.from('{}'))).toEqual([400, 'MALFORMED_JSON']);
-    expect(await answer(zipped('{}'), {})).toEqual([400, 'MALFORMED_JSON']);
-    expect(await answer(zipped('no'))).toEqual([400, 'MALFORMED_JSON']);
-    expect(rows()).toEqual(before);
-  });
-
-  it('one that is wrong everywhere stops being read at the first twenty faults', async () => {
-    const { me } = await large();
-    const response = await me.importing('preview', zipped(`{"backup":{"format":"sacacuenta-products","version":2,"exportedAt":"2030-01-01T00:00:00.000Z","products":[${'1,'.repeat(1_000_000)}1]}}`), GZIP);
-    const { error } = (await response.json()) as Any;
-    expect([response.status, error.details.fields.length, error.details.fields[19].path]).toEqual([400, 20, 'backup.products[19]']);
   });
 });

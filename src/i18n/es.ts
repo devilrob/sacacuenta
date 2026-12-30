@@ -348,7 +348,6 @@ export const es = {
     notBackup: 'Ese archivo no es una copia de SacaCuenta.',
     version: 'Esa copia es de una versión de SacaCuenta que este sitio no conoce.',
     invalid: 'Esa copia tiene datos que no son válidos, así que no se puede usar.',
-    tooLarge: 'Ese archivo es demasiado grande para abrirlo aquí.',
     changed: 'Tus productos cambiaron mientras decidías. Abre la copia otra vez.',
     lost: 'Se cortó la conexión y no sabemos si la copia entró. Ábrela otra vez para verlo: nada se repetirá.',
     error: 'No pudimos abrir la copia. Inténtalo de nuevo más tarde.',

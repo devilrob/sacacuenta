@@ -4,7 +4,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import type { Dictionary } from '../../../i18n';
-import { MAX_COPY_BYTES, effectOf, type Choices, type Preview } from '../../backup-copy';
+import { effectOf, type Choices, type Preview } from '../../backup-copy';
 import { FocusedPanel } from '../../FocusedPanel';
 import { bringBackup, openBackup, type Opened, type Refusal } from './model';
 
@@ -20,15 +20,17 @@ const SAFE: Choices = { addSameName: false, replace: false };
 /** One product or several, in words. */
 const counted = (count: number, one: string, many: string): string => (count === 1 ? one : many.replace('{0}', String(count)));
 
+/** A video chosen by mistake is not read whole. */
+const looksLikeJson = async (file: File): Promise<boolean> => /^\uFEFF?\s*\{/.test(await file.slice(0, 64).text().catch(() => ''));
+
 /** Opens a copy: choose the file, see what it brings, decide, and only then bring it. */
 export function OpenBackup({ dictionary: d }: { dictionary: Dictionary }) {
   const b = d.backup;
   const [state, setState] = useState<BackupState>({ kind: 'idle' });
   const busy = state.kind === 'reading';
   const open = async (file: File) => {
-    if (file.size > MAX_COPY_BYTES) return setState({ kind: 'refused', refusal: 'tooLarge' });
     setState({ kind: 'reading' });
-    const result = await openBackup(fetch, await file.text().catch(() => ''));
+    const result = await openBackup(fetch, (await looksLikeJson(file)) ? await file.text().catch(() => '') : '');
     setState(result.kind === 'ok' ? { kind: 'ready', opened: result.opened } : { kind: 'refused', refusal: result.kind });
   };
   const bring = async (opened: Opened, choices: Choices) => {

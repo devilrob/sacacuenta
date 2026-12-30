@@ -1,5 +1,5 @@
 /** Author: Roberto Martin — www.getconnection.us */
-import { effectOf, packed, type Choices, type Preview } from '../../backup-copy';
+import { effectOf, packed, partsOf, type Choices, type Part, type Preview } from '../../backup-copy';
 
 /**
  * The requests of the copy screen, and the only module besides the forms that changes products: it asks what a file would bring, and brings it exactly as
@@ -9,13 +9,16 @@ import { effectOf, packed, type Choices, type Preview } from '../../backup-copy'
 export const BACKUP_URL = '/api/products/backup';
 const PREVIEW_URL = '/api/products/import/preview';
 const IMPORT_URL = '/api/products/import';
+const PARTS_URL = '/api/products/import/parts';
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 /** `notBackup`: another file, or a damaged one. `version`: a copy of a newer SacaCuenta. `invalid`: a copy with a value that is not accepted. `lost`: no answer to an
  * import, which may have been made. After any other, nothing changed. */
-export type Refusal = 'notBackup' | 'version' | 'invalid' | 'tooLarge' | 'changed' | 'lost' | 'error';
-export type Opened = { readonly backup: unknown; readonly preview: Preview };
+export type Refusal = 'notBackup' | 'version' | 'invalid' | 'changed' | 'lost' | 'error';
+/** The copy itself, or the name of the one whose parts the server keeps. */
+type Source = { readonly backup: unknown } | { readonly upload: string };
+export type Opened = { readonly source: Source; readonly preview: Preview };
 export type OpenResult = { readonly kind: 'ok'; readonly opened: Opened } | { readonly kind: Refusal };
 export type BringResult = { readonly kind: 'ok' | Refusal };
 
@@ -37,14 +40,25 @@ function refusalOf(status: number, body: unknown): Refusal {
 async function send(fetchImpl: Fetch, url: string, body: unknown): Promise<{ readonly ok: true; readonly data: unknown } | { readonly ok: false; readonly refusal: Refusal }> {
   try {
     const request = await packed(JSON.stringify(body));
-    if (request === null) return { ok: false, refusal: 'tooLarge' };
     const response = await fetchImpl(url, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { accept: 'application/json', 'content-type': 'application/json', ...request.headers }, body: request.body });
-    if (response.status === 413) return { ok: false, refusal: 'tooLarge' }; // from this site or from a proxy, whose answer is not JSON
+    if (response.status === 413) return { ok: false, refusal: 'invalid' }; // no value that this site writes is so large
     const answer: unknown = await response.json();
     return response.ok ? { ok: true, data: isRecord(answer) ? answer['data'] : null } : { ok: false, refusal: refusalOf(response.status, answer) };
   } catch {
     return { ok: false, refusal: 'lost' };
   }
+}
+
+/** Sends the parts of a large copy, in order. The server gives its name with the first one. */
+async function keepParts(fetchImpl: Fetch, parts: readonly Part[]): Promise<{ readonly ok: true; readonly source: Source } | { readonly ok: false; readonly refusal: Refusal }> {
+  let upload: string | null = null;
+  for (const [position, part] of parts.entries()) {
+    const answer = await send(fetchImpl, PARTS_URL, { ...part, upload, position });
+    if (!answer.ok) return answer;
+    if (!isRecord(answer.data) || typeof answer.data['upload'] !== 'string') return { ok: false, refusal: 'error' };
+    upload = answer.data['upload'];
+  }
+  return upload === null ? { ok: false, refusal: 'error' } : { ok: true, source: { upload } };
 }
 
 /** Reads a file and asks what it would bring. It changes nothing. */
@@ -55,13 +69,17 @@ export async function openBackup(fetchImpl: Fetch, text: string): Promise<OpenRe
   } catch {
     return { kind: 'notBackup' };
   }
-  const answer = await send(fetchImpl, PREVIEW_URL, { backup });
-  if (!answer.ok) return { kind: answer.refusal === 'lost' ? 'error' : answer.refusal };
-  return isPreview(answer.data) ? { kind: 'ok', opened: { backup, preview: answer.data } } : { kind: 'error' };
+  const refused = (refusal: Refusal): OpenResult => ({ kind: refusal === 'lost' ? 'error' : refusal });
+  const parts = partsOf(backup);
+  const kept = parts === null ? { ok: true as const, source: { backup } } : await keepParts(fetchImpl, parts);
+  if (!kept.ok) return refused(kept.refusal);
+  const answer = await send(fetchImpl, PREVIEW_URL, kept.source);
+  if (!answer.ok) return refused(answer.refusal);
+  return isPreview(answer.data) ? { kind: 'ok', opened: { source: kept.source, preview: answer.data } } : { kind: 'error' };
 }
 
 /** Brings the copy as it was previewed, confirming the exact number of products that it replaces. */
-export async function bringBackup(fetchImpl: Fetch, { backup, preview }: Opened, choices: Choices): Promise<BringResult> {
-  const answer = await send(fetchImpl, IMPORT_URL, { backup, plan: preview.plan, sameName: choices.addSameName ? 'ADD' : 'SKIP', different: choices.replace ? 'REPLACE' : 'KEEP', confirmReplace: effectOf(preview, choices).replace });
+export async function bringBackup(fetchImpl: Fetch, { source, preview }: Opened, choices: Choices): Promise<BringResult> {
+  const answer = await send(fetchImpl, IMPORT_URL, { ...source, plan: preview.plan, sameName: choices.addSameName ? 'ADD' : 'SKIP', different: choices.replace ? 'REPLACE' : 'KEEP', confirmReplace: effectOf(preview, choices).replace });
   return { kind: answer.ok ? 'ok' : answer.refusal };
 }
