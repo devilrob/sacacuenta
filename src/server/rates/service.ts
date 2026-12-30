@@ -2,7 +2,7 @@
 import type { InstrumentRepository } from '../../domain/rates/catalog';
 import { CURRENCIES } from '../../domain/rates/currencies';
 import { ProviderError, ProviderRateLimited } from '../../domain/rates/errors';
-import type { ManualRateService, QuotableCurrencyCode } from '../../domain/rates/manual';
+import type { ManualRateMode, ManualRateService, QuotableCurrencyCode } from '../../domain/rates/manual';
 import { RateValidationError, validateRateSet, type RateQuote, type RateSet } from '../../domain/rates/model';
 import type { ExchangeRateProvider } from '../../domain/rates/provider';
 import type { ProviderHealthRepository } from '../../domain/rates/provider-health';
@@ -93,7 +93,8 @@ export interface RateService {
  * (or `UNAVAILABLE`), exactly as the resolver does.
  */
 export interface ObservableRateService extends RateService {
-  snapshotRates(): readonly ResolvedRate[];
+  /** `without`: as it would be with no manual rate of that mode, to tell the Owner what removing it does. */
+  snapshotRates(without?: ManualRateMode): readonly ResolvedRate[];
 }
 
 const QUOTABLE_CODES: readonly QuotableCurrencyCode[] = CURRENCIES
@@ -202,7 +203,7 @@ export function createRateService(deps: RateServiceDependencies): ObservableRate
     return inFlight;
   }
 
-  function resolve(code: QuotableCurrencyCode, now: Date, rules: ReturnType<typeof catalogRules>): ResolvedRate {
+  function resolve(code: QuotableCurrencyCode, now: Date, rules: ReturnType<typeof catalogRules>, without?: ManualRateMode): ResolvedRate {
     const rule = rules?.(code, () => snapshots.latest(code));
     if (rule?.ineligible === true) return { ...unavailableRate(code), ...catalogProvenance(rule), hidden: true, ineligible: true };
     const active = manualRates.activeFor(code, now);
@@ -210,10 +211,10 @@ export function createRateService(deps: RateServiceDependencies): ObservableRate
       code,
       now,
       thresholds: config,
-      override: active.OVERRIDE,
+      override: without === 'OVERRIDE' ? null : active.OVERRIDE,
       providerQuote: providerQuotes?.get(code) ?? null,
       lastKnown: rule === undefined ? snapshots.latest(code) : rule.lastKnown,
-      fallback: active.FALLBACK,
+      fallback: without === 'FALLBACK' ? null : active.FALLBACK,
     });
     if (rule === undefined) return rate;
     // The catalog says nothing about the value of another fetched source.
@@ -223,10 +224,10 @@ export function createRateService(deps: RateServiceDependencies): ObservableRate
 
   const currentRules = (): ReturnType<typeof catalogRules> => (catalog === undefined ? null : catalogRules(catalog));
 
-  function resolveAll(): readonly ResolvedRate[] {
+  function resolveAll(without?: ManualRateMode): readonly ResolvedRate[] {
     const now = clock.now();
     const rules = currentRules();
-    return codes().map((code) => resolve(code, now, rules));
+    return codes().map((code) => resolve(code, now, rules, without));
   }
 
   return {

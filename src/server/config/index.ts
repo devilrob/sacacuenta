@@ -15,4 +15,5 @@ export { getCookieSecret, readAdsEnabled, readRuntimeConfig, readTrustProxy, typ
 export { loadConfigOrExit, type StartupIo } from './startup';
 export { readRatesConfig, type RatesConfig } from './rates';
 export { ELTOQUE_DEFAULT_BASE_URL, readEltoqueConfig, readEltoqueCredential, type EltoqueConfig, type EltoqueCredential } from './eltoque';
+export { type SecondStep } from './second-step';
 export { readAdminCredentials, type AdminCredentials, type ScryptHash } from './admin';

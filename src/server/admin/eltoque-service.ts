@@ -138,6 +138,9 @@ export function eltoqueStatus(deps: AdminEltoqueDeps) {
 
 export type EltoqueStatus = ReturnType<typeof eltoqueStatus>;
 
+/** The status of the running server. */
+export const currentEltoqueStatus = (): EltoqueStatus => eltoqueStatus(defaultDeps());
+
 export function handleEltoqueStatus(options: AdminEltoqueOptions = {}): Response {
   const requestId = (options.requestId ?? newAdminRequestId)();
   if (adminCredentialsOf(options) === null) return adminApiError('NOT_FOUND', requestId);

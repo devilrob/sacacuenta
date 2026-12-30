@@ -1,5 +1,6 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import type { ConfigIssue, EnvSource } from './load-config';
+import { readAdminProtection, validateProtectionEnv, type AdminProtection } from './second-step';
 
 /**
  * Admin credentials (`ADMIN_USERNAME` / `ADMIN_PASSWORD_HASH`, CFG-X5, ARC-ADM-1/2, ARC-CFG-2/6/9;
@@ -133,10 +134,12 @@ export function validateAdminEnv(env: EnvSource): { readonly issues: readonly Co
   let crossIssue: ConfigIssue | null = null;
   if (isSet(username) && !isSet(hash)) crossIssue = { variable: 'ADMIN_PASSWORD_HASH', rule: 'CFG-X5' };
   if (!isSet(username) && isSet(hash)) crossIssue = { variable: 'ADMIN_USERNAME', rule: 'CFG-X5' };
-  return { issues, crossIssue };
+  const protection = validateProtectionEnv(env);
+  issues.push(...protection.issues);
+  return { issues, crossIssue: crossIssue ?? protection.crossIssue };
 }
 
-export interface AdminCredentials {
+export interface AdminCredentials extends AdminProtection {
   readonly username: string;
   readonly passwordHash: ScryptHash;
 }
@@ -147,5 +150,5 @@ export function readAdminCredentials(env: EnvSource = process.env): AdminCredent
   const hash = env['ADMIN_PASSWORD_HASH'];
   if (!isSet(username) || !isSet(hash) || !ADMIN_USERNAME_PATTERN.test(username)) return null;
   const parsed = parseScryptPhc(hash);
-  return parsed.ok ? { username, passwordHash: parsed.value } : null;
+  return parsed.ok ? { username, passwordHash: parsed.value, ...readAdminProtection(env) } : null;
 }

@@ -19,6 +19,8 @@ export const ADMIN_AUDIT_SUMMARIES = {
   logout: 'Admin logout.',
   login_failed: 'Admin login failed: invalid credentials.',
   // Fixed texts; the reason, rate and any other admin input are never copied into a summary.
+  sessions_close_others: 'Administrator closed the other admin sessions.',
+  sessions_close_all: 'Admin sessions closed: the application started or the credentials changed.',
   manual_rate_create: 'Manual rate created.',
   manual_rate_revoke: 'Manual rate revoked.',
   rates_sync: 'Rates synchronized by the administrator.',

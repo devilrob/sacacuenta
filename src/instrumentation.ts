@@ -32,6 +32,10 @@ export async function register(): Promise<void> {
         const { logger } = await import('./server/log');
         logger.error('startup migrations skipped: database unavailable', { code: result.code });
       }
+      // The sessions of the Owner end with the process that opened them. Not fatal: without this the first request of the panel does it, and nobody passes before.
+      const { announceAdminProtection, closeEarlierAdminSessions } = await import('./server/admin/startup');
+      announceAdminProtection();
+      if (result.status !== 'database_unavailable') closeEarlierAdminSessions();
       // Only with RATE_PROVIDER=eltoque: keeps the rates up to date in the background, so no visitor waits for the provider.
       const { startProviderSync } = await import('./server/rates/http');
       startProviderSync();

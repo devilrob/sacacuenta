@@ -1,5 +1,5 @@
 /** Author: Roberto Martin — www.getconnection.us */
-import type { AdminAuditRepository } from '../../domain/admin/repository';
+import type { AdminAuditLog, AdminAuditRepository } from '../../domain/admin/repository';
 import { migrationExecutor, type Database } from './connection';
 
 /**
@@ -23,6 +23,22 @@ export function createAdminAuditRepository(db: Database): AdminAuditRepository {
         record.summary,
         record.requestId,
       );
+    },
+  };
+}
+
+/** Reads the trail. Rows are only ever appended, so `rowid` is the order of writing. The request id and the summary stay in the database. */
+export function createAdminAuditLog(db: Database): AdminAuditLog {
+  const sql = migrationExecutor(db);
+  return {
+    recent(limit, before = Number.MAX_SAFE_INTEGER) {
+      return sql.all('SELECT rowid AS position, at, action, target FROM admin_audit WHERE rowid < ? ORDER BY rowid DESC LIMIT ?', before, limit).map(({ position, at, action, target }) => {
+        if (typeof position !== 'number' || typeof at !== 'string' || typeof action !== 'string' || (target !== null && typeof target !== 'string')) throw new TypeError('admin_audit returned an unexpected row shape');
+        return { position, at, action, target };
+      });
+    },
+    countSince(action, since) {
+      return Number(sql.all('SELECT COUNT(*) AS n FROM admin_audit WHERE action = ? AND at >= ?', action, since)[0]?.['n'] ?? 0);
     },
   };
 }

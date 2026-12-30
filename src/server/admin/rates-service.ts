@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AdminRatesUnitOfWork } from '../../domain/admin/repository';
 import { CURRENCIES } from '../../domain/rates/currencies';
-import { createManualRateService, isManualRateActive, ManualRateError, type ManualRate, type ManualRateRepository, type QuotableCurrencyCode } from '../../domain/rates/manual';
+import { createManualRateService, isManualRateActive, MANUAL_RATE_MODES, ManualRateError, type ManualRate, type ManualRateRepository, type QuotableCurrencyCode } from '../../domain/rates/manual';
 import type { ProviderHealthRepository } from '../../domain/rates/provider-health';
 import type { ResolvedRate } from '../../domain/rates/resolver';
 import { readRuntimeConfig, readTrustProxy } from '../config';
@@ -49,6 +49,8 @@ export interface AdminRatesOptions extends AdminAuthOptions {
 }
 
 const QUOTABLE_CODES: readonly QuotableCurrencyCode[] = CURRENCIES.filter((currency) => currency.quotable).map((currency) => currency.code as QuotableCurrencyCode);
+/** Far more than one currency ever has active at once. */
+const MAX_REPLACED = 100;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 function defaultDeps(): AdminRatesDeps {
@@ -103,6 +105,14 @@ function manualRateView(rate: ManualRate) {
 /* ------------------------------------------------------------------------------------------------------------------ */
 /* Responses                                                                                                           */
 /* ------------------------------------------------------------------------------------------------------------------ */
+
+/** For every currency and mode with an active manual rate: the rate that would apply without the manual ones of that mode. */
+function withoutManual(deps: Pick<AdminRatesDeps, 'rates'>, active: readonly ManualRate[]) {
+  return MANUAL_RATE_MODES.flatMap((mode) => {
+    const codes = new Set<string>(active.filter((rate) => rate.mode === mode).map((rate) => rate.code));
+    return codes.size === 0 ? [] : deps.rates.snapshotRates(mode).filter((rate) => codes.has(rate.code)).map(({ code, status, cupPerUnit, source, isMock, isFallback }) => ({ code, mode, status, cupPerUnit, source, isMock, isFallback }));
+  });
+}
 
 type FieldCode = 'REQUIRED' | 'INVALID_TYPE' | 'INVALID_FORMAT' | 'INVALID_DECIMAL' | 'INVALID_ENUM' | 'TOO_SHORT' | 'TOO_LONG' | 'UNKNOWN_FIELD';
 interface FieldIssue {
@@ -184,6 +194,8 @@ export function handleAdminRatesStatus(_request: Request, options: AdminRatesOpt
             lastFailureOrigin: summary.lastFailure === null ? null : (summary.lastFailure.origin ?? 'UNKNOWN'),
           },
           manualRates: manualRates.map(manualRateView),
+          /** What each currency with a manual rate would show without it. */
+          afterRemoval: withoutManual(deps, manualRates),
           anyMock: rates.some((rate) => rate.isMock),
         },
       },
@@ -201,10 +213,10 @@ export function handleAdminRatesStatus(_request: Request, options: AdminRatesOpt
 /* ------------------------------------------------------------------------------------------------------------------ */
 
 type CreateInput =
-  | { readonly ok: true; readonly code: string; readonly mode: string; readonly cupPerUnit: string; readonly reason: string; readonly expiresAt: string | null }
+  | { readonly ok: true; readonly code: string; readonly mode: string; readonly cupPerUnit: string; readonly reason: string; readonly expiresAt: string | null; readonly replaces: readonly string[] }
   | { readonly ok: false; readonly response: (requestId: string) => Response };
 
-/** ARC-API-3/7: exactly `{ code, mode, cupPerUnit, reason, expiresAt? }`, every value a string (`expiresAt` may be `null`). */
+/** ARC-API-3/7: exactly `{ code, mode, cupPerUnit, reason, expiresAt?, replaces? }`, every value a string (`expiresAt` may be `null`; `replaces` is a list of ids). */
 function parseCreate(text: string): CreateInput {
   let value: unknown;
   try {
@@ -217,7 +229,7 @@ function parseCreate(text: string): CreateInput {
   }
   const body = value as Record<string, unknown>;
   const fields: FieldIssue[] = [];
-  const ALLOWED = ['code', 'mode', 'cupPerUnit', 'reason', 'expiresAt'];
+  const ALLOWED = ['code', 'mode', 'cupPerUnit', 'reason', 'expiresAt', 'replaces'];
   for (const key of Object.keys(body)) if (!ALLOWED.includes(key)) fields.push(issue(key, 'UNKNOWN_FIELD'));
   for (const key of ['code', 'mode', 'cupPerUnit', 'reason']) {
     if (body[key] === undefined) fields.push(issue(key, 'REQUIRED'));
@@ -225,6 +237,9 @@ function parseCreate(text: string): CreateInput {
   }
   const expiresAt = body['expiresAt'];
   if (expiresAt !== undefined && expiresAt !== null && typeof expiresAt !== 'string') fields.push(issue('expiresAt', 'INVALID_TYPE'));
+  const replaces = body['replaces'] ?? [];
+  if (!Array.isArray(replaces) || !replaces.every((id) => typeof id === 'string' && UUID.test(id))) fields.push(issue('replaces', 'INVALID_TYPE'));
+  else if (replaces.length > MAX_REPLACED) fields.push(issue('replaces', 'TOO_LONG'));
   if (typeof body['reason'] === 'string' && body['reason'].trim().length === 0) fields.push(issue('reason', 'TOO_SHORT'));
   if (fields.length > 0) return { ok: false, response: (id) => validationFailed(id, fields) };
   return {
@@ -234,12 +249,13 @@ function parseCreate(text: string): CreateInput {
     cupPerUnit: body['cupPerUnit'] as string,
     reason: body['reason'] as string,
     expiresAt: typeof expiresAt === 'string' ? expiresAt : null,
+    replaces: [...new Set(replaces as string[])],
   };
 }
 
 /**
  * `POST /api/admin/rates/manual` (behind `requireAdmin`): disabled `404` → CSRF → body → the manual entry AND its
- * `manual_rate_create` audit row in ONE transaction → `201 {"data":{"manualRate":{…}}}`. Any failure rolls both back.
+ * `manual_rate_create` audit row, and the revocation of the entries it `replaces` with theirs, in ONE transaction → `201 {"data":{"manualRate":{…}}}`. Any failure rolls both back.
  */
 export async function handleAdminManualRateCreate(request: Request, options: AdminRatesOptions = {}): Promise<Response> {
   const requestId = (options.requestId ?? newAdminRequestId)();
@@ -260,6 +276,9 @@ export async function handleAdminManualRateCreate(request: Request, options: Adm
       // The rate id is fixed first, so the audit row can name the entity it records (target = the rate id).
       const rateId = deps.ids.newId();
       const service = createManualRateService({ repository: tx.manualRates, clock: { now: () => now }, ids: { newId: () => rateId }, isKnownCode: (code) => known.has(code) });
+      // The active entries of the same currency that this one takes the place of. One that is already gone needs nothing.
+      const replaced = deps.manualRates.history(input.code as QuotableCurrencyCode).filter((rate) => input.replaces.includes(rate.id) && isManualRateActive(rate, now));
+      for (const { id } of replaced) withAudit(tx, adminAuditRecord('manual_rate_revoke', { id: deps.ids.newId(), at: now.toISOString(), requestId, target: id }), () => service.revoke(id));
       const auditId = deps.ids.newId();
       return withAudit(
         tx,

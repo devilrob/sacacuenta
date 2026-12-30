@@ -1,6 +1,6 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import type { InstrumentRepository } from '../../domain/rates/catalog';
-import type { ManualRateService, QuotableCurrencyCode } from '../../domain/rates/manual';
+import type { ManualRateMode, ManualRateService, QuotableCurrencyCode } from '../../domain/rates/manual';
 import type { ProviderHealthLog } from '../../domain/rates/provider-health';
 import type { RateSnapshotRepository } from '../../domain/rates/repository';
 import { resolveRate, unavailableRate, type ResolvedRate } from '../../domain/rates/resolver';
@@ -46,7 +46,7 @@ export function createStoredRateService(deps: StoredRateServiceDependencies): Ob
     return now.getTime() - Date.parse(state.current.at) > 2 * syncIntervalSeconds * 1000 ? null : state.current.id;
   }
 
-  function resolveAll(): readonly ResolvedRate[] {
+  function resolveAll(without?: ManualRateMode): readonly ResolvedRate[] {
     const now = clock.now();
     const rules = catalogRules(instruments);
     const current = currentSync(now);
@@ -63,10 +63,10 @@ export function createStoredRateService(deps: StoredRateServiceDependencies): Ob
         code,
         now,
         thresholds: config,
-        override: active.OVERRIDE,
+        override: without === 'OVERRIDE' ? null : active.OVERRIDE,
         providerQuote: current !== null && instrument?.syncId === current ? lastKnown : null,
         lastKnown,
-        fallback: active.FALLBACK,
+        fallback: without === 'FALLBACK' ? null : active.FALLBACK,
       });
       return { ...rate, ...provenance, calculation: isCatalogSource(rate.source) ? (instrument?.calculation ?? null) : null };
     });

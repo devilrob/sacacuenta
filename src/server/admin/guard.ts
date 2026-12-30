@@ -1,5 +1,6 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import { adminErrorResponse, adminFailureResponse, findAdminSession, isAdminEnabled, newAdminRequestId, resolveAdminSession, type AdminAuthOptions } from './auth';
+import { adsEnabled, runtimeAdsConfig } from '../ads/flag';
 
 /**
  * Central admin guard (ARC-ADM-1/2, ARC-API-10).
@@ -13,13 +14,12 @@ import { adminErrorResponse, adminFailureResponse, findAdminSession, isAdminEnab
 export const ADMIN_UNAUTHENTICATED_INGRESS: readonly string[] = ['GET /admin/login', 'POST /api/admin/session'];
 
 /**
- * The `admin-shell` category — exactly FOUR explicitly authorized admin UI pages: `GET /admin/rates`,
- * `GET /admin/eltoque`, `GET /admin/metrics` and `GET /admin/ads`. A page cannot run this guard (it never sees the request;
+ * The `admin-shell` category — the explicitly authorized admin UI pages listed below. A page cannot run this guard (it never sees the request;
  * middleware and `next/headers` are forbidden), so a shell renders NO administrative data server-side and everything real is read
- * and changed only through the guarded `/api/admin/rates/**`, `/api/admin/eltoque/**`, `/api/admin/metrics` and `/api/admin/ads/**` routes. It is not unauthenticated ingress,
+ * and changed only through the guarded `/api/admin/**` routes. It is not unauthenticated ingress,
  * it exempts no API, and it extends to no other page.
  */
-export const ADMIN_SHELL_PAGES: readonly string[] = ['GET /admin/rates', 'GET /admin/eltoque', 'GET /admin/metrics', 'GET /admin/ads'];
+export const ADMIN_SHELL_PAGES: readonly string[] = ['GET /admin', 'GET /admin/rates', 'GET /admin/eltoque', 'GET /admin/metrics', 'GET /admin/security', 'GET /admin/system', 'GET /admin/ads'];
 
 /** ARC-SEC-8 safe methods: authenticating them must not change state, so they read the session without recording its use. */
 const SAFE_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -41,4 +41,12 @@ export function requireAdmin(request: Request, options: AdminAuthOptions = {}): 
   } catch (error) {
     return adminFailureResponse(error, requestId, options);
   }
+}
+
+/**
+ * The same for the administration of advertising, which does not exist while advertising is off: a signed-in Owner gets `404`. The code and its tables
+ * stay for a later version; `ADS_ENABLED` and its gate decide, as for everything else about advertising.
+ */
+export function requireAdsAdmin(request: Request, options: AdminAuthOptions = {}): Response | null {
+  return requireAdmin(request, options) ?? (adsEnabled(runtimeAdsConfig()) ? null : adminErrorResponse('NOT_FOUND', (options.requestId ?? newAdminRequestId)()));
 }

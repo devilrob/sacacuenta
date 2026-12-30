@@ -10,6 +10,7 @@ import { areMigrationsCurrent } from '../db/migrate';
 import { checkCsrf, csrfFailureResponse, isSecureRequest, newRequestId } from '../identity/http';
 import { logLegacyLine } from '../log';
 import { adminAuditRecord, recordAudit, withAudit } from './audit';
+import { matchTotp, totpStep } from './totp';
 
 /**
  * Admin authentication (ARC-ADM-1/2, ARC-ID-16, ARC-SEC-4/5/8/10/11/12, ARC-API-2/5/6/8/10, ARC-ENT-13).
@@ -22,6 +23,9 @@ import { adminAuditRecord, recordAudit, withAudit } from './audit';
  *   verification → a new server-side session. Wrong username and wrong password give the SAME `401 INVALID_CREDENTIALS`
  *   and run the SAME work: the password is always verified against the configured scrypt hash and the username is
  *   compared as fixed-length digests with `timingSafeEqual`, so both failures are in one timing class.
+ * - Second step: with a TOTP secret, the same request carries `code`. The password is verified first and always, a wrong code gives the same answer as a
+ *   wrong password and counts in the same limits, and a code works once. When it is required and not configured, login is `503` and no session is valid.
+ * - Every process start, and every change of the credentials, closes the sessions opened before (`settleAdminSessions`).
  * - Logout `DELETE /api/admin/session`: CSRF → revoke the presented session → clear the cookie. Idempotent.
  * - Sessions (ARC-ID-16, ARC-ENT-13): the cookie carries a 256-bit CSPRNG token (base64url, 43 characters, ARC-ID-2); only
  *   its SHA-256 digest is stored (ARC-ID-3). Idle lifetime `ADMIN_IDLE_TIMEOUT_SECONDS` (15 minutes) and absolute lifetime
@@ -74,6 +78,8 @@ export const MAX_CLIENT_BUCKETS = 10_000;
 const MAX_BODY_BYTES = 65_536;
 const MAX_USERNAME_LENGTH = 256;
 const MAX_PASSWORD_LENGTH = 1024;
+/** Six digits and some spaces. */
+const MAX_CODE_LENGTH = 32;
 const MAX_COOKIE_HEADER_LENGTH = 8192;
 
 /* ------------------------------------------------------------------------------------------------------------------ */
@@ -320,6 +326,8 @@ export interface AdminAuthOptions {
   readonly sessions?: AdminSessionRepository;
   /** Defaults to the one process-wide limiter state. */
   readonly state?: AdminLoginState;
+  /** Defaults to the one of this process; without it, injected `sessions` are left as they are. */
+  readonly epoch?: AdminEpoch;
   /** Defaults to the `TRUST_PROXY` setting. */
   readonly trustProxy?: boolean;
   readonly now?: () => number;
@@ -354,6 +362,79 @@ const defaultLog = (line: string): void => logLegacyLine(line);
 const defaultVerifier: PasswordVerifier = (password, stored) => serialized(() => verifyScryptPassword(password, stored));
 
 /* ------------------------------------------------------------------------------------------------------------------ */
+/* Sessions belong to one process and one set of credentials                                                            */
+/* ------------------------------------------------------------------------------------------------------------------ */
+
+export interface AdminEpoch {
+  /** Digest of the credentials and the database whose sessions are valid; `null` until the first check of this process. */
+  fingerprint: string | null;
+  /** The newest step whose code was used: no code of it or of an earlier one works again. */
+  usedStep: number;
+}
+
+export const createAdminEpoch = (): AdminEpoch => ({ fingerprint: null, usedStep: -1 });
+
+const PROCESS_EPOCH = Symbol.for('sacacuenta.adminEpoch');
+
+function epochOf(options: AdminAuthOptions): AdminEpoch | null {
+  if (options.epoch !== undefined) return options.epoch;
+  if (options.sessions !== undefined) return null;
+  const holder = globalThis as unknown as Record<symbol, AdminEpoch | undefined>;
+  return (holder[PROCESS_EPOCH] ??= createAdminEpoch());
+}
+
+function fingerprintOf({ username, passwordHash, access, secondStep }: AdminCredentials, options: AdminAuthOptions): string {
+  const { log2N, r, p, salt, hash } = passwordHash;
+  const database = options.sessions === undefined ? readRuntimeConfig().dataDir : '';
+  const parts = [database, username, log2N, r, p, salt.toString('hex'), hash.toString('hex'), access, secondStep.state, secondStep.state === 'ON' ? secondStep.secret.toString('hex') : ''];
+  return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+}
+
+/**
+ * Closes every earlier session the first time this process looks at them, and again when the credentials are no longer the ones it knew. So a changed
+ * password, a changed second step or a restored database never leaves an old session working. If the closing cannot be stored, it throws: nobody passes.
+ * After a restart the codes that may have been used just before it do not work either; the newest session tells when that was.
+ */
+export function settleAdminSessions(options: AdminAuthOptions = {}): void {
+  const [credentials, epoch] = [credentialsOf(options), epochOf(options)];
+  if (credentials === null || epoch === null) return;
+  const fingerprint = fingerprintOf(credentials, options);
+  if (epoch.fingerprint === fingerprint) return;
+  const sessions = options.sessions ?? defaultSessions();
+  const now = (options.now ?? Date.now)();
+  const at = new Date(now).toISOString();
+  const record = adminAuditRecord('sessions_close_all', { id: (options.newId ?? randomUUID)(), at, requestId: (options.requestId ?? newRequestId)() });
+  const newest = Date.parse(sessions.newestCreatedAt() ?? '');
+  sessions.transaction((tx) => withAudit(tx, record, () => tx.adminSessions.revokeAll(at), (closed) => closed > 0));
+  if (newest <= now) epoch.usedStep = Math.max(epoch.usedStep, totpStep(newest) + 1);
+  epoch.fingerprint = fingerprint;
+}
+
+/** The session token that a request brings, under the name of its scheme. */
+function presentedToken(request: Request, options: AdminAuthOptions): string | null {
+  return readAdminCookie(request.headers.get('cookie'), adminCookieName(isSecureRequest(request, options.trustProxy ?? readTrustProxy())));
+}
+
+/** Closes the other sessions of the Owner; the one of this request stays. How many were closed. */
+export function closeOtherAdminSessions(request: Request, requestId: string, options: AdminAuthOptions = {}): number {
+  const token = presentedToken(request, options);
+  if (token === null) return 0;
+  const at = new Date((options.now ?? Date.now)()).toISOString();
+  const record = adminAuditRecord('sessions_close_others', { id: (options.newId ?? randomUUID)(), at, requestId });
+  return (options.sessions ?? defaultSessions()).transaction((tx) => withAudit(tx, record, () => tx.adminSessions.revokeAll(at, hashAdminToken(token)), (closed) => closed > 0));
+}
+
+/** The open sessions, the last used first, without anything that identifies a device: none is stored. */
+export function openAdminSessions(request: Request, options: AdminAuthOptions = {}): readonly { readonly current: boolean; readonly startedAt: string; readonly lastSeenAt: string }[] {
+  const token = presentedToken(request, options);
+  const own = token === null ? null : hashAdminToken(token);
+  const now = (options.now ?? Date.now)();
+  return (options.sessions ?? defaultSessions())
+    .listLive(new Date(now).toISOString(), new Date(now - ADMIN_IDLE_TIMEOUT_SECONDS * 1000).toISOString())
+    .map(({ tokenHash, createdAt, lastSeenAt }) => ({ current: tokenHash === own, startedAt: createdAt, lastSeenAt }));
+}
+
+/* ------------------------------------------------------------------------------------------------------------------ */
 /* Session resolution (for admin routes)                                                                                */
 /* ------------------------------------------------------------------------------------------------------------------ */
 
@@ -376,10 +457,11 @@ export function findAdminSession(request: Request, options: AdminAuthOptions = {
 }
 
 function liveAdminSession(request: Request, options: AdminAuthOptions, mode: 'touch' | 'read'): AdminSession | null {
-  if (credentialsOf(options) === null) return null;
-  const secure = isSecureRequest(request, options.trustProxy ?? readTrustProxy());
-  const token = readAdminCookie(request.headers.get('cookie'), adminCookieName(secure));
+  const credentials = credentialsOf(options);
+  if (credentials === null || credentials.secondStep.state === 'MISSING') return null;
+  const token = presentedToken(request, options);
   if (token === null) return null;
+  settleAdminSessions(options);
   const now = (options.now ?? Date.now)();
   const sessions = options.sessions ?? defaultSessions();
   const [tokenHash, nowIso, idleSince] = [hashAdminToken(token), new Date(now).toISOString(), new Date(now - ADMIN_IDLE_TIMEOUT_SECONDS * 1000).toISOString()];
@@ -461,9 +543,9 @@ async function readBody(request: Request): Promise<BodyResult> {
   }
 }
 
-type LoginInput = { readonly ok: true; readonly username: string; readonly password: string } | { readonly ok: false; readonly response: (requestId: string) => Response };
+type LoginInput = { readonly ok: true; readonly username: string; readonly password: string; readonly code: string } | { readonly ok: false; readonly response: (requestId: string) => Response };
 
-/** ARC-API-3/7: exactly `{ "username": string, "password": string }`; messages never contain a submitted value. */
+/** ARC-API-3/7: exactly `{ "username": string, "password": string, "code"?: string }`; messages never contain a submitted value. */
 function parseLogin(text: string): LoginInput {
   let value: unknown;
   try {
@@ -476,7 +558,7 @@ function parseLogin(text: string): LoginInput {
   }
   const body = value as Record<string, unknown>;
   const fields: FieldIssue[] = [];
-  for (const key of Object.keys(body)) if (key !== 'username' && key !== 'password') fields.push(issue(key, 'UNKNOWN_FIELD'));
+  for (const key of Object.keys(body)) if (key !== 'username' && key !== 'password' && key !== 'code') fields.push(issue(key, 'UNKNOWN_FIELD'));
   const check = (key: 'username' | 'password', max: number): void => {
     const field = body[key];
     if (field === undefined) fields.push(issue(key, 'REQUIRED'));
@@ -486,8 +568,11 @@ function parseLogin(text: string): LoginInput {
   };
   check('username', MAX_USERNAME_LENGTH);
   check('password', MAX_PASSWORD_LENGTH);
+  const code = body['code'] ?? '';
+  if (typeof code !== 'string') fields.push(issue('code', 'INVALID_TYPE'));
+  else if (code.length > MAX_CODE_LENGTH) fields.push(issue('code', 'TOO_LONG'));
   if (fields.length > 0) return { ok: false, response: (id) => apiError('VALIDATION_FAILED', id, {}, fields.slice(0, 20)) };
-  return { ok: true, username: body['username'] as string, password: body['password'] as string };
+  return { ok: true, username: body['username'] as string, password: body['password'] as string, code: code as string };
 }
 
 /** A failing store or verifier: `503` when the database is unreachable or not migrated, else `500`; one redacted log line. */
@@ -558,6 +643,8 @@ export async function handleAdminLogin(request: Request, options: AdminAuthOptio
   if (!body.ok) return apiError(body.code, requestId);
   const input = parseLogin(body.text);
   if (!input.ok) return input.response(requestId);
+  const { secondStep } = credentials;
+  if (secondStep.state === 'MISSING') return apiError('SERVICE_UNAVAILABLE', requestId);
 
   const clock = options.now ?? Date.now;
   const log = options.log ?? defaultLog;
@@ -565,8 +652,16 @@ export async function handleAdminLogin(request: Request, options: AdminAuthOptio
   if (!gate.allowed) return apiError('RATE_LIMITED', requestId, { 'Retry-After': String(gate.retryAfterSeconds) });
 
   let matched = false;
+  const epoch = epochOf(options);
   try {
+    settleAdminSessions(options);
     matched = await credentialsMatch(input.username, input.password, credentials, options.verifyPassword ?? defaultVerifier);
+    if (secondStep.state === 'ON') {
+      const step = matchTotp(secondStep.secret, input.code, clock());
+      // Nothing waits between this check and the mark, so two requests cannot use one code.
+      matched = matched && step !== null && step > (epoch?.usedStep ?? -1);
+      if (matched && epoch !== null) epoch.usedStep = step as number;
+    }
   } catch (error) {
     gate.release(false);
     return failure(error, requestId, options);

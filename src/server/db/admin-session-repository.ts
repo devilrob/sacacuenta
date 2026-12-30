@@ -73,15 +73,33 @@ export function createAdminSessionRepository(db: Database): AdminSessionReposito
       const rows = sql.all('UPDATE admin_sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL RETURNING id', revokedAt, tokenHash);
       return rows.length === 1;
     },
+
+    revokeAll(revokedAt, exceptTokenHash = '') {
+      const rows = sql.all('UPDATE admin_sessions SET revoked_at = ? WHERE revoked_at IS NULL AND token_hash <> ? RETURNING expires_at', revokedAt, exceptTokenHash);
+      return rows.filter((row) => String(row['expires_at']) > revokedAt).length;
+    },
   };
   const audit = createAdminAuditRepository(db);
 
   return {
     ...store,
+    listLive: (now, idleSince) =>
+      sql
+        .all(
+          `SELECT id, token_hash, created_at, last_seen_at, expires_at, revoked_at FROM admin_sessions
+            WHERE revoked_at IS NULL AND expires_at > ? AND last_seen_at > ? ORDER BY last_seen_at DESC, id`,
+          now,
+          idleSince,
+        )
+        .map(toAdminSession),
+    newestCreatedAt() {
+      const at = sql.all('SELECT MAX(created_at) AS at FROM admin_sessions')[0]?.['at'];
+      return typeof at === 'string' ? at : null;
+    },
     transaction: (work) =>
       runSynchronousTransaction(sql, (scoped) => {
         const tx: AdminTransaction = {
-          adminSessions: { create: scoped(store.create), findLive: scoped(store.findLive), touchLive: scoped(store.touchLive), revoke: scoped(store.revoke) },
+          adminSessions: { create: scoped(store.create), findLive: scoped(store.findLive), touchLive: scoped(store.touchLive), revoke: scoped(store.revoke), revokeAll: scoped(store.revokeAll) },
           audit: { append: scoped(audit.append) },
         };
         return tx;

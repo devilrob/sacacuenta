@@ -2,32 +2,26 @@
 import type { MetricsRepository } from '../../domain/metrics/repository';
 import { adminApiError, adminCredentialsOf, adminFailure, adminJson, newAdminRequestId, type AdminAuthOptions } from '../admin/auth';
 import { readRuntimeConfig } from '../config';
-import { areMigrationsCurrent } from '../db/migrate';
-import { isDatabaseReachable, openDatabase } from '../db';
+import { openDatabase } from '../db';
 import { createMetricsRepository } from '../db/metrics-repository';
-import { getVersion } from '../ops/version';
 import { utcDay } from './counters';
 
 /**
- * The admin operational-metrics dashboard (ARC-ADM-4). `GET /api/admin/metrics`
- * (behind `requireAdmin` in the route) answers ONE aggregate document and changes nothing: it calls no rate provider, starts no
- * refresh, writes no counter, health row or file, runs no migration and touches no cache.
+ * How much the site is used (ARC-ADM-4). `GET /api/admin/metrics` (behind `requireAdmin` in the route) answers ONE aggregate document and changes nothing.
  *
- * Privacy: aggregates only — no profile, user, session, cookie or device id, no IP, token, secret, raw database
- * error or per-user row. The database size comes from SQLite (page count × page size) and never includes a path; the uptime is
- * the current process's; the version is the existing build metadata; readiness is exactly `isDatabaseReachable` and
- * `areMigrationsCurrent` (read-only; the ops data-directory probe, which writes a transient file, is not used).
+ * Privacy: totals only — no profile, user, session, cookie or device id and no per-user row. With fewer than `MIN_BROWSERS` active browsers in 30 days a
+ * total could describe one merchant, so NO figure leaves the server, not even how many there were. The state of the installation is not usage: it is in
+ * `/api/admin/system`, always.
  */
 
 const DAY_MS = 86_400_000;
 export const HISTORY_DAYS = 30;
+/** Decision of the Owner. */
+export const MIN_BROWSERS = 5;
 
 export interface AdminMetricsDeps {
   readonly repository: MetricsRepository;
   readonly clock: { now(): Date };
-  readonly version: () => string;
-  readonly uptimeSeconds: () => number;
-  readonly readiness: () => { readonly database: boolean; readonly migrations: boolean };
 }
 
 export interface AdminMetricsOptions extends AdminAuthOptions {
@@ -35,15 +29,17 @@ export interface AdminMetricsOptions extends AdminAuthOptions {
   readonly deps?: AdminMetricsDeps;
 }
 
-function defaultDeps(): AdminMetricsDeps {
-  const { dataDir } = readRuntimeConfig();
-  return {
-    repository: createMetricsRepository(openDatabase({ dataDir })),
-    clock: { now: () => new Date() },
-    version: () => getVersion().version,
-    uptimeSeconds: () => process.uptime(),
-    readiness: () => ({ database: isDatabaseReachable(dataDir), migrations: areMigrationsCurrent(dataDir) }),
-  };
+export type Usage =
+  | { readonly enough: false }
+  | {
+      readonly enough: true;
+      readonly browsers: { /** `null`: fewer than `MIN_BROWSERS`. */ readonly active7d: number | null; readonly active30d: number };
+      readonly products: number;
+      readonly calculations: { readonly total: number; readonly byDay: readonly { readonly day: string; readonly value: number }[] };
+    };
+
+export function defaultMetricsDeps(): AdminMetricsDeps {
+  return { repository: createMetricsRepository(openDatabase({ dataDir: readRuntimeConfig().dataDir })), clock: { now: () => new Date() } };
 }
 
 /** The last `HISTORY_DAYS` UTC days ending with `now`'s day, oldest first. */
@@ -52,40 +48,30 @@ export function historyDays(now: Date): string[] {
 }
 
 /** The aggregate document of one moment; every number is an integer and nothing identifies a person or a record. */
-export function buildMetrics(deps: AdminMetricsDeps) {
-  const now = deps.clock.now();
-  const readiness = deps.readiness();
+export function buildUsage({ repository, clock }: AdminMetricsDeps): Usage {
+  const now = clock.now();
+  const { active7d, active30d } = repository.anonymousUsers({
+    since7d: new Date(now.getTime() - 7 * DAY_MS).toISOString(),
+    since30d: new Date(now.getTime() - 30 * DAY_MS).toISOString(),
+  });
+  if (active30d < MIN_BROWSERS) return { enough: false };
   const days = historyDays(now);
-  const stored = deps.repository.dailyCounters(days[0] as string, days[days.length - 1] as string);
-  const valueOf = (day: string, metric: string): number => stored.find((counter) => counter.day === day && counter.metric === metric)?.value ?? 0;
-  const totals = deps.repository.counterTotals();
+  const stored = repository.dailyCounters(days[0] as string, days[days.length - 1] as string).filter(({ metric }) => metric === 'valuations_served');
+  const byDay = days.map((day) => ({ day, value: stored.find((counter) => counter.day === day)?.value ?? 0 }));
   return {
-    users: deps.repository.anonymousUsers({
-      since7d: new Date(now.getTime() - 7 * DAY_MS).toISOString(),
-      since30d: new Date(now.getTime() - 30 * DAY_MS).toISOString(),
-    }),
-    products: { active: deps.repository.activeProducts() },
-    counters: {
-      totals: { valuationsServed: totals.valuations_served, rateRefreshSuccess: totals.rate_refresh_success, rateRefreshFailure: totals.rate_refresh_failure },
-      last30Days: days.map((day) => ({
-        day,
-        valuationsServed: valueOf(day, 'valuations_served'),
-        rateRefreshSuccess: valueOf(day, 'rate_refresh_success'),
-        rateRefreshFailure: valueOf(day, 'rate_refresh_failure'),
-      })),
-    },
-    database: { sizeBytes: deps.repository.databaseSizeBytes() },
-    runtime: { version: deps.version(), uptimeSeconds: Math.floor(deps.uptimeSeconds()) },
-    readiness: { database: readiness.database, migrations: readiness.migrations },
+    enough: true,
+    browsers: { active7d: active7d < MIN_BROWSERS ? null : active7d, active30d },
+    products: repository.activeProducts(),
+    calculations: { total: byDay.reduce((sum, { value }) => sum + value, 0), byDay },
   };
 }
 
-/** `GET /api/admin/metrics`: `200 {"data":{users,products,counters,database,runtime,readiness}}`, `Cache-Control: no-store`. */
+/** `GET /api/admin/metrics`: `200 {"data":Usage}`, `Cache-Control: no-store`. */
 export function handleAdminMetrics(_request: Request, options: AdminMetricsOptions = {}): Response {
   const requestId = (options.requestId ?? newAdminRequestId)();
   if (adminCredentialsOf(options) === null) return adminApiError('NOT_FOUND', requestId);
   try {
-    return adminJson({ data: buildMetrics(options.deps ?? defaultDeps()) }, 200, requestId, { 'Cache-Control': 'no-store' });
+    return adminJson({ data: buildUsage(options.deps ?? defaultMetricsDeps()) }, 200, requestId, { 'Cache-Control': 'no-store' });
   } catch (error) {
     return adminFailure(error, requestId, options);
   }

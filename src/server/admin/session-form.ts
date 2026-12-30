@@ -10,7 +10,7 @@ import { handleAdminLogin, handleAdminLogout, readAdminBody, type AdminAuthOptio
  * address. No submitted value is ever part of an address or a log line.
  */
 
-export const ADMIN_HOME = '/admin/rates';
+export const ADMIN_HOME = '/admin';
 export const ADMIN_LOGIN = '/admin/login';
 
 /** What the login page can be told, as `?status=`; anything else in the address is ignored. */
@@ -51,7 +51,7 @@ export async function handleAdminSessionForm(request: Request, options: AdminAut
     return toLogin(response.status === 200 || response.status === 401 ? 'signed-out' : 'error', response);
   }
 
-  const response = await handleAdminLogin(asJson(request, 'POST', { username: form.get('username') ?? '', password: form.get('password') ?? '' }), options);
+  const response = await handleAdminLogin(asJson(request, 'POST', { username: form.get('username') ?? '', password: form.get('password') ?? '', code: form.get('code') ?? '' }), options);
   if (response.status === 404) return response;
   if (response.status === 201) return seeOther(ADMIN_HOME, response);
   // 400 is an empty or oversized field: to the person it is the same answer as a wrong one.

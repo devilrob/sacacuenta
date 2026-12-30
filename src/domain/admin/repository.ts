@@ -52,6 +52,8 @@ export interface AdminSessionStore {
   touchLive(tokenHash: string, now: string, idleSince: string): AdminSession | null;
   /** Sets `revokedAt` once on the session with this digest; `true` iff a not-yet-revoked session was revoked now. */
   revoke(tokenHash: string, revokedAt: string): boolean;
+  /** Sets `revokedAt` on every session not yet revoked, except the one with this digest; how many of them had not expired. */
+  revokeAll(revokedAt: string, exceptTokenHash?: string): number;
 }
 
 /**
@@ -74,6 +76,22 @@ export interface AdminAuditRepository {
   append(record: NewAdminAuditRecord): void;
 }
 
+/** One written audit row, for reading. `position` is its place in the order of writing. */
+export interface AdminAuditEntry {
+  readonly position: number;
+  readonly at: string;
+  readonly action: string;
+  readonly target: string | null;
+}
+
+/** Reading the trail: the newest first, in pages. */
+export interface AdminAuditLog {
+  /** At most `limit` rows written before `position` (or the newest ones). */
+  recent(limit: number, before?: number): readonly AdminAuditEntry[];
+  /** How many times `action` was recorded since an instant. */
+  countSince(action: string, since: string): number;
+}
+
 /** What a unit of work sees: the session operations and the audit trail, both bound to the same transaction. */
 export interface AdminTransaction {
   readonly adminSessions: AdminSessionStore;
@@ -81,6 +99,10 @@ export interface AdminTransaction {
 }
 
 export interface AdminSessionRepository extends AdminSessionStore {
+  /** The live sessions (same rule as `findLive`), the last used first. */
+  listLive(now: string, idleSince: string): readonly AdminSession[];
+  /** When the newest session was created, live or not; `null` without any. */
+  newestCreatedAt(): string | null;
   /**
    * Runs `work` in ONE transaction and returns its result: everything `work` does through `tx` commits together, or — if
    * `work` throws — nothing does and the error is rethrown (ARC-ADM-3: a mutation and its audit row are atomic). Not
