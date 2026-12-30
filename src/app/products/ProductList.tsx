@@ -127,7 +127,16 @@ export function ProductListView({ state, filters, currency, dictionary: d, onRet
   }
   const p = d.products;
   const { page } = state;
-  if (page.total === 0) return <EmptyPanel icon="products" title={p.empty} text={p.emptyText} href="/products/new" action={d.productForm.addLink} />;
+  if (page.total === 0) {
+    return (
+      <>
+        <EmptyPanel icon="products" title={p.empty} text={p.emptyText} href="/products/new" action={d.productForm.addLink} />
+        <div className="product-actions products-files">
+          <BackupLink dictionary={d} />
+        </div>
+      </>
+    );
+  }
   const display = displayCurrency(currency, page.rates, d);
   return (
     <>
@@ -145,6 +154,7 @@ export function ProductListView({ state, filters, currency, dictionary: d, onRet
         <a className="button" href={exportUrl(currency)} download>
           {p.exportCsv}
         </a>
+        <BackupLink dictionary={d} />
       </div>
       <p className="products-note">{p.onlyHere}</p>
     </>
@@ -192,5 +202,13 @@ function NoneFound({ filters, onFilter, dictionary: d }: { filters: Filters; onF
         {p.clearFilters}
       </button>
     </div>
+  );
+}
+
+function BackupLink({ dictionary: d }: { dictionary: Dictionary }) {
+  return (
+    <Link className="button" href="/products/backup" prefetch={false}>
+      {d.products.backupLink}
+    </Link>
   );
 }

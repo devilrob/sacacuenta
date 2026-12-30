@@ -1,0 +1,45 @@
+/* Author: Roberto Martin — www.getconnection.us */
+
+/* The copy screen. Only the tokens from src/app/globals.css, over the panels, choices and notices that the other product screens use. */
+
+.backup-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  max-width: 40rem;
+}
+
+.backup-panel > :last-child {
+  margin-bottom: 0;
+}
+
+.backup-file {
+  height: auto;
+  padding: var(--space-2);
+}
+
+.backup-status {
+  margin: var(--space-2) 0 0;
+}
+
+.backup-status:empty {
+  margin: 0;
+}
+
+.backup-choice {
+  margin-top: var(--space-4);
+}
+
+.backup-names summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--touch-target-min);
+  color: var(--color-accent);
+  cursor: pointer;
+}
+
+.backup-names ul {
+  margin: 0 0 var(--space-3);
+  padding-left: var(--space-5);
+  overflow-wrap: anywhere;
+}

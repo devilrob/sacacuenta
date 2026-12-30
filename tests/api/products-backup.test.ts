@@ -94,8 +94,9 @@ async function rich(r: ReturnType<typeof rig>, me: ReturnType<ReturnType<typeof 
   return made.id as string;
 }
 /** What a copy says: not when it was made, and the extras in one order, because they have none. */
-const withoutDate = ({ exportedAt: _exportedAt, products, ...file }: Any) => ({
-  ...file,
+const withoutDate = ({ products, format, version }: Any) => ({
+  format,
+  version,
   products: products.map((product: Any) => ({ ...product, additionalCosts: product.additionalCosts.toSorted((a: Any, b: Any) => (a.label < b.label ? -1 : 1)) })),
 });
 

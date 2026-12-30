@@ -26,6 +26,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 ### Changed
 - Product list: search by name, filters (stock, without a price today, cost that rose, currency of the purchase) and the totals of every product that matches: what it costs to replace, what it would sell for and the profit, in CUP and from unrounded figures. A product without a rate is left out of the totals and named. Selling prices can be seen in another currency, with the price in CUP under them; the choice is kept only in the browser. New `GET /api/products/overview`; `GET /api/products` is unchanged.
 - Export every product to a CSV report for a spreadsheet: exact figures of the engine, the origin of each purchase rate, why a price is missing, and prices in the chosen currency. Text that a spreadsheet could run as a formula is made plain text. New `GET /api/products/export`.
+- Download every product in one JSON file and open it in another browser, with the whole history of each purchase. The file is checked and previewed before anything changes; only new products are added unless the visitor asks for more, and replacing takes a second confirmation. See [PRODUCT_COPIES.md](docs/operations/PRODUCT_COPIES.md).
 - The rate saved with a purchase keeps where it came from, verified by the server: elTOQUE, a manual rate of the site, the visitor's own, or test data, with the date of the rate when it is one of the site. Each correction keeps its own. A rate saved before this, or one the server could not verify, is told as "Tasa registrada en la compra". See [PURCHASE_RATES.md](docs/operations/PURCHASE_RATES.md), also about elTOQUE's data.
 - `/` was the list of rates, which is now at `/rates`. `/calculator` still works and shows the same page as `/`.
 - The calculator says "Recargo sobre el costo" and "Margen sobre la venta", with an example of each. It starts with 30 % and rounds to 1 CUP; extras and rounding are folded away.
@@ -47,7 +48,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 ### Removed
 - elTOQUE API v1.
 
-The database gets three new tables (migrations 0011 to 0016). To go back to 1.0.2, restore a backup made before the upgrade.
+The database gets three new tables (migrations 0011 to 0017). To go back to 1.0.2, restore a backup made before the upgrade.
 
 ## [1.0.2] - 2026-12-26
 

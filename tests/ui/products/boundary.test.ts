@@ -26,6 +26,10 @@ const ALLOWED_IMPORTS: Record<string, readonly string[]> = {
   'src/app/products/model.ts': ['../../domain/calc', '../equivalents/model', '../../i18n', '../../i18n/number', '../../ui/rates/model'],
   'src/app/products/[id]/page.tsx': ['next', 'next/link', '../../../i18n', './ProductDetail', '../products.css'],
   'src/app/products/[id]/ProductDetail.tsx': ['next/link', 'react', '../../../i18n', '../../../ui', '../../../ui/products', '../../equivalents/EquivalentPrices', '../model'],
+  // Copies: the requests in their own model; the parts of a large file, with their sizes, outside the product screens.
+  'src/app/products/backup/page.tsx': ['next', 'next/link', '../../../i18n', './model', './OpenBackup', '../products.css', '../new/forms.css', './backup.css'],
+  'src/app/products/backup/OpenBackup.tsx': ['next/link', 'react', '../../../i18n', '../../backup-parts', '../../FocusedPanel', './model'],
+  'src/app/products/backup/model.ts': ['../../backup-parts'],
   'src/ui/products/ProductViews.tsx': ['next/link'],
   'src/ui/products/index.ts': ['./ProductViews'],
   // Forms (create in new/, edit / correct / delete in [id]/edit/; the shared model lives in new/).
@@ -51,6 +55,8 @@ const ALLOWED_IMPORTS: Record<string, readonly string[]> = {
 
 /** The ONE module that sends the authorized mutations to the existing product APIs. */
 const MUTATIONS = 'src/app/products/new/forms.ts';
+/** Milestone 3: the only other one, which brings back a copy and nothing else. */
+const COPIES = 'src/app/products/backup/model.ts';
 
 function importsOf(file: string): string[] {
   const out: string[] = [];
@@ -121,9 +127,9 @@ describe('Identity boundary (project data-path ruling; ARC-ID-7; tests/identity/
     const urls = [...model.matchAll(/[`'](\/api\/[^`'$?]*)/g)].map((m) => m[1]);
     expect([...new Set(urls)].sort()).toEqual(['/api/products/', '/api/products/export', '/api/products/overview']);
     expect(model).toMatch(/method: 'GET'/);
-    for (const file of sources.filter((f) => !f.endsWith('model.ts') && rel(f) !== MUTATIONS)) expect(code(readFileSync(file, 'utf8')), rel(file)).not.toMatch(/\/api\//);
+    for (const file of sources.filter((f) => !f.endsWith('model.ts') && rel(f) !== MUTATIONS && rel(f) !== COPIES)) expect(code(readFileSync(file, 'utf8')), rel(file)).not.toMatch(/\/api\//);
     expect(model).not.toMatch(/method: '(POST|PATCH|PUT|DELETE)'/);
-    for (const file of sources.filter((f) => rel(f) !== MUTATIONS)) expect(code(readFileSync(file, 'utf8')), rel(file)).not.toMatch(/method: '(POST|PATCH|PUT|DELETE)'/);
+    for (const file of sources.filter((f) => rel(f) !== MUTATIONS && rel(f) !== COPIES)) expect(code(readFileSync(file, 'utf8')), rel(file)).not.toMatch(/method: '(POST|PATCH|PUT|DELETE)'/);
   });
 
   it('Mutations only in the forms model, only the four authorized requests on the existing API paths', () => {
@@ -136,6 +142,10 @@ describe('Identity boundary (project data-path ruling; ARC-ID-7; tests/identity/
     expect(forms).toMatch(/export const patchRequest = [^\n]*method: 'PATCH', url: productUrl\(id\)/);
     expect(forms).toMatch(/export const correctionRequest = [^\n]*method: 'POST', url: correctionsUrl\(id\)/);
     expect(forms).toMatch(/export const deleteRequest = [^\n]*method: 'DELETE', url: productUrl\(id\)/);
+  });
+
+  it('the copy screen asks for its three addresses and sends nothing but POST', () => {
+    expect(mutationsIn(code(readFileSync(join(root, COPIES), 'utf8')))).toEqual({ urls: ['/api/products/backup', '/api/products/import', '/api/products/import/preview'], methods: ['POST'] });
   });
 
   it('positive controls: another API path, a PUT or a mutation outside the forms model is detected', () => {
@@ -173,7 +183,7 @@ describe('No business arithmetic, no hard-coded copy (ARC-CALC-6, ARC-NUM-10, di
 });
 
 describe('Styles (ARC-UX-1, WCAG 2.1 AA): tokens only, tested contrast, touch targets', () => {
-  const css = readFileSync(join(root, 'src/app/products/products.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const css = ['products.css', 'backup/backup.css'].map((file) => readFileSync(join(root, 'src/app/products', file), 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
   const TEXT_PAIRS: ReadonlyArray<readonly [string, string]> = [
     ['--color-text', '--color-surface'],
     ['--color-text-muted', '--color-bg'],
