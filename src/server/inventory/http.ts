@@ -190,18 +190,20 @@ export function productView(item: InventoryProduct): Record<string, unknown> {
 /* Body (ARC-API-3, ARC-API-8 MALFORMED_JSON / PAYLOAD_TOO_LARGE)                                                      */
 /* ------------------------------------------------------------------------------------------------------------------ */
 
-type BodyResult = { readonly ok: true; readonly text: string } | { readonly ok: false; readonly code: 'PAYLOAD_TOO_LARGE' | 'MALFORMED_JSON' };
+type BodyFailure = { readonly ok: false; readonly code: 'PAYLOAD_TOO_LARGE' | 'MALFORMED_JSON' };
+type BytesResult = { readonly ok: true; readonly bytes: Uint8Array } | BodyFailure;
+type BodyResult = { readonly ok: true; readonly text: string } | BodyFailure;
 
 /**
  * Reads at most `maxBytes` bytes of the body and stops as soon as more arrive; a declared `Content-Length` over
- * the cap is refused without reading. The bytes must be UTF-8.
+ * the cap is refused without reading.
  */
-async function readBody(request: Request, maxBytes: number = MAX_BODY_BYTES): Promise<BodyResult> {
+export async function readBytes(request: Request, maxBytes: number): Promise<BytesResult> {
   const declared = request.headers.get('content-length');
   if (declared !== null && /^\d+$/.test(declared.trim()) && Number(declared.trim()) > maxBytes) {
     return { ok: false, code: 'PAYLOAD_TOO_LARGE' };
   }
-  if (request.body === null) return { ok: true, text: '' };
+  if (request.body === null) return { ok: true, bytes: new Uint8Array() };
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -221,6 +223,11 @@ async function readBody(request: Request, maxBytes: number = MAX_BODY_BYTES): Pr
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
+  return { ok: true, bytes };
+}
+
+/** The bytes must be UTF-8. */
+function textOf(bytes: Uint8Array): BodyResult {
   try {
     return { ok: true, text: new TextDecoder('utf-8', { fatal: true }).decode(bytes) };
   } catch {
@@ -228,16 +235,26 @@ async function readBody(request: Request, maxBytes: number = MAX_BODY_BYTES): Pr
   }
 }
 
-type JsonResult = { readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly code: 'PAYLOAD_TOO_LARGE' | 'MALFORMED_JSON' };
+async function readBody(request: Request): Promise<BodyResult> {
+  const body = await readBytes(request, MAX_BODY_BYTES);
+  return body.ok ? textOf(body.bytes) : body;
+}
 
-export async function readJson(request: Request, maxBytes?: number): Promise<JsonResult> {
-  const body = await readBody(request, maxBytes);
+type JsonResult = { readonly ok: true; readonly value: unknown } | BodyFailure;
+
+export function jsonOf(bytes: Uint8Array): JsonResult {
+  const body = textOf(bytes);
   if (!body.ok) return body;
   try {
     return { ok: true, value: JSON.parse(body.text) as unknown };
   } catch {
     return { ok: false, code: 'MALFORMED_JSON' };
   }
+}
+
+async function readJson(request: Request): Promise<JsonResult> {
+  const body = await readBytes(request, MAX_BODY_BYTES);
+  return body.ok ? jsonOf(body.bytes) : body;
 }
 
 /** `DELETE` takes no body; one that is sent must be empty or `{}` (unknown fields are rejected on writes, ARC-API-3). */

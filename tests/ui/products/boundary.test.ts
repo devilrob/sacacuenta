@@ -34,8 +34,8 @@ const ALLOWED_IMPORTS: Record<string, readonly string[]> = {
   'src/app/products/[id]/quantity/UpdateQuantity.tsx': ['next/navigation', 'react', '../../../../i18n', '../../new/FormFields', '../../new/forms', '../../new/useProduct'],
   // Copies: the requests in their own model; the parts of a large file, with their sizes, outside the product screens.
   'src/app/products/backup/page.tsx': ['next', 'next/link', '../../../i18n', './model', './OpenBackup', '../products.css', '../new/forms.css', './backup.css'],
-  'src/app/products/backup/OpenBackup.tsx': ['next/link', 'react', '../../../i18n', '../../backup-parts', '../../FocusedPanel', './model'],
-  'src/app/products/backup/model.ts': ['../../backup-parts'],
+  'src/app/products/backup/OpenBackup.tsx': ['next/link', 'react', '../../../i18n', '../../backup-copy', '../../FocusedPanel', './model'],
+  'src/app/products/backup/model.ts': ['../../backup-copy'],
   'src/ui/products/ProductViews.tsx': ['next/link'],
   'src/ui/products/index.ts': ['./ProductViews'],
   // Forms (create in new/, edit / correct / delete in [id]/edit/; the shared model lives in new/).

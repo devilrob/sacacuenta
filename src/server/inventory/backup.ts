@@ -1,20 +1,39 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import { createHash } from 'node:crypto';
+import { promisify } from 'node:util';
+import { gunzip } from 'node:zlib';
 import { classify, contentOf, type Incoming, type IncomingState, type OwnedProduct } from '../../domain/inventory/portable';
 import { createTransferRepository } from '../db/transfer-repository';
 import { backupFile, parseBackup, type ReadBackup } from './backup-schema';
-import { apiError, jsonResponse, readJson, serveProducts, type Outcome, type ProductHttpOptions } from './http';
+import { apiError, jsonOf, jsonResponse, readBytes, serveProducts, type Outcome, type ProductHttpOptions } from './http';
 import type { FieldIssue } from './schemas';
 
 /**
  * The copies of the products (JSON): `GET /api/products/backup`, `POST /api/products/import/preview` and `POST /api/products/import`. The visitor is the
  * one of the session, always; the file never says whose it is. An import is what its preview showed or nothing: the preview gives a `plan`, a digest of
  * the file and of what the visitor has, and the import repeats the reading and the writing in one transaction and stops if the digest is another.
+ * The file always comes whole, so that nothing is written before all of it is known to be valid; a large one comes compressed.
  * Without other instructions it only adds what the visitor does not have. Replacing takes the choice and the exact number of products to lose.
  */
 
-/** Below the 1 MiB that the documented proxy accepts. A larger file is sent in parts, each with whole products. */
-export const MAX_BACKUP_BYTES = 1_000_000;
+/** What a request can weigh: below the 1 MiB that the documented proxy accepts. */
+export const MAX_REQUEST_BYTES = 1_000_000;
+/** What it can weigh once decompressed. Bringing this much takes a few seconds, and nobody else is served meanwhile. */
+export const MAX_BACKUP_BYTES = 3_000_000;
+
+const decompress = promisify(gunzip);
+
+/** The JSON of a request, plain or with `Content-Encoding: gzip`. It stops decompressing at the limit, whatever the file says that it weighs. */
+async function readCopy(request: Request): Promise<ReturnType<typeof jsonOf>> {
+  const body = await readBytes(request, MAX_REQUEST_BYTES);
+  if (!body.ok) return body;
+  if (request.headers.get('content-encoding')?.trim().toLowerCase() !== 'gzip') return jsonOf(body.bytes);
+  try {
+    return jsonOf(await decompress(body.bytes, { maxOutputLength: MAX_BACKUP_BYTES }));
+  } catch (error) {
+    return { ok: false, code: (error as { code?: unknown }).code === 'ERR_BUFFER_TOO_LARGE' ? 'PAYLOAD_TOO_LARGE' : 'MALFORMED_JSON' };
+  }
+}
 
 class ImportChangedError extends Error {}
 
@@ -67,7 +86,7 @@ const decide = ({ products }: ReadBackup, choices: ImportChoices) => (owned: rea
 };
 
 async function prepareImport(request: Request, kind: 'preview' | 'import', now: Date, requestId: string): Promise<Outcome> {
-  const json = await readJson(request, MAX_BACKUP_BYTES);
+  const json = await readCopy(request);
   if (!json.ok) return { kind: 'error', response: apiError(json.code, requestId) };
   const body = json.value;
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return refused(requestId, issue('', 'INVALID_TYPE', 'This field has the wrong type.'));

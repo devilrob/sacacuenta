@@ -23,7 +23,15 @@ A change that an older reader would misunderstand needs a new `version`. Version
 
 By default only new products are added. The visitor has to ask for the ones that repeat a name. Replacing different ones takes the choice and the exact number (`confirmReplace`). A replaced product is marked deleted and stays in the database with its history, but the visitor has no screen to recover it.
 
-A request takes up to 1,000,000 bytes, below the 1 MiB of the sample nginx configuration. The screen splits a larger file into parts. Each part is all or nothing. If one fails, the earlier ones stay, and opening the file again does not repeat them.
+A copy always goes whole, in one request, so all of it is checked before anything changes and all of it is written or nothing is. If the connection breaks before the answer, the screen says that it does not know whether the copy came in; opening it again tells, and repeats nothing.
+
+Limits:
+
+- The JSON takes up to 3,000,000 bytes, which is about 4,700 products with one purchase each and no notes. Bringing 4,500 took 2.3 seconds on the development machine, and the server attends nobody else meanwhile.
+- The request takes up to 1,000,000 bytes, below the 1 MiB of the sample nginx configuration. The screen sends a larger file with `Content-Encoding: gzip`. A proxy must pass that header on and leave the body compressed. The server stops decompressing at the limit of the JSON.
+- A browser without `CompressionStream` opens files of up to about a megabyte. The browsers that have it: Chrome 80, Firefox 113 and Safari 16.4, or later.
+
+A larger file is refused and changes nothing. The download has no limit, so a visitor with more products than that gets a copy that this screen cannot open.
 
 ## The origin of the rates
 

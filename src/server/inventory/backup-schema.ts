@@ -66,13 +66,21 @@ const MESSAGES: Partial<Record<FieldIssueCode, string>> = {
   OUT_OF_RANGE: 'This field is out of range.',
 };
 
+/** There are already as many issues as an answer has: the rest of the file does not need to be read. */
+class EnoughIssues extends Error {}
+
 class Reader {
   readonly issues: FieldIssue[] = [];
   unconfirmedRates = 0;
   constructor(private readonly now: Date, private readonly version: unknown) {}
 
+  private report(issue: FieldIssue): void {
+    this.issues.push(issue);
+    if (this.issues.length >= MAX_FIELD_ISSUES) throw new EnoughIssues();
+  }
+
   fail(path: string, code: FieldIssueCode): void {
-    this.issues.push({ path, code, message: MESSAGES[code] ?? '' });
+    this.report({ path, code, message: MESSAGES[code] ?? '' });
   }
 
   /** An object with exactly these fields. */
@@ -101,7 +109,7 @@ class Reader {
   /** The value of a check of `./schemas`, whose paths start at the object that it was given. */
   checked<T>(result: SchemaResult<T>, pathOf: (path: string) => string): T | null {
     if (result.ok) return result.value;
-    for (const issue of result.code === 'VALIDATION_FAILED' ? result.issues : []) this.issues.push({ ...issue, path: pathOf(issue.path) });
+    for (const issue of result.code === 'VALIDATION_FAILED' ? result.issues : []) this.report({ ...issue, path: pathOf(issue.path) });
     return null;
   }
 
@@ -138,7 +146,7 @@ class Reader {
         assertPurchaseOrder(purchasedAt, before);
       } catch (error) {
         if (!(error instanceof PurchaseRefusedError)) throw error;
-        this.issues.push(purchaseIssue(error.field, `${path}[${index}]`));
+        this.report(purchaseIssue(error.field, `${path}[${index}]`));
       }
     });
   }
@@ -200,6 +208,15 @@ class Reader {
 /** The products of a file, or why it is refused. A file with one wrong value is refused whole: half a copy would pass for a complete one. */
 export function parseBackup(value: unknown, path: string, now: Date): BackupResult {
   const reader = new Reader(now, isObject(value) ? value['version'] : undefined);
+  try {
+    return readFile(reader, value, path);
+  } catch (error) {
+    if (error instanceof EnoughIssues) return { ok: false, code: 'VALIDATION_FAILED', issues: reader.issues };
+    throw error;
+  }
+}
+
+function readFile(reader: Reader, value: unknown, path: string): BackupResult {
   if (!isObject(value) || value['format'] !== BACKUP_FORMAT) {
     reader.fail(`${path}.format`, 'INVALID_FORMAT');
     return { ok: false, code: 'VALIDATION_FAILED', issues: reader.issues };
@@ -217,6 +234,6 @@ export function parseBackup(value: unknown, path: string, now: Date): BackupResu
     if (seen.has(product.id)) reader.fail(`${path}.products[${index}].id`, 'INVALID_FORMAT');
     seen.add(product.id);
   });
-  if (reader.issues.length > 0) return { ok: false, code: 'VALIDATION_FAILED', issues: reader.issues.slice(0, MAX_FIELD_ISSUES) };
+  if (reader.issues.length > 0) return { ok: false, code: 'VALIDATION_FAILED', issues: reader.issues };
   return { ok: true, value: { products: products as PortableProduct[], unconfirmedRates: reader.unconfirmedRates } };
 }

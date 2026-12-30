@@ -4,16 +4,15 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import type { Dictionary } from '../../../i18n';
-import { effectOf, totalsOf, type Choices, type Totals } from '../../backup-parts';
+import { MAX_COPY_BYTES, effectOf, type Choices, type Preview } from '../../backup-copy';
 import { FocusedPanel } from '../../FocusedPanel';
-import { bringBackup, openBackup, type OpenedPart, type Refusal } from './model';
+import { bringBackup, openBackup, type Opened, type Refusal } from './model';
 
-type Ready = { readonly kind: 'ready'; readonly parts: readonly OpenedPart[] };
 export type BackupState =
   | { readonly kind: 'idle' }
   | { readonly kind: 'reading' }
-  | { readonly kind: 'refused'; readonly refusal: Refusal; readonly partial: boolean }
-  | Ready
+  | { readonly kind: 'refused'; readonly refusal: Refusal }
+  | { readonly kind: 'ready'; readonly opened: Opened }
   | { readonly kind: 'done'; readonly add: number; readonly replace: number };
 
 const SAFE: Choices = { addSameName: false, replace: false };
@@ -27,14 +26,15 @@ export function OpenBackup({ dictionary: d }: { dictionary: Dictionary }) {
   const [state, setState] = useState<BackupState>({ kind: 'idle' });
   const busy = state.kind === 'reading';
   const open = async (file: File) => {
+    if (file.size > MAX_COPY_BYTES) return setState({ kind: 'refused', refusal: 'tooLarge' });
     setState({ kind: 'reading' });
     const result = await openBackup(fetch, await file.text().catch(() => ''));
-    setState(result.kind === 'ok' ? { kind: 'ready', parts: result.parts } : { kind: 'refused', refusal: result.kind, partial: false });
+    setState(result.kind === 'ok' ? { kind: 'ready', opened: result.opened } : { kind: 'refused', refusal: result.kind });
   };
-  const bring = async (parts: readonly OpenedPart[], choices: Choices) => {
+  const bring = async (opened: Opened, choices: Choices) => {
     setState({ kind: 'reading' });
-    const result = await bringBackup(fetch, parts, choices);
-    setState(result.kind === 'ok' ? { kind: 'done', ...effectOf(totalsOf(parts.map(({ preview }) => preview)), choices) } : { kind: 'refused', refusal: result.kind, partial: result.partial });
+    const result = await bringBackup(fetch, opened, choices);
+    setState(result.kind === 'ok' ? { kind: 'done', ...effectOf(opened.preview, choices) } : { kind: 'refused', refusal: result.kind });
   };
   return (
     <>
@@ -63,33 +63,32 @@ export function OpenBackup({ dictionary: d }: { dictionary: Dictionary }) {
         {state.kind === 'refused' ? (
           <div className="notice notice--bad" role="alert">
             <p className="notice__message">{b[state.refusal]}</p>
-            <p className="notice__message">{state.partial ? b.partial : b.nothingChanged}</p>
+            {state.refusal === 'lost' ? null : <p className="notice__message">{b.nothingChanged}</p>}
           </div>
         ) : null}
       </section>
-      {state.kind === 'ready' ? <Decide parts={state.parts} dictionary={d} onBring={(choices) => void bring(state.parts, choices)} onCancel={() => setState({ kind: 'idle' })} /> : null}
+      {state.kind === 'ready' ? <Decide preview={state.opened.preview} dictionary={d} onBring={(choices) => void bring(state.opened, choices)} onCancel={() => setState({ kind: 'idle' })} /> : null}
       {state.kind === 'done' ? <Done add={state.add} replace={state.replace} dictionary={d} /> : null}
     </>
   );
 }
 
-function Decide({ parts, dictionary: d, onBring, onCancel }: { parts: readonly OpenedPart[]; dictionary: Dictionary; onBring: (choices: Choices) => void; onCancel: () => void }) {
+function Decide({ preview, dictionary: d, onBring, onCancel }: { preview: Preview; dictionary: Dictionary; onBring: (choices: Choices) => void; onCancel: () => void }) {
   const [choices, setChoices] = useState(SAFE);
   const [confirmed, setConfirmed] = useState(false);
-  const totals = totalsOf(parts.map(({ preview }) => preview));
   const change = (next: Partial<Choices>) => {
     setChoices({ ...choices, ...next });
     setConfirmed(false);
   };
   return (
     <FocusedPanel className="backup-panel" title={d.backup.previewTitle}>
-      <DecideView totals={totals} choices={choices} confirmed={confirmed} dictionary={d} onChange={change} onConfirm={setConfirmed} onBring={() => onBring(choices)} onCancel={onCancel} />
+      <DecideView preview={preview} choices={choices} confirmed={confirmed} dictionary={d} onChange={change} onConfirm={setConfirmed} onBring={() => onBring(choices)} onCancel={onCancel} />
     </FocusedPanel>
   );
 }
 
 export type DecideViewProps = {
-  totals: Totals;
+  preview: Preview;
   choices: Choices;
   confirmed: boolean;
   dictionary: Dictionary;
@@ -100,14 +99,14 @@ export type DecideViewProps = {
 };
 
 /** What the copy brings and what to do with it. Nothing is replaced without choosing it and confirming how many. */
-export function DecideView({ totals, choices, confirmed, dictionary: d, onChange, onConfirm, onBring, onCancel }: DecideViewProps) {
+export function DecideView({ preview, choices, confirmed, dictionary: d, onChange, onConfirm, onBring, onCancel }: DecideViewProps) {
   const b = d.backup;
-  const { add, replace } = effectOf(totals, choices);
+  const { add, replace } = effectOf(preview, choices);
   const groups = [
-    [b.newLabel, totals.new],
-    [b.sameLabel, totals.same],
-    [b.differentLabel, totals.different],
-    [b.sameNameLabel, totals.sameName],
+    [b.newLabel, preview.new],
+    [b.sameLabel, preview.same],
+    [b.differentLabel, preview.different],
+    [b.sameNameLabel, preview.sameName],
   ] as const;
   const adding = counted(add, b.addOne, b.addMany);
   const replacing = counted(replace, b.replaceOne, b.replaceMany);
@@ -124,11 +123,11 @@ export function DecideView({ totals, choices, confirmed, dictionary: d, onChange
             </div>
           ))}
       </dl>
-      {totals.unconfirmedRates === 0 ? null : <p className="products-note">{counted(totals.unconfirmedRates, b.unconfirmedOne, b.unconfirmedMany)}</p>}
-      {totals.different.length === 0 ? null : (
+      {preview.unconfirmedRates === 0 ? null : <p className="products-note">{counted(preview.unconfirmedRates, b.unconfirmedOne, b.unconfirmedMany)}</p>}
+      {preview.different.length === 0 ? null : (
         <fieldset className="form-group backup-choice">
           <legend className="field__label">{b.differentQuestion}</legend>
-          <Names names={totals.different} dictionary={d} />
+          <Names names={preview.different} dictionary={d} />
           <div className="choices">
             <label className="choice">
               <input className="choice__input" type="radio" name="distintos" checked={!choices.replace} onChange={() => onChange({ replace: false })} />
@@ -141,10 +140,10 @@ export function DecideView({ totals, choices, confirmed, dictionary: d, onChange
           </div>
         </fieldset>
       )}
-      {totals.sameName.length === 0 ? null : (
+      {preview.sameName.length === 0 ? null : (
         <fieldset className="form-group backup-choice">
           <legend className="field__label">{b.sameNameQuestion}</legend>
-          <Names names={totals.sameName} dictionary={d} />
+          <Names names={preview.sameName} dictionary={d} />
           <label className="choice">
             <input className="choice__input" type="checkbox" checked={choices.addSameName} onChange={(event) => onChange({ addSameName: event.target.checked })} />
             <span>{b.addSameName}</span>
