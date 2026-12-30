@@ -185,6 +185,8 @@ lines, outside the repository. Never commit it, paste it into tickets, or pass s
 | `ELTOQUE_SIMULATED` | never in production | `true` only for a demonstration whose `ELTOQUE_BASE_URL` is a simulated API: every page says that the server is a demonstration, also before the first rate. Refused with the real host (CFG-X9). |
 | `ELTOQUE_API_TOKEN` | for `RATE_PROVIDER=eltoque`, instead of the file (setting both is refused, CFG-X8) | the provider credential; its value is never written to any repository, log or document. |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH` | optional, both or neither | the admin surface is disabled unless both are set. The hash is a scrypt PHC string containing `$`: in the env file wrap it in **single quotes** so Compose does not interpolate it. |
+| `ADMIN_ACCESS` | required on a private installation without second step | `public` (also when unset) or `private`. With `public`, nobody can sign in to `/admin` without the second step. `private` says that the Internet does not reach this installation. See [ADMINISTRATION.md](ADMINISTRATION.md). |
+| `ADMIN_TOTP_SECRET_FILE` or `ADMIN_TOTP_SECRET` | required with `public` when there is an administrator; never both (CFG-X10) | the secret of the second step, base32, at least 32 characters. The file is read when it is needed. Its value is never written to any repository, log or document. |
 | `TRUST_PROXY` | set by the override (1.5) | `true` only behind the TLS-terminating nginx of PROXY_TLS.md (cookies are `Secure` only then). |
 
 `compose.yaml` itself fixes `NODE_ENV=production`, `LOG_LEVEL=info` and **`ADS_ENABLED="false"`** (advertising OFF). Other variables of the registry
@@ -204,9 +206,10 @@ services:
       TRUST_PROXY: "true"            # behind the nginx of PROXY_TLS.md only; use "false" for a direct or local run
       ADMIN_USERNAME: ${ADMIN_USERNAME:-}
       ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:-}
+      ADMIN_TOTP_SECRET_FILE: /run/sacacuenta/admin-totp.key    # remove it only with ADMIN_ACCESS: private
       # for RATE_PROVIDER=eltoque also:
       # ELTOQUE_API_TOKEN_FILE: /run/sacacuenta/eltoque.key
-    # volumes:                       # the DIRECTORY, not the file: a file mounted alone keeps its old content when it is replaced
+    # volumes:                       # needed by both files above: the DIRECTORY, not the file: a file mounted alone keeps its old content when it is replaced
     #   - /etc/sacacuenta/secrets:/run/sacacuenta:ro    # readable by the user of the container (uid 10001), not by other users
 ```
 
@@ -334,6 +337,7 @@ sc_backup_guard && sc_ops "$SACACUENTA_VERSION" rw sh /ops/backup.sh --backup-di
 ```
 
 Output: `backup: /backups/sacacuenta-<UTC timestamp>.sqlite`, `bytes: <n>`, `integrity_check: ok`. Exit 0 only when the file was written **and** verified. Any other result: nothing was published; fix the cause (disk space, permissions) and repeat.
+The result is also left in `/data/backup-status.json`, and Sistema in the panel shows it. It warns after 48 hours without a verified backup.
 
 ### 5.2 Verify a backup and its permissions
 

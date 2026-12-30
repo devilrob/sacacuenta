@@ -38,7 +38,7 @@ All data is in one Docker volume, mounted at `/data`. See [backup and restore](d
 
 SacaCuenta includes no elTOQUE credential, no elTOQUE data and no right to use the elTOQUE service. If you set `RATE_PROVIDER=eltoque`, you must get your own authorization and API token from elTOQUE and follow its terms. Keep the token secret: pass it only at run time, in a protected file (`ELTOQUE_API_TOKEN_FILE`) or in `ELTOQUE_API_TOKEN`. Keep the visible attribution `Fuente: elTOQUE · Tasas referenciales` with its link. SacaCuenta is not affiliated with or endorsed by elTOQUE.
 
-SacaCuenta uses version 2 of the elTOQUE API. It asks for the rates in the background, by default every 10 minutes, and stores them; visitors never wait for elTOQUE. The page `/admin/eltoque` shows the state of the connection, tests it, synchronizes on demand and lists what elTOQUE publishes. A new currency is not public until the administrator activates it.
+SacaCuenta uses version 2 of the elTOQUE API. It asks for the rates in the background, by default every 10 minutes, and stores them; visitors never wait for elTOQUE. The page `/admin/eltoque` shows the state of the connection, tests it, synchronizes on demand and lists what elTOQUE publishes. A new currency is not public until the administrator activates it. See [ADMINISTRATION.md](docs/operations/ADMINISTRATION.md) for the administration panel.
 
 To try it without a token or the real service, use the simulated API with invented values: `node tests/support/eltoque-simulator.mjs`. The file explains how. Set `ELTOQUE_SIMULATED=true` with it. A demonstration can use a shorter `ELTOQUE_SYNC_INTERVAL_SECONDS`, such as 60, to show changes sooner; the default stays 600.
 

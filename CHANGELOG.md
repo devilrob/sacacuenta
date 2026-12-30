@@ -23,7 +23,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - Navigation in the header on a wide screen, and the current page marked everywhere. Dark colours follow the setting of the device.
 - The result of a synchronization counts apart the entries received, the rates accepted, and the entries discarded because they were damaged or their currency came more than once.
 
+- Administration panel with its own menu, for the owner of the installation: `/admin` (what needs attention and the last changes), rates, elTOQUE, usage, security and system. It works on a phone. See [ADMINISTRATION.md](docs/operations/ADMINISTRATION.md).
+- Second step to sign in to the administration: a six-digit code of any authenticator application (`ADMIN_TOTP_SECRET` or `ADMIN_TOTP_SECRET_FILE`). A code works once.
+- `/admin/security`: open sessions, closing the others, failed sign-ins and the log of changes. `/admin/system`: version, database, free space, last backup and limits.
+- `scripts/backup.sh` leaves the result of each run in the data directory, and the panel tells a verified backup, a failed one and an unknown state apart. It warns after 48 hours without a verified one.
+- Setting a manual rate replaces the one of the same currency and use in one step. Before removing one, the panel says which rate the site will use.
+
 ### Changed
+- **Before you upgrade, if you use the administration:** set `ADMIN_TOTP_SECRET_FILE` (or `ADMIN_TOTP_SECRET`), or `ADMIN_ACCESS=private` if the Internet does not reach your installation. Without either, nobody can sign in to `/admin`; the rest of the site works.
+- Starting the application, or changing the administrator's user, password or second step, closes every administrator session.
+- The end date of a manual rate is written and read in the time of Havana, not in the time zone of the browser.
+- `GET /api/admin/metrics` has only totals of usage, and none when fewer than five browsers were active in 30 days. The state of the server is in `GET /api/admin/system`.
+- While advertising is off, its administration page and API answer 404. The page is no longer in the menu.
 - Product list: search by name, filters (stock, without a price today, cost that rose, currency of the purchase) and the totals of every product that matches: what it costs to replace, what it would sell for and the profit, in CUP and from unrounded figures. A product without a rate is left out of the totals and named. Selling prices can be seen in another currency, with the price in CUP under them; the choice is kept only in the browser. New `GET /api/products/overview`; `GET /api/products` is unchanged.
 - Export every product to a CSV report for a spreadsheet: exact figures of the engine, the origin of each purchase rate, why a price is missing, and prices in the chosen currency. Text that a spreadsheet could run as a formula is made plain text. New `GET /api/products/export`.
 - "Añadir mercancía" records another purchase of a product with three answers, shows the new quantity and price before saving, and keeps the profit settings and every earlier purchase. "Actualizar cantidad" changes only how many there are. See [PURCHASES.md](docs/operations/PURCHASES.md).

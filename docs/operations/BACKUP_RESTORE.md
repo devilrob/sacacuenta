@@ -20,6 +20,8 @@ docker exec <container> sh /ops/backup.sh --backup-dir /backups
 
 Interface: `backup.sh [--data-dir DIR] [--backup-dir DIR]`. `--data-dir` defaults to `$DATA_DIR`, else `/data`; `--backup-dir` defaults to `<data-dir>/backups`. Only the last component of the backup directory is created (mode 0700); its parent must already exist, so a missing mount is an error instead of a silent write to the container filesystem. stdout: `backup: <path>`, `bytes: <n>`, `integrity_check: ok`. Exit status 0 = written and verified, 1 = failed (nothing published), 2 = usage.
 
+Each run also leaves its result in `<data-dir>/backup-status.json` (mode 0644): the date and size of the last verified backup and the date of the last failure. It has no path and no data. The administration panel reads only that file: it never sees the backups, and needs no access to Docker or to the host. If it cannot be written, the backup is still good, the exit status is still 0 and a line on stderr says so. A run that ends before opening the data directory, or a scheduler that never starts it, leaves nothing: that is what the warning after 48 hours is for.
+
 How it is consistent while the app writes: the script opens the database **read-only** and calls the SQLite online-backup API once, in a single step. In WAL mode that read sees one snapshot (the main file plus the committed WAL frames at that instant), so writers are never blocked and the result is exactly one point in time. The backup is then switched to `journal_mode=DELETE` (one self-contained file, no `-wal`/`-shm`), checked with `PRAGMA integrity_check`, and only if that returns exactly `ok` is it published, by an atomic no-overwrite `link`, under:
 
 ```
@@ -36,7 +38,7 @@ Names sort chronologically and are never reused: a collision fails instead of ov
 
 ### What a backup contains (and what it does not)
 
-A backup is a full copy of the application database: anonymous users and sessions (session tokens are stored only as hashes, ARC-ID-12), products, rate history, ads and admin audit/session records. It contains **no configuration**: `COOKIE_SECRET`, the admin credentials, the elTOQUE token, any `.env` content and any other environment variable live outside the database and are never read or written by these scripts. Treat backups as sensitive application data anyway (owner-only permissions, restricted storage). Encryption of backups and key management are the operator's responsibility and are not provided here.
+A backup is a full copy of the application database: anonymous users and sessions (session tokens are stored only as hashes, ARC-ID-12), products, rate history, ads and admin audit/session records. It contains **no configuration**: `COOKIE_SECRET`, the admin credentials and the secret of their second step, the elTOQUE token, any `.env` content and any other environment variable live outside the database and are never read or written by these scripts. Treat backups as sensitive application data anyway (owner-only permissions, restricted storage). Encryption of backups and key management are the operator's responsibility and are not provided here.
 
 ## Restore
 
