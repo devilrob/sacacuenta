@@ -1,4 +1,5 @@
 /** Author: Roberto Martin — www.getconnection.us */
+import { readBackupStatus } from '../../src/server/ops/backup-status';
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync, openSync, writeSync, closeSync } from 'node:fs';
@@ -429,6 +430,32 @@ describe('backup.sh: online-consistent SQLite backup (ARC-DB-6)', () => {
     expect(readdirSync(data).filter((name) => name.endsWith('.partial'))).toEqual([]);
   });
 
+  it('leaves the result of each run for the panel: verified, then failed keeping the last good one; without room for it the backup is still good', async () => {
+    const data = temp();
+    await createDatabase(data);
+    const status = () => readBackupStatus(data, new Date());
+    expect(status().state).toBe('UNKNOWN');
+    const good = await sh(BACKUP_SH, ['--data-dir', data, '--backup-dir', join(data, 'backups')]);
+    expect(good.code, good.stderr).toBe(0);
+    const verified = status();
+    expect(verified).toMatchObject({ state: 'VERIFIED', failedAt: null, overdue: false, bytes: statSync(publishedBackup(good.stdout)).size });
+    const text = readFileSync(join(data, 'backup-status.json'), 'utf8');
+    expect(Object.keys(JSON.parse(text) as object).sort()).toEqual(['bytes', 'verifiedAt', 'version']); // no path, no name
+    expect(statSync(join(data, 'backup-status.json')).mode & 0o777).toBe(0o644);
+
+    expect((await sh(BACKUP_SH, ['--data-dir', data, '--backup-dir', data])).code).toBe(1);
+    expect(status()).toMatchObject({ state: 'FAILED', verifiedAt: verified.verifiedAt, bytes: verified.bytes });
+
+    rmSync(join(data, 'backup-status.json'));
+    mkdirSync(join(data, 'backup-status.json', 'x'), { recursive: true }); // cannot be replaced by a file
+    const unrecorded = await sh(BACKUP_SH, ['--data-dir', data, '--backup-dir', join(data, 'backups')]);
+    expect(unrecorded.code).toBe(0);
+    expect(unrecorded.stderr).toContain('could not be recorded');
+    expect(backupFiles(join(data, 'backups'))).toHaveLength(2);
+    expect(status().state).toBe('UNKNOWN');
+    expect(readdirSync(data).filter((name) => name.endsWith('.partial'))).toEqual([]);
+  });
+
   it('handles directory names with spaces and never writes outside the two directories', async () => {
     const parent = temp();
     const data = join(parent, 'data dir with spaces');
@@ -440,7 +467,7 @@ describe('backup.sh: online-consistent SQLite backup (ARC-DB-6)', () => {
     expect(out.code, out.stderr).toBe(0);
     expect(publishedBackup(out.stdout).startsWith(`${bk}/sacacuenta-`)).toBe(true);
     expect(readdirSync(parent).sort()).toEqual(['backup dir', 'data dir with spaces']);
-    expect(readdirSync(data).sort()).toEqual([DB_FILE, `${DB_FILE}-shm`, `${DB_FILE}-wal`].filter((f) => existsSync(join(data, f))).sort());
+    expect(readdirSync(data).sort()).toEqual([DB_FILE, `${DB_FILE}-shm`, `${DB_FILE}-wal`, 'backup-status.json'].filter((f) => existsSync(join(data, f))).sort());
   });
 
   it('is not a raw copy of the live file: the script uses the SQLite backup API and no file-copy tool (ARC-DB-6)', () => {
@@ -450,7 +477,10 @@ describe('backup.sh: online-consistent SQLite backup (ARC-DB-6)', () => {
     expect(code).toMatch(/await backup\(src, partial, \{ rate: 2 \*\* 30 \}\)/);
     expect(code).toMatch(/readOnly: true/);
     expect(code).not.toMatch(/\b(cp|tar|rsync|dd|cat|sqlite3|scp|mv)\b/);
-    expect(code).not.toMatch(/copyFile|createReadStream|readFileSync|cpSync|renameSync/);
+    // The small file with the result, for the panel, is the only thing written in the data directory; it holds no data.
+    const record = /function record\([\s\S]*?\n}\n/.exec(code)?.[0] ?? '';
+    expect(record).not.toMatch(/DB_FILE|backupDir|finalPath/);
+    expect(code.replace(record, '')).not.toMatch(/copyFile|createReadStream|readFileSync|writeFileSync|cpSync|renameSync/);
     // the only way a file enters the backup directory is the backup() call, linked into place without overwrite
     expect(code).toMatch(/linkSync\(partial, finalPath\)/);
   });

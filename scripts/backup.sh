@@ -19,6 +19,10 @@
 # self-contained file), checked with PRAGMA integrity_check and only then published under
 # `sacacuenta-<UTC timestamp>.sqlite` with an atomic no-overwrite link. A failed check publishes nothing.
 #
+# The result of the run (when, the size, or that it failed) is also left in `<data-dir>/backup-status.json`, the only thing written
+# there, so that the administration panel can tell it. It holds no path and no data. When it cannot be written the backup is still
+# good: a line on stderr says so and the exit status does not change.
+#
 # Exit status: 0 backup written and verified, 1 failure, 2 usage error. stdout: the backup path, its size and
 # the integrity result; it never prints row data. No secret is read or written: the environment (.env,
 # COOKIE_SECRET, tokens) is not part of the database and is never opened.
@@ -73,8 +77,35 @@ const { DatabaseSync, backup } = require('node:sqlite');
 const DB_FILE = 'sacacuenta.sqlite';
 const [dataDir, backupDir] = process.argv.slice(2);
 
+const STATUS_FILE = 'backup-status.json';
+
+/** Leaves the result for the panel; a failure keeps the date of the last good backup. Never throws. */
+function record(result) {
+  const file = path.join(dataDir, STATUS_FILE);
+  const partial = `${file}.${process.pid}.partial`;
+  try {
+    let previous = {};
+    if (result.failedAt !== undefined) {
+      try {
+        const { verifiedAt, bytes } = JSON.parse(fs.readFileSync(file, 'utf8'));
+        if (typeof verifiedAt === 'string' && Number.isSafeInteger(bytes)) previous = { verifiedAt, bytes };
+      } catch {
+        /* none, or not readable */
+      }
+    }
+    fs.writeFileSync(partial, `${JSON.stringify({ version: 1, ...previous, ...result })}\n`, { flag: 'wx', mode: 0o644 });
+    fs.chmodSync(partial, 0o644); // whatever the umask: the application may run as another user
+    fs.renameSync(partial, file);
+  } catch {
+    removeQuietly(partial);
+    process.stderr.write('backup: the result could not be recorded in the data directory; the administration panel will not know it\n');
+  }
+}
+
 function fail(message) {
   process.stderr.write(`backup: ${message}\n`);
+  // Only beside a database: a wrong directory is left as it was.
+  if (fs.existsSync(path.join(dataDir, DB_FILE))) record({ failedAt: new Date().toISOString() });
   process.exit(1);
 }
 
@@ -171,6 +202,7 @@ async function main() {
     fs.linkSync(partial, finalPath); // atomic, fails with EEXIST instead of overwriting
     fs.unlinkSync(partial);
     const bytes = fs.statSync(finalPath).size;
+    record({ verifiedAt: new Date().toISOString(), bytes });
     process.stdout.write(`backup: ${finalPath}\nbytes: ${bytes}\nintegrity_check: ok\n`);
   } catch (error) {
     removeQuietly(partial);

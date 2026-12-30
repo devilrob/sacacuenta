@@ -1,7 +1,7 @@
 /** Author: Roberto Martin — www.getconnection.us */
-import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs';
 import type { ConfigIssue, EnvSource } from './load-config';
 import { RESERVED_LITERALS } from './secret-redaction';
+import { readSmallFile } from './small-file';
 
 /**
  * elTOQUE provider configuration (`ELTOQUE_API_TOKEN` or `ELTOQUE_API_TOKEN_FILE`, `ELTOQUE_BASE_URL`, `ELTOQUE_SYNC_INTERVAL_SECONDS`,
@@ -155,7 +155,7 @@ export function readEltoqueCredential(config: Pick<EltoqueConfig, 'apiToken' | '
   if (config.apiTokenFile === undefined) return config.apiToken === undefined ? { status: 'MISSING', source: 'env' } : { status: 'CONFIGURED', token: config.apiToken, source: 'env' };
   let text: string;
   try {
-    text = readSmallFile(config.apiTokenFile);
+    text = readSmallFile(config.apiTokenFile, ELTOQUE_API_TOKEN_MAX_BYTES + 2);
   } catch (error) {
     return { status: (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'MISSING' : 'INVALID', source: 'file' };
   }
@@ -164,17 +164,4 @@ export function readEltoqueCredential(config: Pick<EltoqueConfig, 'apiToken' | '
   if (tokenIssue(token) !== null) return { status: 'INVALID', source: 'file' };
   (globalThis as unknown as Record<symbol, string>)[FILE_TOKEN] = token;
   return { status: 'CONFIGURED', token, source: 'file' };
-}
-
-/** A regular file no larger than a key: never a device or pipe (which could block the server) and never a big file. */
-function readSmallFile(path: string): string {
-  const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
-  try {
-    const { size } = fstatSync(fd);
-    if (!fstatSync(fd).isFile() || size > ELTOQUE_API_TOKEN_MAX_BYTES + 2) throw new Error('not a key file');
-    const buffer = Buffer.alloc(size);
-    return buffer.toString('utf8', 0, readSync(fd, buffer, 0, size, 0));
-  } finally {
-    closeSync(fd);
-  }
 }
