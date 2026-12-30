@@ -41,7 +41,7 @@ function dataDir(): string {
 /** Applies the REAL migration set with the real runner, closes the managed connection and opens a raw handle. */
 function migratedRaw(): DatabaseSync {
   const dir = dataDir();
-  expect(runMigrations(openDatabase({ dataDir: dir })).applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+  expect(runMigrations(openDatabase({ dataDir: dir })).applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
   closeDatabase();
   const raw = new DatabaseSync(join(dir, 'sacacuenta.sqlite'));
   raw.exec('PRAGMA foreign_keys = ON');
@@ -137,14 +137,14 @@ describe('migration 0004_inventory: registration and structure (ARC-ENT-8/9/10, 
   it('is applied after 0001–0003 by the real runner as id 4 `inventory` with the file checksum; a second run applies nothing', () => {
     const dir = dataDir();
     const db = openDatabase({ dataDir: dir });
-    expect(runMigrations(db).applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+    expect(runMigrations(db).applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
     expect(runMigrations(db).applied).toEqual([]);
     closeDatabase();
     const raw = new DatabaseSync(join(dir, 'sacacuenta.sqlite'));
     raws.push(raw);
     const checksum = createHash('sha256').update(readFileSync(join(root, 'migrations', MIGRATION_FILE))).digest('hex');
     expect(raw.prepare('SELECT id, name, checksum FROM schema_migrations WHERE id = 4').get()).toEqual({ id: 4, name: 'inventory', checksum });
-    expect(raw.prepare('SELECT id FROM schema_migrations ORDER BY id').all().map((r) => r['id'])).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+    expect(raw.prepare('SELECT id FROM schema_migrations ORDER BY id').all().map((r) => r['id'])).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
   });
 
   it('creates the three tables as STRICT tables with exactly the ARC-ENT columns, types, NOT NULLs and no DB defaults', () => {
@@ -165,6 +165,7 @@ describe('migration 0004_inventory: registration and structure (ARC-ENT-8/9/10, 
       ['created_at', 'TEXT', 1, null, 0],
       ['updated_at', 'TEXT', 1, null, 0],
       ['deleted_at', 'TEXT', 0, null, 0],
+      ['portable_id', 'TEXT', 0, null, 0],
     ]);
     expect(columns(raw, 'product_acquisition_versions')).toEqual([
       ['id', 'TEXT', 1, null, 1],
@@ -205,10 +206,11 @@ describe('migration 0004_inventory: registration and structure (ARC-ENT-8/9/10, 
     expect(foreignKeys(raw, 'product_additional_costs')).toEqual([['product_id', 'products', 'id']]);
   });
 
-  it('indexes products.user_id and makes (product_id, version) UNIQUE; no other index is added', () => {
+  it('indexes products.user_id and makes (product_id, version) and (user_id, portable_id) UNIQUE; no other index is added', () => {
     const raw = migratedRaw();
     const indexColumns = (name: string) => raw.prepare(`PRAGMA index_info('${name}')`).all().map((c) => c['name']);
     expect(raw.prepare('PRAGMA index_list(products)').all().map((i) => [i['name'], i['unique'], i['origin']]).sort()).toEqual([
+      ['products_portable_id_idx', 1, 'c'], // 0017: one live product of a visitor for each one of a copy
       ['products_user_id_idx', 0, 'c'],
       ['sqlite_autoindex_products_1', 1, 'pk'],
     ]);
@@ -235,6 +237,7 @@ describe('migration 0004_inventory: registration and structure (ARC-ENT-8/9/10, 
       ['product_additional_costs_remove_once_only', 'product_additional_costs'],
       ['products_immutable_columns', 'products'],
       ['products_no_delete', 'products'],
+      ['products_portable_id_immutable', 'products'], // 0017
     ]);
   });
 });

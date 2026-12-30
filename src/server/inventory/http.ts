@@ -4,7 +4,7 @@ import type { AcquisitionVersion, AdditionalCost } from '../../domain/inventory/
 import { AdditionalCostNotFoundError, BasisFieldImmutableError, CorrectionReasonInvalidError, VersionConflictError } from '../../domain/inventory/mutations';
 import { INVENTORY_LIST_LIMITS, type InventoryClock, type InventoryIdGenerator, type InventoryPage, type InventoryProduct, type InventoryRepository } from '../../domain/inventory/repository';
 import { readRuntimeConfig, readTrustProxy } from '../config';
-import { DatabaseError, isDatabaseReachable, openDatabase } from '../db';
+import { DatabaseError, isDatabaseReachable, openDatabase, type Database } from '../db';
 import { createInventoryRepository } from '../db/inventory-repository';
 import { checkCsrf, getOrCreateSession, newRequestId, type SessionIdentity } from '../identity/http';
 import { logLegacyLine } from '../log';
@@ -57,7 +57,9 @@ type ProductErrorCode =
   | 'PAYLOAD_TOO_LARGE'
   | 'UNSUPPORTED_MEDIA_TYPE'
   | 'INTERNAL_ERROR'
-  | 'SERVICE_UNAVAILABLE';
+  | 'SERVICE_UNAVAILABLE'
+  | 'UNSUPPORTED_VERSION'
+  | 'IMPORT_CHANGED';
 
 /** ARC-API-6/8: status and generic message per code; messages never distinguish "missing" from "not yours". */
 const ERRORS: Record<ProductErrorCode, { readonly status: number; readonly message: string }> = {
@@ -67,6 +69,8 @@ const ERRORS: Record<ProductErrorCode, { readonly status: number; readonly messa
   FORBIDDEN_ORIGIN: { status: 403, message: 'The request origin is not allowed.' },
   NOT_FOUND: { status: 404, message: 'The requested resource was not found.' },
   METHOD_NOT_ALLOWED: { status: 405, message: 'The method is not allowed for this endpoint.' },
+  UNSUPPORTED_VERSION: { status: 400, message: 'This version of the file is not supported.' },
+  IMPORT_CHANGED: { status: 409, message: 'The products changed after the preview.' },
   VERSION_CONFLICT: { status: 409, message: 'Another correction of this product was saved first.' },
   PAYLOAD_TOO_LARGE: { status: 413, message: 'The request body is too large.' },
   UNSUPPORTED_MEDIA_TYPE: { status: 415, message: 'The request content type is not supported.' },
@@ -99,14 +103,14 @@ const uuidIds: InventoryIdGenerator = { newId: () => randomUUID() };
 /* Envelope (ARC-API-2/4/5)                                                                                            */
 /* ------------------------------------------------------------------------------------------------------------------ */
 
-function jsonResponse(body: unknown, status: number, requestId: string, extra: Record<string, string> = {}): Response {
+export function jsonResponse(body: unknown, status: number, requestId: string, extra: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Request-Id': requestId, ...extra },
   });
 }
 
-function apiError(code: ProductErrorCode, requestId: string, fields?: readonly FieldIssue[], extra: Record<string, string> = {}): Response {
+export function apiError(code: ProductErrorCode, requestId: string, fields?: readonly FieldIssue[], extra: Record<string, string> = {}): Response {
   const { status, message } = ERRORS[code];
   const error = fields === undefined ? { code, message, requestId } : { code, message, requestId, details: { fields } };
   return jsonResponse({ error }, status, requestId, extra);
@@ -184,12 +188,12 @@ export function productView(item: InventoryProduct): Record<string, unknown> {
 type BodyResult = { readonly ok: true; readonly text: string } | { readonly ok: false; readonly code: 'PAYLOAD_TOO_LARGE' | 'MALFORMED_JSON' };
 
 /**
- * Reads at most `MAX_BODY_BYTES` bytes of the body and stops as soon as more arrive; a declared `Content-Length` over
+ * Reads at most `maxBytes` bytes of the body and stops as soon as more arrive; a declared `Content-Length` over
  * the cap is refused without reading. The bytes must be UTF-8.
  */
-async function readBody(request: Request): Promise<BodyResult> {
+async function readBody(request: Request, maxBytes: number = MAX_BODY_BYTES): Promise<BodyResult> {
   const declared = request.headers.get('content-length');
-  if (declared !== null && /^\d+$/.test(declared.trim()) && Number(declared.trim()) > MAX_BODY_BYTES) {
+  if (declared !== null && /^\d+$/.test(declared.trim()) && Number(declared.trim()) > maxBytes) {
     return { ok: false, code: 'PAYLOAD_TOO_LARGE' };
   }
   if (request.body === null) return { ok: true, text: '' };
@@ -200,7 +204,7 @@ async function readBody(request: Request): Promise<BodyResult> {
     const { done, value } = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > MAX_BODY_BYTES) {
+    if (size > maxBytes) {
       await reader.cancel().catch(() => undefined);
       return { ok: false, code: 'PAYLOAD_TOO_LARGE' };
     }
@@ -221,8 +225,8 @@ async function readBody(request: Request): Promise<BodyResult> {
 
 type JsonResult = { readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly code: 'PAYLOAD_TOO_LARGE' | 'MALFORMED_JSON' };
 
-async function readJson(request: Request): Promise<JsonResult> {
-  const body = await readBody(request);
+export async function readJson(request: Request, maxBytes?: number): Promise<JsonResult> {
+  const body = await readBody(request, maxBytes);
   if (!body.ok) return body;
   try {
     return { ok: true, value: JSON.parse(body.text) as unknown };
@@ -279,9 +283,16 @@ function allProducts(repository: InventoryRepository, userId: string): Inventory
   }
 }
 
-type Outcome =
+/** What a prepared request runs on, once the visitor is known. */
+export interface ProductStores {
+  readonly db: Database;
+  readonly ids: InventoryIdGenerator;
+  readonly clock: InventoryClock;
+}
+
+export type Outcome =
   | { readonly kind: 'error'; readonly response: Response }
-  | { readonly kind: 'run'; readonly run: (repository: InventoryRepository, userId: string) => Response };
+  | { readonly kind: 'run'; readonly run: (repository: InventoryRepository, userId: string, stores: ProductStores) => Response };
 
 /** Validates the request of `action` (no user, no database yet) and returns the repository step to run. */
 async function prepare(action: ProductAction, request: Request, id: string | null, clock: InventoryClock, requestId: string): Promise<Outcome> {
@@ -373,6 +384,11 @@ async function prepare(action: ProductAction, request: Request, id: string | nul
  * segment for the single-product endpoints and `null` for the collection.
  */
 export async function handleProductRequest(action: ProductAction, request: Request, id: string | null, options: ProductHttpOptions = {}): Promise<Response> {
+  return serveProducts(request, options, (clock, requestId) => prepare(action, request, id, clock, requestId));
+}
+
+/** The same order for the requests that another module prepares (`./backup`). */
+export async function serveProducts(request: Request, options: ProductHttpOptions, prepareRequest: (clock: InventoryClock, requestId: string) => Promise<Outcome>): Promise<Response> {
   const requestId = (options.requestId ?? newRequestId)();
   let setCookie: string | null = null;
   const withCookie = (response: Response): Response => {
@@ -385,14 +401,14 @@ export async function handleProductRequest(action: ProductAction, request: Reque
     if (!csrf.ok) return apiError(csrf.code, requestId);
 
     const clock = options.clock ?? systemClock;
-    const prepared = await prepare(action, request, id, clock, requestId);
+    const prepared = await prepareRequest(clock, requestId);
     if (prepared.kind === 'error') return prepared.response;
 
     const session = await getOrCreateSession(request, { identity: options.identity, trustProxy });
     setCookie = session.setCookie;
     const dataDir = options.dataDir ?? readRuntimeConfig().dataDir;
-    const repository = createInventoryRepository(openDatabase({ dataDir }), { ids: options.ids ?? uuidIds, clock });
-    return withCookie(prepared.run(repository, session.userId));
+    const stores: ProductStores = { db: openDatabase({ dataDir }), ids: options.ids ?? uuidIds, clock };
+    return withCookie(prepared.run(createInventoryRepository(stores.db, stores), session.userId, stores));
   } catch (error) {
     if (error instanceof BasisFieldImmutableError) return withCookie(apiError('BASIS_FIELD_IMMUTABLE', requestId));
     if (error instanceof CorrectionReasonInvalidError) {

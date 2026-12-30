@@ -259,7 +259,7 @@ function isCorrectionConflict(error: unknown): boolean {
 }
 
 /** Inserts one acquisition version: version 1 (no link, no reason) or a correction n + 1 (ARC-COST-8). */
-function insertAcquisition(
+export function insertAcquisition(
   sql: MigrationExecutor,
   id: string,
   productId: string,
@@ -294,11 +294,11 @@ function insertAcquisition(
   );
 }
 
-/** Inserts one active additional cost (ARC-ENT-10). */
-function insertAdditionalCost(sql: MigrationExecutor, id: string, productId: string, cost: NewAdditionalCost, now: string): void {
+/** Inserts one additional cost (ARC-ENT-10): active, unless it comes from a copy where it was already removed. */
+export function insertAdditionalCost(sql: MigrationExecutor, id: string, productId: string, cost: NewAdditionalCost, now: string, removedAt: string | null = null): void {
   sql.run(
     `INSERT INTO product_additional_costs (id, product_id, label, amount, currency, basis, created_at, removed_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, NULL)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
     productId,
     cost.label,
@@ -306,6 +306,7 @@ function insertAdditionalCost(sql: MigrationExecutor, id: string, productId: str
     cost.currency,
     cost.basis,
     now,
+    removedAt,
   );
 }
 
@@ -374,7 +375,7 @@ function decodeCursor(cursor: string): { createdAt: string; id: string } {
   return { createdAt, id };
 }
 
-function toProduct(row: SqlRow): Product {
+export function toProduct(row: SqlRow): Product {
   const {
     id,
     user_id: userId,
@@ -421,7 +422,7 @@ function toProduct(row: SqlRow): Product {
   };
 }
 
-function toAcquisitionVersion(row: SqlRow): AcquisitionVersion {
+export function toAcquisitionVersion(row: SqlRow): AcquisitionVersion {
   const {
     id,
     product_id: productId,
@@ -474,7 +475,7 @@ function toAcquisitionVersion(row: SqlRow): AcquisitionVersion {
   };
 }
 
-function toAdditionalCost(row: SqlRow): AdditionalCost {
+export function toAdditionalCost(row: SqlRow): AdditionalCost {
   const {
     id,
     product_id: productId,

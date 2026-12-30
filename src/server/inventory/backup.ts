@@ -1,0 +1,110 @@
+/** Author: Roberto Martin — www.getconnection.us */
+import { createHash } from 'node:crypto';
+import { classify, contentOf, type Incoming, type IncomingState, type OwnedProduct } from '../../domain/inventory/portable';
+import { createTransferRepository } from '../db/transfer-repository';
+import { backupFile, parseBackup, type ReadBackup } from './backup-schema';
+import { apiError, jsonResponse, readJson, serveProducts, type Outcome, type ProductHttpOptions } from './http';
+import type { FieldIssue } from './schemas';
+
+/**
+ * The copies of the products (JSON): `GET /api/products/backup`, `POST /api/products/import/preview` and `POST /api/products/import`. The visitor is the
+ * one of the session, always; the file never says whose it is. An import is what its preview showed or nothing: the preview gives a `plan`, a digest of
+ * the file and of what the visitor has, and the import repeats the reading and the writing in one transaction and stops if the digest is another.
+ * Without other instructions it only adds what the visitor does not have. Replacing takes the choice and the exact number of products to lose.
+ */
+
+/** Below the 1 MiB that the documented proxy accepts. A larger file is sent in parts, each with whole products. */
+export const MAX_BACKUP_BYTES = 1_000_000;
+
+class ImportChangedError extends Error {}
+
+const issue = (path: string, code: FieldIssue['code'], message: string): FieldIssue => ({ path, code, message });
+const refused = (requestId: string, ...issues: readonly FieldIssue[]): Outcome => ({ kind: 'error', response: apiError('VALIDATION_FAILED', requestId, issues) });
+
+const REQUEST_FIELDS = { preview: ['backup'], import: ['backup', 'plan', 'sameName', 'different', 'confirmReplace'] } as const;
+
+interface ImportChoices {
+  readonly plan: string;
+  readonly addSameName: boolean;
+  readonly replace: boolean;
+  readonly confirmReplace: number;
+}
+
+/** The choices of an import; what is not said is the harmless one. */
+function choicesOf(body: Record<string, unknown>): ImportChoices | FieldIssue {
+  const { plan, sameName = 'SKIP', different = 'KEEP', confirmReplace = 0 } = body;
+  if (typeof plan !== 'string' || !/^[0-9a-f]{64}$/.test(plan)) return issue('plan', 'INVALID_FORMAT', 'This field has an invalid format.');
+  if (sameName !== 'SKIP' && sameName !== 'ADD') return issue('sameName', 'INVALID_ENUM', 'This field must be one of the allowed values.');
+  if (different !== 'KEEP' && different !== 'REPLACE') return issue('different', 'INVALID_ENUM', 'This field must be one of the allowed values.');
+  if (typeof confirmReplace !== 'number') return issue('confirmReplace', 'INVALID_TYPE', 'This field has the wrong type.');
+  return { plan, addSameName: sameName === 'ADD', replace: different === 'REPLACE', confirmReplace };
+}
+
+/** Digest of the products of the file, of what each one is for this visitor and of the ones that would be lost. */
+function planOf(items: readonly Incoming[], owned: readonly OwnedProduct[]): string {
+  const mine = new Map(owned.map(({ productId, portable }) => [productId, contentOf(portable)]));
+  const lines = items.map(({ product, state, productId }) => [product.id, state, contentOf(product), productId, productId === null ? null : mine.get(productId)]);
+  return createHash('sha256').update(JSON.stringify(lines)).digest('hex');
+}
+
+const withState = (items: readonly Incoming[], state: IncomingState): readonly Incoming[] => items.filter((item) => item.state === state);
+
+function previewOf({ products, unconfirmedRates }: ReadBackup, owned: readonly OwnedProduct[]): Record<string, unknown> {
+  const items = classify(products, owned);
+  const names = (state: IncomingState) => withState(items, state).map(({ product }) => product.name);
+  return { plan: planOf(items, owned), new: names('NEW'), same: names('SAME'), different: names('DIFFERENT'), sameName: names('SAME_NAME'), unconfirmedRates };
+}
+
+/** What an import writes, decided inside its transaction. */
+const decide = ({ products }: ReadBackup, choices: ImportChoices) => (owned: readonly OwnedProduct[]) => {
+  const items = classify(products, owned);
+  if (planOf(items, owned) !== choices.plan) throw new ImportChangedError();
+  const replaced = choices.replace ? withState(items, 'DIFFERENT') : [];
+  const added = [...withState(items, 'NEW'), ...(choices.addSameName ? withState(items, 'SAME_NAME') : [])];
+  // Not the number that the visitor confirmed: they were told something else.
+  if (replaced.length !== choices.confirmReplace) throw new ImportChangedError();
+  return { add: [...added, ...replaced].map(({ product }) => product), remove: replaced.map(({ productId }) => productId as string) };
+};
+
+async function prepareImport(request: Request, kind: 'preview' | 'import', now: Date, requestId: string): Promise<Outcome> {
+  const json = await readJson(request, MAX_BACKUP_BYTES);
+  if (!json.ok) return { kind: 'error', response: apiError(json.code, requestId) };
+  const body = json.value;
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return refused(requestId, issue('', 'INVALID_TYPE', 'This field has the wrong type.'));
+  const unknown = Object.keys(body).filter((key) => !(REQUEST_FIELDS[kind] as readonly string[]).includes(key));
+  if (unknown.length > 0) return refused(requestId, ...unknown.slice(0, 20).map((key) => issue(key, 'UNKNOWN_FIELD', 'This field is not allowed.')));
+  const fields = body as Record<string, unknown>;
+  const read = parseBackup(fields['backup'], 'backup', now);
+  if (!read.ok) return { kind: 'error', response: read.code === 'VALIDATION_FAILED' ? apiError(read.code, requestId, read.issues) : apiError('UNSUPPORTED_VERSION', requestId) };
+  if (kind === 'preview') return { kind: 'run', run: (_repository, userId, stores) => jsonResponse({ data: previewOf(read.value, createTransferRepository(stores.db, stores).owned(userId)) }, 200, requestId) };
+
+  const choices = choicesOf(fields);
+  if ('path' in choices) return refused(requestId, choices);
+  return {
+    kind: 'run',
+    run: (_repository, userId, stores) => {
+      try {
+        const { add, remove } = createTransferRepository(stores.db, stores).apply(userId, decide(read.value, choices));
+        return jsonResponse({ data: { added: add.length - remove.length, replaced: remove.length } }, 200, requestId);
+      } catch (error) {
+        if (error instanceof ImportChangedError) return apiError('IMPORT_CHANGED', requestId);
+        throw error;
+      }
+    },
+  };
+}
+
+export const handleImport = (kind: 'preview' | 'import', request: Request, options: ProductHttpOptions = {}): Promise<Response> =>
+  serveProducts(request, options, (clock, requestId) => prepareImport(request, kind, clock.now(), requestId));
+
+/** Every live product of the visitor as a file to keep. */
+export const handleBackup = (request: Request, options: ProductHttpOptions = {}): Promise<Response> =>
+  serveProducts(request, options, (clock, requestId) =>
+    Promise.resolve({
+      kind: 'run',
+      run: (_repository, userId, stores) => {
+        const products = createTransferRepository(stores.db, stores).owned(userId).map(({ portable }) => portable);
+        return jsonResponse(backupFile(products, clock.now()), 200, requestId, { 'Content-Disposition': 'attachment; filename="sacacuenta-copia.json"' });
+      },
+    }),
+  );

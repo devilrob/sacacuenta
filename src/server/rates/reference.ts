@@ -37,8 +37,8 @@ export interface ReferenceOptions {
   readonly secret?: string;
 }
 
-const sign = (payload: string, secret: string): Buffer => {
-  const key = createHmac('sha256', secret).update(`sacacuenta/v1/${PURPOSE}`).digest();
+const sign = (payload: string, secret: string, purpose = PURPOSE): Buffer => {
+  const key = createHmac('sha256', secret).update(`sacacuenta/v1/${purpose}`).digest();
   return createHmac('sha256', key).update(payload).digest();
 };
 
@@ -77,4 +77,31 @@ export function verifiedSnapshot(
   const rate = readReference(reference, options);
   if (rate === null || rate.code !== currency || rate.cupPerUnit !== cupPerUnit || havanaDay(new Date(rate.observedAt)) > purchasedAt) return null;
   return { cupPerUnit, source: rate.source, isMock: rate.isMock, observedAt: rate.observedAt };
+}
+
+const BACKUP_PURPOSE = 'backup-rate';
+
+/** A rate as a purchase recorded it, to be recognised in a copy of the products. */
+export interface RecordedRate {
+  readonly currency: string;
+  readonly purchasedAt: CalendarDate;
+  readonly snapshot: AcquisitionRateSnapshot;
+}
+
+/** Can this origin be proved at all? A personal rate and an unknown one say so themselves. */
+export const isSiteRate = ({ source }: Pick<AcquisitionRateSnapshot, 'source'>): boolean => SITE_SOURCES.has(source);
+
+const backupSignature = ({ currency, purchasedAt, snapshot: { cupPerUnit, source, isMock, observedAt } }: RecordedRate, secret: string): Buffer =>
+  sign(JSON.stringify([currency, purchasedAt, cupPerUnit, source, isMock, observedAt ?? null]), secret, BACKUP_PURPOSE);
+
+/**
+ * The signature that goes in a copy with a rate of the site. It has no end, because a copy is kept for years, and it is of a use of its own: it is not a
+ * reference, so it cannot give today's purchase the origin of an old rate.
+ */
+export const backupProof = (rate: RecordedRate, secret: string = getCookieSecret()): string => backupSignature(rate, secret).toString('base64url');
+
+export function isBackupProof(proof: string, rate: RecordedRate, secret: string = getCookieSecret()): boolean {
+  if (!isSiteRate(rate.snapshot) || !/^[A-Za-z0-9_-]{43}$/.test(proof)) return false;
+  const given = Buffer.from(proof, 'base64url');
+  return given.toString('base64url') === proof && timingSafeEqual(given, backupSignature(rate, secret));
 }
