@@ -16,7 +16,7 @@ type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 export type Refusal = 'notBackup' | 'version' | 'invalid' | 'changed' | 'error';
 export type OpenedPart = { readonly backup: unknown; readonly preview: Preview };
 export type OpenResult = { readonly kind: 'ok'; readonly parts: readonly OpenedPart[] } | { readonly kind: Refusal };
-/** `complete` is false when a part failed after others had been brought. */
+/** `partial`: a part failed after others had been brought. */
 export type BringResult = { readonly kind: 'ok' } | { readonly kind: Refusal; readonly partial: boolean };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);

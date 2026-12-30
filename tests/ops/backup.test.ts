@@ -960,7 +960,7 @@ describe('restore.sh accepts only a SacaCuenta database compatible with this rel
     await expectRefused(renamed, /different name/);
 
     const future = mutableCopy(backupFile);
-    withDatabase(future, (db) => db.prepare('INSERT INTO schema_migrations VALUES (16, ?, ?, ?)').run('future_feature', FABRICATED_CHECKSUM, '2026-10-06T00:00:00.000Z'));
+    withDatabase(future, (db) => db.prepare('INSERT INTO schema_migrations SELECT MAX(id) + 1, ?, ?, ? FROM schema_migrations').run('future_feature', FABRICATED_CHECKSUM, '2026-10-06T00:00:00.000Z'));
     await expectRefused(future, /does not have/);
 
     const farFuture = mutableCopy(backupFile);
