@@ -553,6 +553,52 @@ export function parseListQuery(params: URLSearchParams): SchemaResult<InventoryL
   return issues.result(() => query);
 }
 
+/* ------------------------------------------------------------------------------------------------------------------ */
+/* GET /api/products/overview (query)                                                                                  */
+/* ------------------------------------------------------------------------------------------------------------------ */
+
+const SHOW = ['ALL', 'IN_STOCK', 'OUT_OF_STOCK', 'NO_PRICE', 'COST_UP'] as const;
+
+export interface OverviewQuery {
+  /** Words to find in the name; empty for every product. */
+  readonly search: string;
+  readonly show: (typeof SHOW)[number];
+  /** Bought in this currency; `null` for any. */
+  readonly currency: string | null;
+  readonly limit: number;
+  /** The last product of the previous page. */
+  readonly after: { readonly createdAt: string; readonly id: EntityId } | null;
+}
+
+const POSITION = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)\|([0-9a-f-]{36})$/;
+
+/** `q`, `show`, `currency`, and the same `limit` and `cursor` as the list. Other query parameters are ignored. */
+export function parseOverviewQuery(params: URLSearchParams): SchemaResult<OverviewQuery> {
+  const issues = new Issues();
+  const one = (key: string): string | null => {
+    const values = params.getAll(key);
+    if (values.length > 1) issues.fail(key, 'INVALID_FORMAT');
+    return values.length === 1 && values[0] !== '' ? (values[0] as string) : null;
+  };
+  const search = (one('q') ?? '').trim();
+  if (codePoints(search) > INVENTORY_LIMITS.productNameMaxLength) issues.fail('q', 'TOO_LONG');
+  const show = issues.member(one('show') ?? 'ALL', 'show', SHOW);
+  const currency = one('currency');
+  if (currency !== null && !/^[A-Z][A-Z0-9_]{1,31}$/.test(currency)) issues.fail('currency', 'INVALID_FORMAT');
+  const page = parseListQuery(params);
+  if (!page.ok && page.code === 'VALIDATION_FAILED') issues.list.push(...page.issues);
+  const cursor = page.ok ? (page.value.cursor ?? null) : null;
+  const position = cursor === null ? null : POSITION.exec(Buffer.from(cursor, 'base64url').toString('utf8'));
+  if (cursor !== null && position === null) issues.fail('cursor', 'INVALID_FORMAT');
+  return issues.result(() => ({
+    search,
+    show: show as OverviewQuery['show'],
+    currency,
+    limit: page.ok ? (page.value.limit ?? INVENTORY_LIST_LIMITS.defaultLimit) : INVENTORY_LIST_LIMITS.defaultLimit,
+    after: position === null ? null : { createdAt: position[1] as string, id: position[2] as string },
+  }));
+}
+
 /** The ARC-API-7 issue for a well-formed cursor the repository could not decode. */
 export function invalidCursorIssue(): FieldIssue {
   return { path: 'cursor', code: 'INVALID_FORMAT', message: FIELD_MESSAGES.INVALID_FORMAT };

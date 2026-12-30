@@ -44,3 +44,4 @@ export {
 } from './cost';
 export { InvalidMargin, NonPositiveCost, RoundedPriceNotPositive, type MarginMode, type SuggestedPrice } from './pricing';
 export { ZeroBase, type BasisComparison } from './variation';
+export { stockTotals, type StockLine, type StockTotals } from './stock';

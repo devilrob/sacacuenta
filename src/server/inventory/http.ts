@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AcquisitionVersion, AdditionalCost } from '../../domain/inventory/model';
 import { AdditionalCostNotFoundError, BasisFieldImmutableError, CorrectionReasonInvalidError, VersionConflictError } from '../../domain/inventory/mutations';
-import type { InventoryClock, InventoryIdGenerator, InventoryProduct, InventoryRepository } from '../../domain/inventory/repository';
+import { INVENTORY_LIST_LIMITS, type InventoryClock, type InventoryIdGenerator, type InventoryPage, type InventoryProduct, type InventoryRepository } from '../../domain/inventory/repository';
 import { readRuntimeConfig, readTrustProxy } from '../config';
 import { DatabaseError, isDatabaseReachable, openDatabase } from '../db';
 import { createInventoryRepository } from '../db/inventory-repository';
@@ -16,6 +16,7 @@ import {
   parseCorrection,
   parseCreateProduct,
   parseListQuery,
+  parseOverviewQuery,
   parseProductPatch,
   type FieldIssue,
   type SchemaResult,
@@ -43,7 +44,7 @@ import {
 /** ARC-API-8 `PAYLOAD_TOO_LARGE`: JSON body over 65 536 bytes. */
 export const MAX_BODY_BYTES = 65_536;
 
-export type ProductAction = 'list' | 'create' | 'get' | 'patch' | 'delete' | 'correct';
+export type ProductAction = 'list' | 'overview' | 'create' | 'get' | 'patch' | 'delete' | 'correct';
 
 type ProductErrorCode =
   | 'VALIDATION_FAILED'
@@ -267,6 +268,17 @@ function schemaFailure(result: Exclude<SchemaResult<unknown>, { ok: true }>, req
   return result.code === 'BASIS_FIELD_IMMUTABLE' ? apiError('BASIS_FIELD_IMMUTABLE', requestId) : apiError('VALIDATION_FAILED', requestId, result.issues);
 }
 
+/** Every product of the visitor, newest first, by the pages of the list. */
+function allProducts(repository: InventoryRepository, userId: string): InventoryProduct[] {
+  const products: InventoryProduct[] = [];
+  for (let cursor: string | null = null; ; ) {
+    const page: InventoryPage = repository.list(userId, { limit: INVENTORY_LIST_LIMITS.maxLimit, cursor });
+    products.push(...page.items);
+    if (page.nextCursor === null) return products;
+    cursor = page.nextCursor;
+  }
+}
+
 type Outcome =
   | { readonly kind: 'error'; readonly response: Response }
   | { readonly kind: 'run'; readonly run: (repository: InventoryRepository, userId: string) => Response };
@@ -295,6 +307,12 @@ async function prepare(action: ProductAction, request: Request, id: string | nul
         return jsonResponse({ data: page.items.map(productView), meta: { limit: page.limit, nextCursor: page.nextCursor } }, 200, requestId);
       },
     };
+  }
+  if (action === 'overview') {
+    // Every product: the route values them all, and then filters, adds up and cuts the page (`./overview`).
+    const query = parseOverviewQuery(new URL(request.url).searchParams);
+    if (!query.ok) return error(schemaFailure(query, requestId));
+    return { kind: 'run', run: (repository, userId) => jsonResponse({ data: allProducts(repository, userId).map(productView) }, 200, requestId) };
   }
   if (action === 'get') return { kind: 'run', run: (repository, userId) => found(repository.getById(userId, productId)) };
   if (action === 'delete') {

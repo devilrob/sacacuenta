@@ -97,6 +97,46 @@
   }
 }
 
+.product-summary__item .product-summary__note {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-normal);
+  letter-spacing: normal;
+}
+
+/* The search takes a line on a phone; the menus share the next ones */
+
+.products-tools {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 var(--space-3);
+}
+
+.products-tools__search {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 51.25rem) {
+  .products-tools {
+    grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
+  }
+
+  .products-tools__search {
+    grid-column: auto;
+  }
+}
+
+.products-count,
+.products-rate {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.products-count:empty {
+  margin: 0;
+}
+
 /* The price in other currencies: closed, it is one line */
 
 .product-equivalents {

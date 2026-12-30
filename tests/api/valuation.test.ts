@@ -73,9 +73,9 @@ function request(method: string, path: string, body?: unknown, cookie?: string):
   return new Request(`${ORIGIN}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
 }
 
-const METHOD: Record<ProductAction, string> = { list: 'GET', create: 'POST', get: 'GET', patch: 'PATCH', delete: 'DELETE', correct: 'POST' };
+const METHOD: Record<ProductAction, string> = { list: 'GET', overview: 'GET', create: 'POST', get: 'GET', patch: 'PATCH', delete: 'DELETE', correct: 'POST' };
 const pathOf = (action: ProductAction, id: string | null): string =>
-  action === 'list' || action === 'create' ? '/api/products' : action === 'correct' ? `/api/products/${id}/corrections` : `/api/products/${id}`;
+  action === 'overview' ? '/api/products/overview' : action === 'list' || action === 'create' ? '/api/products' : action === 'correct' ? `/api/products/${id}/corrections` : `/api/products/${id}`;
 
 /** The unchanged handler. */
 function undecorated(r: Rig, action: ProductAction, id: string | null, body?: unknown, cookie?: string): Promise<Response> {

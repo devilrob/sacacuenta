@@ -43,6 +43,8 @@ export type ProductRowProps = {
   missing: string | null;
   price: string | null;
   priceValue: string | null;
+  /** The price in the currency the reader chose; the one in CUP stays under it. */
+  equivalent?: { readonly text: string; readonly value: string } | null;
   change: Change | null;
   chip: RateChipProps;
   labels: { quantity: string; cost: string; price: string; change: string };
@@ -50,7 +52,7 @@ export type ProductRowProps = {
 };
 
 /** One product in the list. */
-export function ProductRow({ href, name, quantity, cost, missing, price, priceValue, change, chip, labels, noValue }: ProductRowProps) {
+export function ProductRow({ href, name, quantity, cost, missing, price, priceValue, equivalent = null, change, chip, labels, noValue }: ProductRowProps) {
   const none = <span className="product-unavailable">{noValue}</span>;
   return (
     <tr className="product-card">
@@ -70,7 +72,16 @@ export function ProductRow({ href, name, quantity, cost, missing, price, priceVa
       </td>
       <td className="table__number">
         <span className="table__label">{labels.price}</span>
-        <strong className="number">{price === null || priceValue === null ? none : <data value={priceValue}>{price}</data>}</strong>
+        {equivalent === null ? (
+          <strong className="number">{price === null || priceValue === null ? none : <data value={priceValue}>{price}</data>}</strong>
+        ) : (
+          <span className="table__value">
+            <strong className="number">
+              <data value={equivalent.value}>{equivalent.text}</data>
+            </strong>
+            <small className="number">{price}</small>
+          </span>
+        )}
       </td>
       <td>
         <span className="table__label">{labels.change}</span>
@@ -81,13 +92,18 @@ export function ProductRow({ href, name, quantity, cost, missing, price, priceVa
 }
 
 /** The three figures a seller looks for first. */
-export function ProductSummary({ facts, noValue }: { facts: readonly { readonly label: string; readonly text: string | null; readonly value?: string | null }[]; noValue: string }) {
+export function ProductSummary({ facts, noValue }: { facts: readonly { readonly label: string; readonly text: string | null; readonly value?: string | null; readonly notes?: readonly string[] }[]; noValue: string }) {
   return (
     <dl className="product-summary">
-      {facts.map(({ label, text, value }) => (
+      {facts.map(({ label, text, value, notes = [] }) => (
         <div key={label} className="product-summary__item">
           <dt>{label}</dt>
           <dd className="number">{text === null ? <span className="product-unavailable">{noValue}</span> : value ? <data value={value}>{text}</data> : text}</dd>
+          {notes.map((note) => (
+            <dd key={note} className="product-summary__note">
+              {note}
+            </dd>
+          ))}
         </div>
       ))}
     </dl>

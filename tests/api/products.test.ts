@@ -81,7 +81,7 @@ function request(method: string, path: string, spec: RequestSpec = {}): Request 
   return new Request(`${ORIGIN}${path}`, init);
 }
 
-const METHOD: Record<ProductAction, string> = { list: 'GET', create: 'POST', get: 'GET', patch: 'PATCH', delete: 'DELETE', correct: 'POST' };
+const METHOD: Record<ProductAction, string> = { list: 'GET', overview: 'GET', create: 'POST', get: 'GET', patch: 'PATCH', delete: 'DELETE', correct: 'POST' };
 
 function pathOf(action: ProductAction, id: string | null): string {
   if (action === 'list' || action === 'create') return '/api/products';
@@ -697,6 +697,7 @@ describe('Ownership isolation (ARC-ID-6, ARC-API-10)', () => {
     const before = snapshot(h);
     const opts = { requestId: () => FIXED_ID };
     const bodies: Record<ProductAction, string | undefined> = {
+      overview: undefined,
       get: undefined,
       patch: json({ name: 'stolen' }),
       delete: undefined,
@@ -1077,18 +1078,19 @@ describe('Literal storage, errors and scope (ARC-SEC-7, ARC-API-2/5/6/8, CR-5)',
     }
   });
 
-  it('only the three thin routes exist (no history or valuation route); routes import only the product HTTP layer', () => {
+  it('only the four thin routes exist (no history or valuation route); routes import only the product HTTP layer', () => {
     const dir = join(root, 'src/app/api/products');
     const files = readdirSync(dir, { recursive: true, withFileTypes: true })
       .filter((entry) => entry.isFile())
       .map((entry) => relative(dir, join(entry.parentPath, entry.name)).split('\\').join('/'))
       .sort();
-    expect(files).toEqual(['[id]/corrections/route.ts', '[id]/route.ts', 'route.ts']);
+    expect(files).toEqual(['[id]/corrections/route.ts', '[id]/route.ts', 'overview/route.ts', 'route.ts']);
     for (const file of files) {
       const text = readFileSync(join(dir, file), 'utf8');
       const specifiers = [...text.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]);
       const up = '../'.repeat(file.split('/').length + 2);
-      expect(specifiers, file).toEqual([`${up}server/inventory/http`, `${up}server/inventory/valuation-service`, `${up}server/log`]); // The route wrapper
+      const overview = file === 'overview/route.ts' ? [`${up}server/inventory/overview`, `${up}server/inventory/schemas`] : []; // milestone 3: search, filters and totals
+      expect(specifiers, file).toEqual([`${up}server/inventory/http`, ...overview, `${up}server/inventory/valuation-service`, `${up}server/log`]); // The route wrapper
       expect(text, file).not.toMatch(/server\/config|process\.env|\bSELECT\b|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM|cookies|userId/);
     }
   });

@@ -54,6 +54,32 @@ export interface ValuationOptions {
   readonly log?: (line: string) => void;
   /** Adds `meta.rates`: every rate the public site offers, as `GET /api/rates` gives them, from the same rate set as the valuation. */
   readonly withPublicRates?: boolean;
+  /** For a list: chooses, from every valued product, what the answer brings, and adds its own `meta`. Pure. */
+  readonly arrange?: (products: readonly ValuedProduct[]) => Arrangement;
+}
+
+/** A product of the answer once it has its valuation, with the fields that an arrangement reads. */
+export interface ValuedProduct extends ProductRepresentation {
+  readonly id: string;
+  readonly name: string;
+  readonly notes: string | null;
+  readonly quantityOnHand: number;
+  readonly createdAt: string;
+  readonly valuation: {
+    readonly historical: { readonly historicalBasisCup: string | null };
+    readonly current: {
+      readonly status: CurrentStatus;
+      readonly rates: readonly { readonly code: string; readonly status: ResolvedRate['status'] }[];
+      readonly unitCostCup?: string;
+      readonly suggestedPrice?: { readonly price: string; readonly marginCup: string; readonly effectiveMarginPercent: string };
+      readonly comparison: { readonly status: string; readonly deltaPercent?: string };
+    };
+  };
+}
+
+export interface Arrangement {
+  readonly data: readonly ValuedProduct[];
+  readonly meta: Readonly<Record<string, unknown>>;
 }
 
 /* ------------------------------------------------------------------------------------------------------------------ */
@@ -278,7 +304,11 @@ export async function decorateProductResponse(response: Response, options: Valua
     const data = body.data as ProductRepresentation | ProductRepresentation[];
     const withValuation = (product: ProductRepresentation) => ({ ...product, valuation: valuationOf(product, rateSet) });
     decorated = { ...body, data: Array.isArray(data) ? data.map(withValuation) : withValuation(data) };
-    if (options.withPublicRates === true) decorated['meta'] = { ...(isRecord(body['meta']) ? body['meta'] : {}), rates: publicRates(rateSet) };
+    if (options.arrange !== undefined && Array.isArray(decorated.data)) {
+      const { data: chosen, meta } = options.arrange(decorated.data as readonly ValuedProduct[]);
+      decorated = { ...decorated, data: chosen, meta };
+    }
+    if (options.withPublicRates === true) decorated['meta'] = { ...(isRecord(decorated['meta']) ? decorated['meta'] : {}), rates: publicRates(rateSet) };
   } catch (error) {
     return failure(response, error, log);
   }

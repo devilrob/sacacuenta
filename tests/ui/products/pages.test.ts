@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import ProductDetailPage from '../../../src/app/products/[id]/page';
 import { ProductDetail } from '../../../src/app/products/[id]/ProductDetail';
-import { detailUrl, listUrl, loadProduct, loadProductPage, parseListBody } from '../../../src/app/products/model';
+import { detailUrl, listUrl, loadProduct, loadProductPage, NO_FILTERS, parseListBody, type ApiProduct, type ListPage } from '../../../src/app/products/model';
 import ProductsPage, { metadata } from '../../../src/app/products/page';
 import { ProductList, ProductListView, type ListState } from '../../../src/app/products/ProductList';
 import RootLayout from '../../../src/app/layout';
@@ -20,6 +20,8 @@ import { getDictionary } from '../../../src/i18n';
 
 const d = getDictionary();
 const p = d.products;
+const EMPTY_PAGE: ListPage = { products: [], nextCursor: null, total: 0, summary: null, purchaseCurrencies: [], rates: [] };
+const pageOf = (products: ApiProduct[], nextCursor: string | null): ListPage => ({ ...EMPTY_PAGE, products, nextCursor, total: products.length });
 const root = join(__dirname, '../../..');
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
@@ -67,19 +69,19 @@ describe('Client loading through the existing APIs (never invented data)', () =>
       calls.push([url, init]);
       return json({ data: [], meta: { limit: 20, nextCursor: null } });
     };
-    await loadProductPage(fake, null);
-    await loadProductPage(fake, 'c:1/2');
+    await loadProductPage(fake, NO_FILTERS, null);
+    await loadProductPage(fake, { search: ' Café & té ', show: 'IN_STOCK', currency: 'USD' }, 'c:1/2');
     await loadProduct(async (url, init) => (calls.push([url, init]), json({ data: { id: 'a', name: 'n', quantityOnHand: 1, additionalCosts: [] } })), 'a b');
-    expect(calls.map(([url]) => url)).toEqual(['/api/products', '/api/products?cursor=c%3A1%2F2', '/api/products/a%20b']);
+    expect(calls.map(([url]) => url)).toEqual(['/api/products/overview', '/api/products/overview?q=Caf%C3%A9+%26+t%C3%A9&show=IN_STOCK&currency=USD&cursor=c%3A1%2F2', '/api/products/a%20b']);
     for (const [, init] of calls) expect(init).toMatchObject({ method: 'GET', credentials: 'same-origin', cache: 'no-store' });
-    expect(listUrl(null)).toBe('/api/products');
+    expect(listUrl(NO_FILTERS, null)).toBe('/api/products/overview');
     expect(detailUrl('x')).toBe('/api/products/x');
   });
 
   it('empty list → empty page; next cursor kept for "load more"', async () => {
-    expect(await loadProductPage(async () => json({ data: [], meta: { limit: 20, nextCursor: null } }), null)).toEqual({ kind: 'ok', page: { products: [], nextCursor: null } });
-    const page = await loadProductPage(async () => json({ data: [], meta: { limit: 1, nextCursor: 'abc' } }), null);
-    expect(page).toEqual({ kind: 'ok', page: { products: [], nextCursor: 'abc' } });
+    expect(await loadProductPage(async () => json({ data: [], meta: { limit: 20, nextCursor: null } }), NO_FILTERS, null)).toEqual({ kind: 'ok', page: { ...EMPTY_PAGE, nextCursor: null } });
+    const page = await loadProductPage(async () => json({ data: [], meta: { limit: 1, nextCursor: 'abc' } }), NO_FILTERS, null);
+    expect(page).toEqual({ kind: 'ok', page: { ...EMPTY_PAGE, nextCursor: 'abc' } });
   });
 
   it.each([
@@ -89,11 +91,11 @@ describe('Client loading through the existing APIs (never invented data)', () =>
     ['a product without its fields', () => json({ data: [{ id: 1 }] })],
     ['non-JSON', () => new Response('<html>', { status: 200 })],
   ])('%s → error state (no data, no raw message)', async (_name, make) => {
-    expect(await loadProductPage(async () => make(), null)).toEqual({ kind: 'error' });
+    expect(await loadProductPage(async () => make(), NO_FILTERS, null)).toEqual({ kind: 'error' });
   });
 
   it('a network failure → error state', async () => {
-    expect(await loadProductPage(async () => Promise.reject(new Error('offline')), null)).toEqual({ kind: 'error' });
+    expect(await loadProductPage(async () => Promise.reject(new Error('offline')), NO_FILTERS, null)).toEqual({ kind: 'error' });
     expect(await loadProduct(async () => Promise.reject(new Error('offline')), 'x')).toEqual({ kind: 'error' });
   });
 
@@ -107,16 +109,16 @@ describe('Client loading through the existing APIs (never invented data)', () =>
   it('parseListBody refuses anything that is not the list envelope', () => {
     expect(parseListBody(null)).toBeNull();
     expect(parseListBody({ data: {} })).toBeNull();
-    expect(parseListBody({ data: [] })).toEqual({ products: [], nextCursor: null });
+    expect(parseListBody({ data: [] })).toEqual(EMPTY_PAGE);
   });
 });
 
 describe('List states (truthful loading, error, empty and list; nothing invented)', () => {
-  const view = (state: ListState) => renderToStaticMarkup(createElement(ProductListView, { state, dictionary: d, onRetry: () => {}, onLoadMore: () => {} }));
+  const view = (state: ListState) => renderToStaticMarkup(createElement(ProductListView, { state, filters: NO_FILTERS, currency: 'CUP', dictionary: d, onRetry: () => {}, onLoadMore: () => {}, onFilter: () => {}, onCurrency: () => {} }));
   const product = { id: 'a1', name: 'Frijoles', quantityOnHand: 3, additionalCosts: [] };
 
   it('empty: what the page is for and how to start, no list, no "load more"', () => {
-    const html = view({ kind: 'ready', products: [], nextCursor: null, loadingMore: false, moreFailed: false });
+    const html = view({ kind: 'ready', page: pageOf([], null), loadingMore: false, moreFailed: false });
     expect(html).toContain(`<h2 class="empty-panel__title">${p.empty}</h2>`);
     expect(html).toContain(p.emptyText);
     expect(html).not.toMatch(/<table|product-card|rates-notice/);
@@ -138,7 +140,7 @@ describe('List states (truthful loading, error, empty and list; nothing invented
   });
 
   it('ready: one row per product in a labelled table; "load more" only while a next page exists; a failed page is reported', () => {
-    const html = view({ kind: 'ready', products: [product, { ...product, id: 'a2', name: 'Café' }], nextCursor: 'next', loadingMore: false, moreFailed: true });
+    const html = view({ kind: 'ready', page: pageOf([product, { ...product, id: 'a2', name: 'Café' }], 'next'), loadingMore: false, moreFailed: true });
     expect(html).toContain(`<table class="table" aria-label="${p.listLabel}">`);
     expect([...html.matchAll(/class="product-card__link" href="([^"]+)">([^<]+)</g)].map((m) => [m[1], m[2]])).toEqual([['/products/a1', 'Frijoles'], ['/products/a2', 'Café']]);
     expect(html).toContain(`<button type="button" class="button">${p.loadMore}</button>`);
@@ -146,6 +148,6 @@ describe('List states (truthful loading, error, empty and list; nothing invented
     expect(html.match(/<tr class="product-card">/g)).toHaveLength(2);
     // Products without rates cannot say that the site has none.
     expect(html).not.toContain('rates-notice');
-    expect(view({ kind: 'ready', products: [product], nextCursor: null, loadingMore: false, moreFailed: false })).not.toContain(p.loadMore);
+    expect(view({ kind: 'ready', page: pageOf([product], null), loadingMore: false, moreFailed: false })).not.toContain(p.loadMore);
   });
 });

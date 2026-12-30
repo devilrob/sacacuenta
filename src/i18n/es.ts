@@ -40,6 +40,7 @@ export const es = {
     notice:
       'Usamos una cookie estrictamente necesaria para mantener tu sesión y permitir que la aplicación funcione. Esta cookie no se utiliza para publicidad ni seguimiento.',
     products: 'Tus productos quedan ligados a esa cookie. No pedimos nombre, correo ni teléfono.',
+    preference: 'La moneda en que prefieres ver los precios se guarda solo en este navegador.',
   },
   /** On every page of a server whose elTOQUE is simulated. */
   simulation: {
@@ -267,6 +268,28 @@ export const es = {
     emptyText: 'Sabrás cuánto cuesta reponerlo cada día y a cuánto venderlo.',
     onlyHere: 'Tus productos están solo en este navegador.',
     loadMore: 'Cargar más productos',
+    searchLabel: 'Buscar',
+    searchPlaceholder: 'Nombre del producto',
+    showLabel: 'Mostrar',
+    boughtInLabel: 'Comprados en',
+    anyCurrency: 'Todas',
+    viewInLabel: 'Ver precios en',
+    viewInMissing: '{0} (sin tasa hoy)',
+    viewInUnavailable: 'Hoy no hay una tasa vigente de {0}. Los precios se ven en CUP.',
+    filtered: 'Viendo {0} de {1} productos. Los totales son de estos.',
+    noneFound: 'Ningún producto se llama así.',
+    noneMatches: 'Ningún producto coincide con lo que buscas.',
+    clearFilters: 'Quitar filtros',
+    countLabel: 'Productos',
+    countOf: '{0} de {1}',
+    units: '{0} unidades',
+    unitsOne: '1 unidad',
+    stockCostLabel: 'Reponer todo cuesta',
+    stockSaleLabel: 'Si lo vendes todo',
+    stockProfit: 'Ganancia estimada: {0}',
+    totalsWithoutOne: 'Totales incompletos: falta 1 producto que hoy no tiene precio.',
+    totalsWithout: 'Totales incompletos: faltan {0} productos que hoy no tienen precio.',
+    totalsMissing: 'Sin tasa vigente de {0}.',
     notFound: 'No encontramos este producto.',
     backToList: 'Mis productos',
     nameLabel: 'Producto',
@@ -308,6 +331,14 @@ export const es = {
     statusExpired: 'Una tasa necesaria está vencida ({0}): no se calcula el costo de hoy.',
     statusUnavailable: 'Una tasa necesaria no está disponible ({0}): no se calcula el costo de hoy.',
     statusPriceNotPositive: 'Con el redondeo de este producto el precio sugerido no sería positivo.',
+  },
+  /** Which products to list; keys are the API identifiers. */
+  productShow: {
+    ALL: 'Todos',
+    IN_STOCK: 'Con existencias',
+    OUT_OF_STOCK: 'Agotados',
+    NO_PRICE: 'Sin precio hoy',
+    COST_UP: 'Subieron de costo',
   },
   /** What the profit percentage of a product is of; keys are the engine identifiers. */
   productMarginOf: {

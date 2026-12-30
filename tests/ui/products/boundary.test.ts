@@ -21,8 +21,9 @@ const code = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\
 
 const ALLOWED_IMPORTS: Record<string, readonly string[]> = {
   'src/app/products/page.tsx': ['next', '../../i18n', './ProductList', './products.css'],
-  'src/app/products/ProductList.tsx': ['next/link', 'react', '../../i18n', '../../ui', '../../ui/products', '../../ui/rates/RateParts', './model'],
-  'src/app/products/model.ts': ['../../domain/calc', '../../i18n', '../../i18n/number', '../../ui/rates/model'],
+  'src/app/products/ProductList.tsx': ['next/link', 'react', '../../i18n', '../../ui', '../../ui/products', '../../ui/rates/RateParts', '../display-currency', './model', './ProductTools'],
+  'src/app/products/ProductTools.tsx': ['../../i18n', '../../i18n/number', '../../ui/products', '../../ui/rates/RateParts', './model'],
+  'src/app/products/model.ts': ['../../domain/calc', '../equivalents/model', '../../i18n', '../../i18n/number', '../../ui/rates/model'],
   'src/app/products/[id]/page.tsx': ['next', 'next/link', '../../../i18n', './ProductDetail', '../products.css'],
   'src/app/products/[id]/ProductDetail.tsx': ['next/link', 'react', '../../../i18n', '../../../ui', '../../../ui/products', '../../equivalents/EquivalentPrices', '../model'],
   'src/ui/products/ProductViews.tsx': ['next/link'],
@@ -118,7 +119,7 @@ describe('Identity boundary (project data-path ruling; ARC-ID-7; tests/identity/
   it('user data is requested only from the existing product API paths, with GET', () => {
     const model = code(readFileSync(join(root, 'src/app/products/model.ts'), 'utf8'));
     const urls = [...model.matchAll(/[`'](\/api\/[^`'$?]*)/g)].map((m) => m[1]);
-    expect([...new Set(urls)].sort()).toEqual(['/api/products', '/api/products/']);
+    expect([...new Set(urls)].sort()).toEqual(['/api/products/', '/api/products/overview']);
     expect(model).toMatch(/method: 'GET'/);
     for (const file of sources.filter((f) => !f.endsWith('model.ts') && rel(f) !== MUTATIONS)) expect(code(readFileSync(file, 'utf8')), rel(file)).not.toMatch(/\/api\//);
     expect(model).not.toMatch(/method: '(POST|PATCH|PUT|DELETE)'/);

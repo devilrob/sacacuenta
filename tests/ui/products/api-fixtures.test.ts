@@ -50,7 +50,7 @@ describe('Over real API responses: normal product (FRESH, provider rates, snapsh
     const r = rig('products-normal', new SwitchableProvider());
     const created = await r.create(productBody({ additionalCosts: [{ label: 'Flete', amount: '10', currency: 'EUR', basis: 'PER_LOT' }] }));
     const list = parseListBody(await r.list());
-    expect(list).toEqual({ products: [expect.objectContaining({ id: created.id, name: 'Arroz', quantityOnHand: 5 })], nextCursor: null });
+    expect(list).toMatchObject({ products: [expect.objectContaining({ id: created.id, name: 'Arroz', quantityOnHand: 5 })], nextCursor: null });
     const product = list!.products[0]!;
     const { historical, current } = product.valuation!;
     expect(current.status).toBe('OK');
@@ -194,7 +194,7 @@ describe('Over real API responses: all-CUP product, empty list, missing product'
 
   it('a user with no products: the real list body is empty', async () => {
     const r = rig('products-empty', null);
-    expect(parseListBody(await r.list())).toEqual({ products: [], nextCursor: null });
+    expect(parseListBody(await r.list())).toMatchObject({ products: [], nextCursor: null, total: 0 });
   });
 
   it('a missing product is the API 404 (ARC-API-10), which the detail loader turns into "not found"', async () => {

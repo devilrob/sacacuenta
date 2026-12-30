@@ -2,7 +2,8 @@
 import { compareDecimal, parseDecimal, toNumberForDisplay } from '../../domain/calc';
 import type { Dictionary } from '../../i18n';
 import { formatAmount, formatDecimalText, formatSignedAmount, formatWhole } from '../../i18n/number';
-import { formatObservedAt, rateAttribution, rateOrigin, rateTag, shownStatus, type RateAttribution, type RateTone, type RateView } from '../../ui/rates/model';
+import { equivalentPrices, type Equivalent } from '../equivalents/model';
+import { formatObservedAt, isUsable, rateAttribution, rateOrigin, rateTag, shownStatus, type RateAttribution, type RateTone, type RateView } from '../../ui/rates/model';
 
 /**
  * Product screens: reading the EXISTING product API (representation + `valuation`, ARC-ENT-11)
@@ -68,13 +69,46 @@ function isApiProduct(value: unknown): value is ApiProduct {
   );
 }
 
-export type ListPage = { products: ApiProduct[]; nextCursor: string | null };
+/** What every product that matches is worth, in CUP; a total is `null` when not one product could be counted. */
+export type ApiSummary = { products: number; units: number; costCup: string | null; saleCup: string | null; profitCup: string | null; excluded: number; missingRates: string[] };
 
-/** `GET /api/products` → `{data: Product[], meta: {limit, nextCursor}}`; anything else is null (an error state). */
+export type ListPage = {
+  products: ApiProduct[];
+  nextCursor: string | null;
+  /** How many the reader has, whatever the filters. */
+  total: number;
+  summary: ApiSummary | null;
+  purchaseCurrencies: string[];
+  /** The rates of the site, from the same moment as the valuations. */
+  rates: readonly RateView[];
+};
+
+const isText = (value: unknown): value is string => typeof value === 'string';
+const isFigure = (value: unknown): value is string | null => value === null || isText(value);
+
+function isSummary(value: unknown): value is ApiSummary {
+  return (
+    isRecord(value) &&
+    ['products', 'units', 'excluded'].every((key) => typeof value[key] === 'number') &&
+    ['costCup', 'saleCup', 'profitCup'].every((key) => isFigure(value[key])) &&
+    Array.isArray(value['missingRates']) &&
+    value['missingRates'].every(isText)
+  );
+}
+
+/** `GET /api/products/overview` → `{data: Product[], meta: {limit, nextCursor, total, summary, purchaseCurrencies, rates}}`; without a list it is null (an error state). */
 export function parseListBody(body: unknown): ListPage | null {
   if (!isRecord(body) || !Array.isArray(body['data']) || !body['data'].every(isApiProduct)) return null;
   const meta = isRecord(body['meta']) ? body['meta'] : {};
-  return { products: body['data'], nextCursor: typeof meta['nextCursor'] === 'string' ? meta['nextCursor'] : null };
+  const currencies = meta['purchaseCurrencies'];
+  return {
+    products: body['data'],
+    nextCursor: isText(meta['nextCursor']) ? meta['nextCursor'] : null,
+    total: typeof meta['total'] === 'number' ? meta['total'] : body['data'].length,
+    summary: isSummary(meta['summary']) ? meta['summary'] : null,
+    purchaseCurrencies: Array.isArray(currencies) ? currencies.filter(isText) : [],
+    rates: parseRates(body),
+  };
 }
 
 /** The rates of the site that come with one product (`meta.rates`); none when the answer has no such list. */
@@ -100,18 +134,31 @@ export type ListResult = { kind: 'ok'; page: ListPage } | { kind: 'error' };
 /** `rates` are the ones of the site, from the same moment as the product's valuation. */
 export type DetailResult = { kind: 'ok'; product: ApiProduct; rates?: readonly RateView[] } | { kind: 'notFound' } | { kind: 'error' };
 
-export function listUrl(cursor: string | null): string {
-  return cursor === null ? '/api/products' : `/api/products?cursor=${encodeURIComponent(cursor)}`;
+/** The identifiers of the API, in the order of the menu. */
+export const SHOW = ['ALL', 'IN_STOCK', 'OUT_OF_STOCK', 'NO_PRICE', 'COST_UP'] as const;
+
+/** `currency` is the one of the purchase, empty for any. */
+export type Filters = { readonly search: string; readonly show: (typeof SHOW)[number]; readonly currency: string };
+export const NO_FILTERS: Filters = { search: '', show: 'ALL', currency: '' };
+export const isFiltered = ({ search, show, currency }: Filters): boolean => search.trim() !== '' || show !== 'ALL' || currency !== '';
+
+export function listUrl({ search, show, currency }: Filters, cursor: string | null): string {
+  const query = new URLSearchParams();
+  if (search.trim() !== '') query.set('q', search.trim());
+  if (show !== 'ALL') query.set('show', show);
+  if (currency !== '') query.set('currency', currency);
+  if (cursor !== null) query.set('cursor', cursor);
+  return query.size === 0 ? '/api/products/overview' : `/api/products/overview?${query}`;
 }
 
 export function detailUrl(id: string): string {
   return `/api/products/${encodeURIComponent(id)}`;
 }
 
-/** One page of the user's products; any failure is an error result (never an exception, never invented data). */
-export async function loadProductPage(fetchImpl: Fetch, cursor: string | null): Promise<ListResult> {
+/** One page of the user's products that match; any failure is an error result (never an exception, never invented data). */
+export async function loadProductPage(fetchImpl: Fetch, filters: Filters, cursor: string | null): Promise<ListResult> {
   try {
-    const response = await fetchImpl(listUrl(cursor), GET);
+    const response = await fetchImpl(listUrl(filters, cursor), GET);
     if (!response.ok) return { kind: 'error' };
     const page = parseListBody(await response.json());
     return page === null ? { kind: 'error' } : { kind: 'ok', page };
@@ -186,6 +233,24 @@ const snapshotSourceLabel = (source: string, isMock: boolean, d: Dictionary): st
 /** The state of the rates behind a price; `status` is `null` when it needs none. */
 export type RateChipView = { status: RateStatus | null; label: string; mock: string | null; fallback: string | null };
 
+/** A price in the currency the reader chose. */
+export type ConvertedView = { readonly text: string; readonly value: string };
+
+/** The currency of the prices: the chosen one, the ones that can be chosen today, and its rate, `null` for CUP and when it has no usable one. */
+export type DisplayCurrency = { readonly code: string; readonly options: readonly string[]; readonly rate: Equivalent['rate'] | null };
+
+export function displayCurrency(code: string, rates: readonly RateView[], d: Dictionary): DisplayCurrency {
+  const cup = d.rates.unit;
+  const usable = rates.filter((rate): rate is Equivalent['rate'] => rate.code !== cup && isUsable(rate));
+  return { code, options: [cup, ...usable.map((rate) => rate.code)], rate: usable.find((rate) => rate.code === code) ?? null };
+}
+
+/** A final figure in CUP, converted once by the engine. */
+function convertedView(cup: string | null, { rate }: DisplayCurrency): ConvertedView | null {
+  const [found] = cup === null || rate === null ? [] : equivalentPrices(cup, [rate]).prices;
+  return found === undefined ? null : { text: `${found.text} ${found.rate.code}`, value: found.value };
+}
+
 export type CardView = {
   id: string;
   href: string;
@@ -194,6 +259,8 @@ export type CardView = {
   /** The current suggested price, or null when the API has none (then shown as "no disponible"). */
   price: string | null;
   priceValue: string | null;
+  /** The same price in the currency the reader chose; null when it is CUP or has no usable rate. */
+  equivalent: ConvertedView | null;
   /** What replacing one unit costs today, or which rate is missing to know it. */
   cost: string | null;
   missing: string | null;
@@ -261,7 +328,7 @@ const priceOf = (current: ApiCurrent | undefined): string | null => (current?.st
 
 const codesWith = (current: ApiCurrent, status: RateStatus): string => current.rates.filter((rate) => rate.status === status).map((rate) => rate.code).join(', ');
 
-export function toCardView(product: ApiProduct, d: Dictionary): CardView {
+export function toCardView(product: ApiProduct, d: Dictionary, display: DisplayCurrency = displayCurrency(d.rates.unit, [], d)): CardView {
   const current = product.valuation?.current;
   const price = priceOf(current);
   return {
@@ -271,6 +338,7 @@ export function toCardView(product: ApiProduct, d: Dictionary): CardView {
     quantity: String(product.quantityOnHand),
     price: price === null ? null : formatCup(price, d.rates.unit),
     priceValue: price,
+    equivalent: convertedView(price, display),
     cost: current?.status === 'OK' && current.unitCostCup !== undefined ? formatCup(current.unitCostCup, d.rates.unit) : null,
     missing:
       current?.status === 'RATES_UNAVAILABLE'
@@ -364,6 +432,28 @@ export function toDetailView(product: ApiProduct, d: Dictionary): DetailView {
     historical: valuation ? toHistoricalView(valuation.historical, d) : null,
     current: valuation ? toCurrentView({ valuation, marginMode: product.marginMode }, d) : null,
     additionalCosts: toAdditionalCostViews(product, d),
+  };
+}
+
+export type SummaryFact = { readonly label: string; readonly text: string | null; readonly value?: string | null; readonly notes?: readonly string[] };
+export type SummaryView = { readonly facts: readonly SummaryFact[]; readonly incomplete: string | null };
+
+/** The totals of the products that match. Cost and profit stay in CUP; what they would sell for is also in the chosen currency. */
+export function toSummaryView({ total, summary }: ListPage, display: DisplayCurrency, d: Dictionary): SummaryView | null {
+  if (summary === null || summary.products === 0) return null;
+  const p = d.products;
+  const { products, units, costCup, saleCup, profitCup, excluded, missingRates } = summary;
+  const inCup = (value: string | null) => (value === null ? null : formatCup(value, d.rates.unit));
+  const sale = convertedView(saleCup, display);
+  const profit = inCup(profitCup);
+  const left = excluded === 1 ? p.totalsWithoutOne : p.totalsWithout.replace('{0}', String(excluded));
+  return {
+    facts: [
+      { label: p.countLabel, text: products === total ? String(products) : p.countOf.replace('{0}', String(products)).replace('{1}', String(total)), notes: [units === 1 ? p.unitsOne : p.units.replace('{0}', formatWhole(units))] },
+      { label: p.stockCostLabel, text: inCup(costCup), value: costCup },
+      { label: p.stockSaleLabel, text: sale?.text ?? inCup(saleCup), value: sale?.value ?? saleCup, notes: [sale === null ? null : inCup(saleCup), profit === null ? null : p.stockProfit.replace('{0}', profit)].filter((note) => note !== null) },
+    ],
+    incomplete: excluded === 0 ? null : missingRates.length === 0 ? left : `${left} ${p.totalsMissing.replace('{0}', missingRates.join(', '))}`,
   };
 }
 

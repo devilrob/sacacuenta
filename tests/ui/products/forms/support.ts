@@ -25,6 +25,7 @@ export type Recorded = { method: string; url: string; body: unknown; contentType
 function route(method: string, path: string): { action: ProductAction; id: string | null } {
   const correction = /^\/api\/products\/([^/]+)\/corrections$/.exec(path);
   if (correction !== null && method === 'POST') return { action: 'correct', id: decodeURIComponent(correction[1] as string) };
+  if (path === '/api/products/overview' && method === 'GET') return { action: 'overview', id: null };
   const one = /^\/api\/products\/([^/]+)$/.exec(path);
   if (one !== null) {
     const id = decodeURIComponent(one[1] as string);

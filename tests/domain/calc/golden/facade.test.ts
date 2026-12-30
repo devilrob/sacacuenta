@@ -188,6 +188,7 @@ describe('Public surface (src/domain/calc/index.ts)', () => {
         'parseDecimal',
         'purchaseCupTotal',
         'serializeDecimal',
+      'stockTotals', // milestone 3: what a stock is worth
         'toNumberForDisplay',
         'valuate',
       ].sort(),

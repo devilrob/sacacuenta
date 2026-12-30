@@ -16,6 +16,7 @@ export default function PrivacyPage() {
       <div className="panel panel--text">
         <p>{privacy.notice}</p>
         <p>{privacy.products}</p>
+        <p>{privacy.preference}</p>
       </div>
     </section>
   );

@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { DeleteProductView } from '../../../../src/app/products/[id]/edit/delete/DeleteProduct';
-import { loadProductPage } from '../../../../src/app/products/model';
+import { loadProductPage, NO_FILTERS } from '../../../../src/app/products/model';
 import {
   FIELD,
   createInitialValues,
@@ -87,7 +87,7 @@ describe('Delete submission (existing DELETE /api/products/{id})', () => {
     expect(rig.calls.at(-1)).toMatchObject({ method: 'DELETE', url: `/api/products/${id}`, body: {}, contentType: 'application/json', credentials: 'same-origin' });
     // The accepted repository keeps the soft-deleted row readable by id (ARC-COST-6); the UI does not hard-delete anything.
     expect((await rig.get(id)).deletedAt).toEqual(expect.any(String));
-    expect(await loadProductPage(rig.fetch, null)).toEqual({ kind: 'ok', page: { products: [], nextCursor: null } });
+    expect(await loadProductPage(rig.fetch, NO_FILTERS, null)).toMatchObject({ kind: 'ok', page: { products: [], nextCursor: null, total: 0 } });
     expect(await mutate(rig.fetch, deleteRequest(id))).toEqual({ kind: 'notFound' });
   });
 

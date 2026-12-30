@@ -9,7 +9,7 @@ import CorrectProductPage, { metadata as correctMetadata } from '../../../../src
 import DeleteProductPage, { metadata as deleteMetadata } from '../../../../src/app/products/[id]/edit/delete/page';
 import EditProductPage, { metadata as editMetadata } from '../../../../src/app/products/[id]/edit/page';
 import { ProductDetailBody } from '../../../../src/app/products/[id]/ProductDetail';
-import { parseDetailBody } from '../../../../src/app/products/model';
+import { parseDetailBody, NO_FILTERS, parseListBody } from '../../../../src/app/products/model';
 import NewProductPage, { metadata as newMetadata } from '../../../../src/app/products/new/page';
 import { ProductList, ProductListView } from '../../../../src/app/products/ProductList';
 import RootLayout from '../../../../src/app/layout';
@@ -42,10 +42,10 @@ describe('Contextual entry points (no global navigation entry)', () => {
       `<div class="ui-state ui-state--loading" role="status"><p class="ui-state__message">${d.products.loading}</p></div>`,
     );
     // The list states themselves are unchanged (the view has no link of its own).
-    const view = (state: Parameters<typeof ProductListView>[0]['state']) => renderToStaticMarkup(createElement(ProductListView, { state, dictionary: d, onRetry: () => {}, onLoadMore: () => {} }));
+    const view = (state: Parameters<typeof ProductListView>[0]['state']) => renderToStaticMarkup(createElement(ProductListView, { state, filters: NO_FILTERS, currency: 'CUP', dictionary: d, onRetry: () => {}, onLoadMore: () => {}, onFilter: () => {}, onCurrency: () => {} }));
     expect(view({ kind: 'loading' })).not.toContain('/products/new');
     // An empty list has it in its middle instead, once.
-    expect(view({ kind: 'ready', products: [], nextCursor: null, loadingMore: false, moreFailed: false }).match(/\/products\/new/g)).toHaveLength(1);
+    expect(view({ kind: 'ready', page: parseListBody({ data: [] })!, loadingMore: false, moreFailed: false }).match(/\/products\/new/g)).toHaveLength(1);
   });
 
   it('the detail offers Editar, Corregir costo original and Eliminar, as links (visiting the detail changes nothing)', async () => {

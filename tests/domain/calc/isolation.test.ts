@@ -220,7 +220,7 @@ describe('Isolation of src/domain/calc (ARC-CALC-1/2)', () => {
     const files = closure(prog, join(CALC_DIR, 'index.ts'));
     expect(files.filter((file) => !inside(CALC_DIR, file))).toEqual([]);
     expect(files.map((file) => relative(CALC_DIR, file))).toEqual(
-      ['conversion.ts', 'cost.ts', 'decimal.ts', 'index.ts', 'money.ts', 'pricing.ts', 'rounding.ts', 'valuation.ts', 'variation.ts'].sort(),
+      ['conversion.ts', 'cost.ts', 'decimal.ts', 'index.ts', 'money.ts', 'pricing.ts', 'rounding.ts', 'stock.ts', 'valuation.ts', 'variation.ts'].sort(),
     );
   });
 
