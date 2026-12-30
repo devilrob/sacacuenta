@@ -2,7 +2,7 @@
 
 SacaCuenta is a mobile-first web app for people who buy and sell goods connected to the Cuban market. It records what an item originally cost (USD, EUR, MLC, CAD, MXN, ZELLE, CLA and more) and keeps that cost unchanged. As exchange rates change, it shows today's replacement cost and a suggested selling price in CUP. The interface is in Spanish.
 
-Current version: 1.0.2, for Linux on amd64.
+Current version: 1.1.0, for Linux on amd64.
 
 > **Security update:** 1.0.1 fixes two problems in the admin area of 1.0.0. The admin password could appear in the page address, and signing out did not end the session. If you use the admin area, do not sign in to 1.0.0: read the [security advisory](https://github.com/devilrob/sacacuenta/releases/download/v1.0.1/SECURITY-ADVISORY.md) and follow the [upgrade instructions](https://github.com/devilrob/sacacuenta/releases/download/v1.0.2/UPGRADE.md).
 
@@ -11,16 +11,19 @@ Current version: 1.0.2, for Linux on amd64.
 You need Docker with Compose, and a reverse proxy with HTTPS for public use.
 
 ```bash
-docker pull ghcr.io/devilrob/sacacuenta:1.0.2
-docker tag ghcr.io/devilrob/sacacuenta:1.0.2 sacacuenta:1.0.2
+docker pull ghcr.io/devilrob/sacacuenta:1.1.0
+docker tag ghcr.io/devilrob/sacacuenta:1.1.0 sacacuenta:1.1.0
 ```
 
-Then follow [the runbook](docs/operations/RUNBOOK.md) for configuration, first deployment, upgrades and rollback. The settings you must provide:
+Then follow [the runbook](docs/operations/RUNBOOK.md) for configuration, first deployment, upgrades and rollback, or [PORTAINER.md](docs/operations/PORTAINER.md) if you use Portainer. **If you have 1.0.2, read [how to upgrade](docs/operations/UPGRADES.md#from-102-to-110) first.** The settings you must provide:
 
 | Setting | Purpose |
 |---|---|
 | `COOKIE_SECRET` | random secret of at least 32 bytes |
 | `RATE_PROVIDER` | `manual`, or `eltoque` |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH` | optional: the administrator. See [ADMINISTRATION.md](docs/operations/ADMINISTRATION.md) |
+| `ADMIN_TOTP_SECRET_FILE` | the administrator's second step, required when the Internet reaches the installation |
+| `ADMIN_ACCESS` | `private` if the Internet does not reach it |
 | `ELTOQUE_API_TOKEN_FILE` | only with `eltoque`: absolute path, inside the container, of a protected file with your own token from elTOQUE. It can be added or replaced without a restart |
 | `ELTOQUE_API_TOKEN` | the token itself, instead of the file. Set only one of the two |
 | `ELTOQUE_SYNC_INTERVAL_SECONDS` | optional: time between two synchronizations, 60 to 21600 (default 600; keep it in production) |
@@ -30,6 +33,7 @@ All data is in one Docker volume, mounted at `/data`. See [backup and restore](d
 
 ## Limits
 
+- One container for each database. [Measured limits](docs/operations/PERFORMANCE.md).
 - SacaCuenta takes from elTOQUE the currencies and payment methods it publishes. elTOQUE no longer publishes MLC: it needs a manual rate. Cryptocurrencies are not used.
 - Rates are for reference only.
 - Advertising is off in this release.

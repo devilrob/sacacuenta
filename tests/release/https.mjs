@@ -24,10 +24,12 @@ const at = { host: '127.0.0.1', port: TLS };
 const work = mkdtempSync(join(tmpdir(), 'sc-rel-'));
 const compose = (...args) => run('docker', ['compose', '-p', PROJECT, '--env-file', join(work, 'stack.env'), '-f', '-', ...args], { input: readFileSync(join(ROOT, 'docs/operations/portainer/compose.yaml')) });
 const app = () => docker('ps', '-q', '--filter', `label=com.docker.compose.project=${PROJECT}`);
+const MOUNTED = '/run/sacacuenta/admin-totp.key';
 const web = `${PROJECT}-nginx`;
-const secret = randomBytes(20);
-const base32 = [...secret].map((byte) => byte.toString(2).padStart(8, '0')).join('').match(/.{5}/g).map((bits) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'[parseInt(bits, 2)]).join('');
-const code = () => totpCode(secret, totpStep(Date.now()));
+const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+const seed20 = randomBytes(20);
+const base32 = [...seed20].map((byte) => byte.toString(2).padStart(8, '0')).join('').match(/.{5}/g).map((bits) => ALPHABET[parseInt(bits, 2)]).join('');
+const code = () => totpCode(seed20, totpStep(Date.now()));
 
 try {
   for (const dir of ['secrets', 'tls']) mkdirSync(join(work, dir), { mode: 0o755 });
@@ -37,7 +39,7 @@ try {
   chmodSync(join(work, 'tls/privkey.pem'), 0o644);
   const conf = readFileSync(join(ROOT, 'docs/operations/nginx/sacacuenta.conf'), 'utf8');
   writeFileSync(join(work, 'sacacuenta.conf'), conf.replace('server sacacuenta-app:3000;', 'server app:3000;'));
-  const env = { SACACUENTA_IMAGE: IMAGE, SACACUENTA_PUBLISH: `127.0.0.1:${DIRECT}`, SACACUENTA_SCRIPTS: join(ROOT, 'scripts'), SACACUENTA_SECRETS: join(work, 'secrets'), COOKIE_SECRET: randomBytes(32).toString('hex'), TRUST_PROXY: 'true', ADMIN_USERNAME: 'dueno', ADMIN_PASSWORD_HASH: `'${passwordHash()}'`, ADMIN_TOTP_SECRET_FILE: '/run/sacacuenta/admin-totp.key' };
+  const env = { SACACUENTA_IMAGE: IMAGE, SACACUENTA_PUBLISH: `127.0.0.1:${DIRECT}`, SACACUENTA_SCRIPTS: join(ROOT, 'scripts'), SACACUENTA_SECRETS: join(work, 'secrets'), COOKIE_SECRET: randomBytes(32).toString('hex'), TRUST_PROXY: 'true', ADMIN_USERNAME: 'dueno', ADMIN_PASSWORD_HASH: `'${passwordHash()}'`, ADMIN_TOTP_SECRET_FILE: MOUNTED };
   writeFileSync(join(work, 'stack.env'), Object.entries(env).map(([k, v]) => `${k}=${v}\n`).join(''));
   compose('up', '-d', '--pull', 'never');
   await ready(new Client(`http://127.0.0.1:${DIRECT}`));

@@ -107,6 +107,7 @@ image's `default.conf`, and install it as `/etc/nginx/conf.d/sacacuenta.conf`. N
 - The canonical-path step uses **named** captures (nginx percent-escapes numbered ones) and `absolute_redirect off` (so the client `Host` is never
   reflected into a `Location`). Up to 8 dirty runs are collapsed per response; a longer path takes one more 308.
 - `nginx -t` fails if the upstream host does not resolve (by design).
+- With nginx in a container on the same Docker network, run `nginx -s reload` after replacing the application's container: nginx keeps the address it found at start and answers 502 if it changed. With nginx on the host and `127.0.0.1:3000` this does not happen.
 
 Validated (reference image `nginx@sha256:552e7481ca93ffccd046aa658dbbed22caefbc09c66fa7cd247cbb90b8a5c609`, nginx 1.28.0): syntax check, and live
 requests from a client on an edge network through TLS to nginx to the real production application on an `--internal` network that publishes no port.

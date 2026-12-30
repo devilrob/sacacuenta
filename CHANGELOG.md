@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-30
+
+**Before you upgrade, if you use the administration:** set `ADMIN_TOTP_SECRET_FILE` (or `ADMIN_TOTP_SECRET`), or `ADMIN_ACCESS=private` if the Internet does not reach your installation. Without either, nobody can sign in to `/admin`; the rest of the site works. See [the upgrade instructions](docs/operations/UPGRADES.md#from-102-to-110).
+
 ### Added
 - elTOQUE API v2. SacaCuenta now takes from elTOQUE every currency and payment method it publishes, not only USD.
 - `/admin/eltoque`: state of the connection, connection test, synchronization on demand, reported request limit, recent errors, and the currencies elTOQUE publishes. A new currency is not public until the administrator activates it.
@@ -27,10 +31,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - Second step to sign in to the administration: a six-digit code of any authenticator application (`ADMIN_TOTP_SECRET` or `ADMIN_TOTP_SECRET_FILE`). A code works once.
 - `/admin/security`: open sessions, closing the others, failed sign-ins and the log of changes. `/admin/system`: version, database, free space, last backup and limits.
 - `scripts/backup.sh` leaves the result of each run in the data directory, and the panel tells a verified backup, a failed one and an unknown state apart. It warns after 48 hours without a verified one.
+- Example of a Portainer stack, [PORTAINER.md](docs/operations/PORTAINER.md), and [measured limits](docs/operations/PERFORMANCE.md).
 - Setting a manual rate replaces the one of the same currency and use in one step. Before removing one, the panel says which rate the site will use.
 
 ### Changed
-- **Before you upgrade, if you use the administration:** set `ADMIN_TOTP_SECRET_FILE` (or `ADMIN_TOTP_SECRET`), or `ADMIN_ACCESS=private` if the Internet does not reach your installation. Without either, nobody can sign in to `/admin`; the rest of the site works.
 - Starting the application, or changing the administrator's user, password or second step, closes every administrator session.
 - The end date of a manual rate is written and read in the time of Havana, not in the time zone of the browser.
 - `GET /api/admin/metrics` has only totals of usage, and none when fewer than five browsers were active in 30 days. The state of the server is in `GET /api/admin/system`.
@@ -54,6 +58,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - After a rejected token, automatic requests stop until the token changes or a connection test works.
 
 ### Fixed
+- The data comparison of the runbook took every table that gained a column for a changed one.
 - Changing the currency or the date of a purchase, in a new product or in "Corregir costo original", kept the previous rate and saved a wrong cost. The rate now goes with its currency and its date: when either changes, or when a calculation is saved, only a rate that its source dates on that day in Havana is filled in. An older one is offered with its origin and date, and is used only if the reader confirms it.
 - A currency with digits in its code, activated by the administrator, could not be used in a calculation, and a product with it could not be read.
 
