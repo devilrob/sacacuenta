@@ -1,6 +1,6 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import { ROUNDING_MODES, type AmountBasis, type MarginMode, type RoundingMode } from '../../domain/calc';
-import { INVENTORY_LIMITS, USER_RATE_SNAPSHOT_SOURCE, type CalendarDate, type EntityId } from '../../domain/inventory/model';
+import { INVENTORY_LIMITS, PERSONAL_RATE_SNAPSHOT_SOURCE, USER_RATE_SNAPSHOT_SOURCE, type AcquisitionRateSnapshot, type CalendarDate, type EntityId } from '../../domain/inventory/model';
 import { ACQUISITION_BASIS_FIELDS, CorrectionReasonInvalidError, PRODUCT_PATCH_FIELDS, normalizeCorrectionReason } from '../../domain/inventory/mutations';
 import { INVENTORY_LIST_LIMITS, type InventoryListQuery, type NewAcquisition, type NewAdditionalCost, type NewProduct, type ProductPatch } from '../../domain/inventory/repository';
 import type { CurrencyCode } from '../../domain/rates/currencies';
@@ -20,8 +20,10 @@ import { isAcceptedCurrency } from '../rates/currencies';
  *   through a correction, ARC-COST-3).
  * - Creation defaults (service defaults, no DB defaults): `marginMode` `MARKUP_ON_COST`, `roundingMode`
  *   `HALF_UP` and `roundingStep` `1`, `notes` `null`, no additional costs. `amountBasis` has no default.
- * - A rate snapshot typed at the boundary is a user rate (`source: "user"`, `isMock: false`, ARC-ENT-9); a CUP
- *   purchase has none (ARC-COST-9). Rates are never read here.
+ * - The origin of a rate snapshot is never taken from the body. It may bring a `reference` that the server gave with a
+ *   rate of the site, `recordedIn` (the acquisition version that already has it) or `personal: true` (the reader's own);
+ *   whoever calls verifies the first two, and what is not verified is `source: "user"`, unknown. A CUP purchase has no
+ *   snapshot (ARC-COST-9). Rates are never read here.
  */
 
 export type FieldIssueCode =
@@ -244,10 +246,32 @@ class Issues {
 /* ------------------------------------------------------------------------------------------------------------------ */
 
 const ACQUISITION_FIELDS = ['purchaseAmount', 'purchaseCurrency', 'amountBasis', 'quantityPurchased', 'purchasedAt', 'rateSnapshot'] as const;
-const RATE_SNAPSHOT_FIELDS = ['cupPerUnit'] as const;
+const RATE_SNAPSHOT_FIELDS = ['cupPerUnit', 'reference', 'recordedIn', 'personal'] as const;
+const MAX_REFERENCE_LENGTH = 1024;
 const ADDITIONAL_COST_FIELDS = ['label', 'amount', 'currency', 'basis'] as const;
 
-function acquisitionOf(issues: Issues, raw: unknown, path: string, now: Date): NewAcquisition | undefined {
+/** What a body says about the origin of its rate. It is a claim: only the caller can verify it. */
+export type RateClaim = { readonly kind: 'reference'; readonly reference: string } | { readonly kind: 'recordedIn'; readonly acquisitionId: EntityId };
+/** The verified snapshot for a claim, or `null` when it does not hold. */
+export type RateVerifier = (claim: RateClaim, purchase: { readonly currency: CurrencyCode; readonly cupPerUnit: string; readonly purchasedAt: CalendarDate }) => AcquisitionRateSnapshot | null;
+const NOTHING_VERIFIED: RateVerifier = () => null;
+
+type RateOrigin = RateClaim | { readonly kind: 'personal' } | { readonly kind: 'none' };
+
+/** The one origin a snapshot claims; two at once contradict each other. */
+function rateOriginOf(issues: Issues, snapshot: Json, path: string): RateOrigin | undefined {
+  const claimed = ['reference', 'recordedIn', 'personal'].filter((key) => has(snapshot, key));
+  if (claimed.length === 0) return { kind: 'none' };
+  if (claimed.length > 1) return issues.fail(path, 'INVALID_FORMAT');
+  const key = claimed[0] as string;
+  const value = snapshot[key];
+  if (key === 'personal') return value === true ? { kind: 'personal' } : issues.wrongType(join(path, key));
+  if (typeof value !== 'string') return issues.wrongType(join(path, key));
+  if (value.length > MAX_REFERENCE_LENGTH) return issues.fail(join(path, key), 'TOO_LONG');
+  return key === 'reference' ? { kind: 'reference', reference: value } : { kind: 'recordedIn', acquisitionId: value };
+}
+
+function acquisitionOf(issues: Issues, raw: unknown, path: string, now: Date, verify: RateVerifier): NewAcquisition | undefined {
   const object = issues.object(raw, path);
   if (object === undefined) return undefined;
   issues.unknown(object, path, ACQUISITION_FIELDS);
@@ -273,6 +297,7 @@ function acquisitionOf(issues: Issues, raw: unknown, path: string, now: Date): N
   }
 
   let cupPerUnit: string | null | undefined = null;
+  let origin: RateOrigin | undefined = { kind: 'none' };
   const rawSnapshot = issues.field(object, path, 'rateSnapshot', false);
   if (rawSnapshot !== undefined && rawSnapshot !== null) {
     cupPerUnit = undefined;
@@ -281,6 +306,7 @@ function acquisitionOf(issues: Issues, raw: unknown, path: string, now: Date): N
       issues.unknown(snapshot, at('rateSnapshot'), RATE_SNAPSHOT_FIELDS);
       const rawRate = issues.field(snapshot, at('rateSnapshot'), 'cupPerUnit', true);
       cupPerUnit = rawRate === undefined ? undefined : issues.decimal(rawRate, join(at('rateSnapshot'), 'cupPerUnit'), RATE);
+      origin = rateOriginOf(issues, snapshot, at('rateSnapshot'));
     }
     // ARC-COST-9: a CUP purchase has no snapshot (the rate is 1 by definition).
     if (purchaseCurrency === 'CUP') issues.wrongType(at('rateSnapshot'));
@@ -292,17 +318,23 @@ function acquisitionOf(issues: Issues, raw: unknown, path: string, now: Date): N
     amountBasis === undefined ||
     quantityPurchased === undefined ||
     purchasedAt === undefined ||
-    cupPerUnit === undefined
+    cupPerUnit === undefined ||
+    origin === undefined
   ) {
     return undefined;
   }
+  const snapshotOf = (rate: string, from: RateOrigin): AcquisitionRateSnapshot => {
+    const unverified = (source: string): AcquisitionRateSnapshot => ({ cupPerUnit: rate, source, isMock: false });
+    if (from.kind === 'personal') return unverified(PERSONAL_RATE_SNAPSHOT_SOURCE);
+    return (from.kind === 'none' ? null : verify(from, { currency: purchaseCurrency, cupPerUnit: rate, purchasedAt })) ?? unverified(USER_RATE_SNAPSHOT_SOURCE);
+  };
   return {
     purchaseAmount,
     purchaseCurrency,
     amountBasis,
     quantityPurchased,
     purchasedAt,
-    rateSnapshot: cupPerUnit === null ? null : { cupPerUnit, source: USER_RATE_SNAPSHOT_SOURCE, isMock: false },
+    rateSnapshot: cupPerUnit === null ? null : snapshotOf(cupPerUnit, origin),
   };
 }
 
@@ -364,7 +396,7 @@ const CREATE_FIELDS = [
   'additionalCosts',
 ] as const;
 
-export function parseCreateProduct(body: unknown, now: Date): SchemaResult<NewProduct> {
+export function parseCreateProduct(body: unknown, now: Date, verify: RateVerifier = NOTHING_VERIFIED): SchemaResult<NewProduct> {
   const issues = new Issues();
   const object = rootObject(issues, body);
   if (object === undefined) return issues.result(() => undefined as never);
@@ -385,7 +417,7 @@ export function parseCreateProduct(body: unknown, now: Date): SchemaResult<NewPr
   const rawStep = issues.field(object, '', 'roundingStep', false);
   const roundingStep = rawStep === undefined ? PRODUCT_CREATION_DEFAULTS.roundingStep : issues.decimal(rawStep, 'roundingStep', ROUNDING_STEP);
   const rawAcquisition = issues.field(object, '', 'acquisition', true);
-  const acquisition = rawAcquisition === undefined ? undefined : acquisitionOf(issues, rawAcquisition, 'acquisition', now);
+  const acquisition = rawAcquisition === undefined ? undefined : acquisitionOf(issues, rawAcquisition, 'acquisition', now, verify);
   const rawCosts = issues.field(object, '', 'additionalCosts', false);
   const additionalCosts = rawCosts === undefined ? [] : additionalCostsOf(issues, rawCosts, 'additionalCosts');
 
@@ -474,13 +506,13 @@ export interface CorrectionRequest {
 const CORRECTION_FIELDS = ['acquisition', 'reason'] as const;
 
 /** A correction: the complete new acquisition basis plus a mandatory reason, validated by the domain rule itself. */
-export function parseCorrection(body: unknown, now: Date): SchemaResult<CorrectionRequest> {
+export function parseCorrection(body: unknown, now: Date, verify: RateVerifier = NOTHING_VERIFIED): SchemaResult<CorrectionRequest> {
   const issues = new Issues();
   const object = rootObject(issues, body);
   if (object === undefined) return issues.result(() => undefined as never);
   issues.unknown(object, '', CORRECTION_FIELDS);
   const rawAcquisition = issues.field(object, '', 'acquisition', true);
-  const acquisition = rawAcquisition === undefined ? undefined : acquisitionOf(issues, rawAcquisition, 'acquisition', now);
+  const acquisition = rawAcquisition === undefined ? undefined : acquisitionOf(issues, rawAcquisition, 'acquisition', now, verify);
   let reason: string | undefined;
   const rawReason = issues.field(object, '', 'reason', true);
   if (rawReason !== undefined) {

@@ -311,6 +311,7 @@ describe('Composition boundary (ARC-LAYER-2/3, ARC-DB-4, ARC-CFG-1)', () => {
       '../providers/eltoque',
       '../providers/mock',
       './currencies',
+      './reference', // milestone 3: what lets the server recognise its own rate later
       './service',
       './simulation',
       './stored-service',

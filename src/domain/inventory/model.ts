@@ -49,10 +49,12 @@ export interface Product {
 export interface AcquisitionRateSnapshot {
   /** CUP per unit of `purchaseCurrency` at acquisition; rate grammar. */
   readonly cupPerUnit: VerbatimDecimal;
-  /** `user` (typed by the user) or the resolved rate's `source`. */
+  /** The source of a rate of the site that the server verified, `personal` for the reader's own, or `user` when the origin is unknown. */
   readonly source: string;
-  /** Always `false` for a `user` snapshot. */
+  /** Always `false` for a `user` or `personal` snapshot. */
   readonly isMock: boolean;
+  /** When its source dates it; only for a verified rate of the site. */
+  readonly observedAt?: Timestamp;
 }
 
 /** ARC-ENT-9 `product_acquisition_versions`: the historical basis, APPEND-ONLY (ARC-COST-3/8). */
@@ -93,8 +95,10 @@ export interface AdditionalCost {
 
 /** The first acquisition version number (ARC-COST-8). */
 export const FIRST_ACQUISITION_VERSION = 1;
-/** `rate_snapshot_source` of a rate typed by the user (ARC-ENT-9). */
+/** `rate_snapshot_source` of a rate whose origin nobody verified, as every one saved before origins were recorded. */
 export const USER_RATE_SNAPSHOT_SOURCE = 'user';
+/** `rate_snapshot_source` of the reader's own rate, when they said that it is theirs. */
+export const PERSONAL_RATE_SNAPSHOT_SOURCE = 'personal';
 
 /** Storage limits shared with the `0004_inventory.sql` CHECK constraints (ARC-ENT-8/9/10, ARC-NUM-3). */
 export const INVENTORY_LIMITS = Object.freeze({

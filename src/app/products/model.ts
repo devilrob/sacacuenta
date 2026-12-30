@@ -2,7 +2,7 @@
 import { compareDecimal, parseDecimal, toNumberForDisplay } from '../../domain/calc';
 import type { Dictionary } from '../../i18n';
 import { formatAmount, formatDecimalText, formatSignedAmount, formatWhole } from '../../i18n/number';
-import { rateAttribution, rateOrigin, rateTag, shownStatus, type RateAttribution, type RateTone, type RateView } from '../../ui/rates/model';
+import { formatObservedAt, rateAttribution, rateOrigin, rateTag, shownStatus, type RateAttribution, type RateTone, type RateView } from '../../ui/rates/model';
 
 /**
  * Product screens: reading the EXISTING product API (representation + `valuation`, ARC-ENT-11)
@@ -29,7 +29,7 @@ export type ApiHistorical = {
   amountBasis: AmountBasis;
   quantityPurchased: number;
   purchasedAt: string;
-  rateSnapshot: { cupPerUnit: string; source: string; isMock: boolean } | null;
+  rateSnapshot: { cupPerUnit: string; source: string; isMock: boolean; observedAt?: string } | null;
   version: number;
   corrected: boolean;
   historicalBasisCup: string | null;
@@ -172,12 +172,12 @@ function formatDate(date: string): string {
 
 
 /**
- * Provenance of the ACQUISITION snapshot. Only what the record itself proves is stated: mock data and a manual rate keep their labels, and a
- * provider's rate has its attribution. The product API writes `user` for every rate saved with a purchase, typed by the user or brought from the
- * calculator, so `user` does not prove a personal rate: it gets the neutral label, as any other source does, never a personal or rate-provider claim. The snapshot value itself is always shown.
+ * Provenance of the ACQUISITION snapshot. Only what the record itself proves is stated: mock data, a manual rate and the reader's own keep their
+ * labels, and a provider's rate has its attribution. `user` is a rate whose origin nobody verified, as every one saved before origins were recorded: it
+ * gets the neutral label, as any other source does, never a personal or rate-provider claim. The snapshot value itself is always shown.
  */
 const snapshotSourceLabel = (source: string, isMock: boolean, d: Dictionary): string | null =>
-  isMock ? d.rateSource.mock : source === 'manual' ? d.rateSource.manual : rateAttribution(source, isMock, d) === null ? d.products.snapshotRecorded : null;
+  isMock ? d.rateSource.mock : source === 'manual' ? d.rateSource.manual : source === 'personal' ? d.rateSource.user : rateAttribution(source, isMock, d) === null ? d.products.snapshotRecorded : null;
 
 /* ------------------------------------------------------------------------------------------------------------------ */
 /* View models                                                                                                         */
@@ -286,8 +286,8 @@ export function toCardView(product: ApiProduct, d: Dictionary): CardView {
 /** The recorded snapshot value (every digit, ARC-NUM-8), with its provenance when the record proves it and a neutral label when it does not. */
 function snapshotText(snapshot: NonNullable<ApiHistorical['rateSnapshot']>, d: Dictionary): string {
   const provenance = snapshotSourceLabel(snapshot.source, snapshot.isMock, d);
-  const value = `${formatDecimalText(snapshot.cupPerUnit)} ${d.rates.unit}`;
-  return provenance === null ? value : `${value} · ${provenance}`;
+  const dated = snapshot.observedAt === undefined ? null : formatObservedAt(snapshot.observedAt, d.rates);
+  return [`${formatDecimalText(snapshot.cupPerUnit)} ${d.rates.unit}`, dated, provenance].filter((part) => part !== null).join(' · ');
 }
 
 /** The historical block, from `valuation.historical` ONLY (ARC-COST-1): never from current rates or current figures. */

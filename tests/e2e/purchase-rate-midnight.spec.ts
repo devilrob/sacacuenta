@@ -102,17 +102,17 @@ const pass = (page: Page, minutes: number) => page.clock.fastForward(minutes * M
 type Purchase = { purchaseCurrency: string; purchasedAt: string; rateSnapshot: { cupPerUnit: string; source: string } | null; historicalBasisCup: string | null; version: number };
 const purchaseAt = async (page: Page, path: string, on = server): Promise<Purchase> => ((await (await page.request.get(`${on.baseURL}/api${path}`)).json()) as { data: { valuation: { historical: Purchase } } }).data.valuation.historical;
 
-/** What was saved, in the API and, with the neutral label, on the page before and after a reload. */
-async function expectSaved(page: Page, expected: { code: string; day: string; rate: string | null; basis: string }, on = server): Promise<void> {
+/** What was saved, in the API and, with the origin that the server verified, on the page before and after a reload. In these tests elTOQUE has no MXN, so that one is always personal. */
+async function expectSaved(page: Page, expected: { code: string; day: string; rate: string | null; basis: string; simulated?: true }, on = server): Promise<void> {
   await page.waitForURL(/\/products\/[0-9a-f-]{36}$/);
+  const personal = expected.code === 'MXN';
   expect(await purchaseAt(page, new URL(page.url()).pathname, on)).toMatchObject({
-    purchaseCurrency: expected.code, purchasedAt: expected.day, historicalBasisCup: expected.basis, rateSnapshot: expected.rate === null ? null : { cupPerUnit: expected.rate, source: 'user' },
+    purchaseCurrency: expected.code, purchasedAt: expected.day, historicalBasisCup: expected.basis, rateSnapshot: expected.rate === null ? null : { cupPerUnit: expected.rate, source: personal ? 'personal' : 'eltoque', isMock: expected.simulated === true },
   });
   const block = page.locator('section.product-block--historical');
   for (let visit = 0; visit < 2; visit += 1) {
-    if (expected.rate === null) await expect(block).not.toContainText(d.products.snapshotRecorded);
-    else await expect(block).toContainText(d.products.snapshotRecorded);
-    await expect(block).not.toContainText(/Tasa personal|Tasa manual|elTOQUE/);
+    if (expected.rate !== null) await expect(block).toContainText(expected.simulated ? d.rateSource.mock : personal ? d.rateSource.user : 'Fuente: elTOQUE');
+    await expect(block).not.toContainText(expected.rate === null ? /Tasa (?!de ese día)|elTOQUE/ : personal ? /Tasa registrada|Tasa manual|elTOQUE/ : /Tasa registrada|Tasa manual|Tasa personal/);
     await page.reload();
   }
 }
@@ -302,7 +302,7 @@ test.describe('across midnight in Havana', () => {
     await toProduct(page);
     await expect(rate(page)).toHaveValue('501');
     await save(page).click();
-    await expectSaved(page, { code: 'USD', day: TODAY, rate: '501', basis: '10020' }, fresh);
+    await expectSaved(page, { code: 'USD', day: TODAY, rate: '501', basis: '10020', simulated: true }, fresh);
     const context = await browser.newContext();
     const late = await context.newPage();
     await clockAt(late, 10);
@@ -312,7 +312,7 @@ test.describe('across midnight in Havana', () => {
     await expect(rate(late)).toHaveValue('');
     await confirm(late, '501').click();
     await save(late).click();
-    await expectSaved(late, { code: 'USD', day: TOMORROW, rate: '501', basis: '10020' }, fresh);
+    await expectSaved(late, { code: 'USD', day: TOMORROW, rate: '501', basis: '10020', simulated: true }, fresh);
     await context.close();
   });
 });

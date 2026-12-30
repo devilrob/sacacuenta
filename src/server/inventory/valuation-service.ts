@@ -94,7 +94,7 @@ interface ProductRepresentation {
     readonly amountBasis: AmountBasis;
     readonly quantityPurchased: number;
     readonly purchasedAt: string;
-    readonly rateSnapshot: { readonly cupPerUnit: string; readonly source: string; readonly isMock: boolean } | null;
+    readonly rateSnapshot: { readonly cupPerUnit: string; readonly source: string; readonly isMock: boolean; readonly observedAt?: string } | null;
   };
   readonly additionalCosts: readonly {
     readonly label: string;

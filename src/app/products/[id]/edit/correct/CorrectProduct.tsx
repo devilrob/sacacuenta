@@ -8,15 +8,15 @@ import type { Dictionary } from '../../../../../i18n';
 import { FormNote } from '../../../../../ui/products/forms';
 import { AcquisitionFields, LoadState, ReasonField, SubmitArea, type FieldsContext } from '../../../new/FormFields';
 import {
-  correctionInitialValues,
+  correctionInitialState,
   correctionRequest,
   createSubmission,
   currentAcquisitionOf,
   fill,
   formReducer,
-  initialState,
   lacksRate,
   productPage,
+  rateOriginClaim,
   type CurrentAcquisition,
   type FormAction,
   type FormState,
@@ -74,12 +74,12 @@ export function CorrectProductView({ target, state, dispatch, prefix, currencies
 
 function CorrectForm({ target, currencies, siteRates, dictionary }: { target: CorrectionTarget; currencies: readonly string[]; siteRates: SiteRates; dictionary: Dictionary }) {
   const router = useRouter();
-  const [state, dispatch] = useReducer(formReducer, target.current, (current) => initialState(correctionInitialValues(current)));
+  const [state, dispatch] = useReducer(formReducer, target.current, correctionInitialState);
   const [submission] = useState(() => createSubmission(fetch, dispatch, () => router.push(productPage(target.id))));
   const prefix = useId();
   const submit = () => {
     if (lacksRate(state)) dispatch({ type: 'rateMissing' });
-    else submission.submit(correctionRequest(target.id, state.values));
+    else submission.submit(correctionRequest(target.id, state.values, rateOriginClaim(state)));
   };
   return (
     <CorrectProductView

@@ -73,8 +73,15 @@ describe('Product detail: the recorded acquisition snapshot', () => {
     expect(hist.match(/<a [^>]*>([^<]*)<\/a>/)?.[1]).toBe('elTOQUE');
   });
 
+  it('says when its source dated a verified rate, in Havana time', () => {
+    const dated = (source: string) => toHistoricalView(product({ ...snap(source)!, observedAt: '2030-01-10T15:30:00.000Z' }, { source: null, status: 'UNAVAILABLE' }).valuation!.historical, d);
+    expect(dated('eltoque')).toMatchObject({ snapshot: '690 CUP · 10/01/2030, 10:30 (hora de La Habana)', snapshotAttribution: { name: 'elTOQUE' } });
+    expect(dated('manual').snapshot).toBe('690 CUP · 10/01/2030, 10:30 (hora de La Habana) · Tasa manual');
+  });
+
   it.each([
     ['user (P06T04-B-001)', snap('user'), p.snapshotRecorded],
+    ['the reader\'s own', snap('personal'), d.rateSource.user],
     ['manual', snap('manual'), d.rateSource.manual],
     ['mock', snap('mock', true), d.rateSource.mock],
     ['another source', snap('something-new'), p.snapshotRecorded],

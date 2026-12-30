@@ -17,6 +17,7 @@ import { EltoqueClient } from '../providers/eltoque';
 import { MockRateProvider } from '../providers/mock';
 import { currentRequestId, logger, logLegacyLine } from '../log';
 import { quotableCodes } from './currencies';
+import { referenceOf } from './reference';
 import { createRateService, type ObservableRateService, type RateService, type RateServiceClock, type RateServiceIdGenerator, type RefreshRecord } from './service';
 import { createStoredRateService } from './stored-service';
 import { isSimulatedServer } from './simulation';
@@ -248,6 +249,14 @@ function toApiRate(rate: ResolvedRate): ApiRate {
 /** The rates the public site offers, as every answer gives them: without the ones an administrator hides. */
 export const publicRates = (rates: readonly ResolvedRate[]): ApiRate[] => rates.filter((rate) => rate.hidden !== true).map(toApiRate);
 
+/** The rate with what lets the server recognise it later. Only a rate that a price can use, and whose origin is known, has one. */
+function referenced(rate: ApiRate, now: Date): ApiRate & { readonly reference?: string } {
+  const { code, cupPerUnit, source, isMock, observedAt, status } = rate;
+  if (cupPerUnit === null || source === null || observedAt === null || (status !== 'FRESH' && status !== 'STALE')) return rate;
+  const reference = referenceOf({ code, cupPerUnit, source, isMock, observedAt }, { now });
+  return reference === null ? rate : { ...rate, reference };
+}
+
 /** ARC-RATE-10: `UNAVAILABLE` when no code resolves; `OK` when every code is FRESH primary data and the last refresh did not fail; else `DEGRADED`. */
 export function providerStatus(rates: readonly ResolvedRate[], lastRefresh: RefreshRecord | null): ProviderStatus {
   if (rates.every((rate) => rate.status === 'UNAVAILABLE')) return 'UNAVAILABLE';
@@ -293,6 +302,8 @@ export interface RatesHttpOptions {
   /** One redacted JSON line per failed request (never a message, path or cause). Defaults to stderr. */
   readonly log?: (line: string) => void;
   readonly requestId?: () => string;
+  /** Adds `reference` to every usable rate, for a page that can save a purchase with it (`./reference`). `GET /api/rates` does not. */
+  readonly withReferences?: boolean;
 }
 
 /** Every method other than GET answers `405 METHOD_NOT_ALLOWED` with `Allow: GET` (ARC-API-6). */
@@ -320,10 +331,11 @@ export async function handleRatesRequest(options: RatesHttpOptions = {}): Promis
     const service = options.service ?? defaultRateService();
     const resolved = await service.getRates();
     const rates = resolved.filter((rate) => rate.hidden !== true);
-    const generatedAt = (options.clock ?? systemClock).now().toISOString();
+    const now = (options.clock ?? systemClock).now();
+    const generatedAt = now.toISOString();
     return jsonResponse(
       {
-        data: { rates: publicRates(resolved) },
+        data: { rates: options.withReferences === true ? publicRates(resolved).map((rate) => referenced(rate, now)) : publicRates(resolved) },
         meta: { providerStatus: providerStatus(rates, service.lastRefresh()), generatedAt, anyMock: rates.some((rate) => rate.isMock), ...(options.service === undefined && isSimulatedServer() ? { simulated: true } : {}) },
       },
       200,

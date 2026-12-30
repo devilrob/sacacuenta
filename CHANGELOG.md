@@ -24,7 +24,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - The result of a synchronization counts apart the entries received, the rates accepted, and the entries discarded because they were damaged or their currency came more than once.
 
 ### Changed
-- The rate saved with a purchase is told as "Tasa registrada en la compra" when its origin was not recorded.
+- The rate saved with a purchase keeps where it came from, verified by the server: elTOQUE, a manual rate of the site, the visitor's own, or test data, with the date of the rate when it is one of the site. Each correction keeps its own. A rate saved before this, or one the server could not verify, is told as "Tasa registrada en la compra". See [PURCHASE_RATES.md](docs/operations/PURCHASE_RATES.md), also about elTOQUE's data.
 - `/` was the list of rates, which is now at `/rates`. `/calculator` still works and shows the same page as `/`.
 - The calculator says "Recargo sobre el costo" and "Margen sobre la venta", with an example of each. It starts with 30 % and rounds to 1 CUP; extras and rounding are folded away.
 - The product list and the product page show what replacing the product costs today, how much that changed since the purchase, and the profit per unit.
@@ -45,7 +45,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 ### Removed
 - elTOQUE API v1.
 
-The database gets three new tables (migrations 0011 to 0015). To go back to 1.0.2, restore a backup made before the upgrade.
+The database gets three new tables (migrations 0011 to 0016). To go back to 1.0.2, restore a backup made before the upgrade.
 
 ## [1.0.2] - 2026-12-26
 

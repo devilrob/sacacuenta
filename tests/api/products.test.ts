@@ -1105,6 +1105,7 @@ describe('Literal storage, errors and scope (ARC-SEC-7, ARC-API-2/5/6/8, CR-5)',
       '../db/inventory-repository',
       '../identity/http',
       '../log', //
+      './rate-origin', // milestone 3: who verifies the origin of a purchase rate
       './schemas',
       'node:crypto',
     ]);

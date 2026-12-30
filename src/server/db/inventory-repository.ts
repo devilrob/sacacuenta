@@ -273,8 +273,9 @@ function insertAcquisition(
     `INSERT INTO product_acquisition_versions (id, product_id, version, supersedes_id, purchase_amount,
                                                purchase_currency, amount_basis, quantity_purchased, purchased_at,
                                                rate_snapshot_cup_per_unit, rate_snapshot_source,
-                                               rate_snapshot_is_mock, correction_reason, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                                               rate_snapshot_is_mock, rate_snapshot_observed_at,
+                                               correction_reason, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
     productId,
     version,
@@ -287,6 +288,7 @@ function insertAcquisition(
     acquisition.rateSnapshot?.cupPerUnit ?? null,
     acquisition.rateSnapshot?.source ?? null,
     acquisition.rateSnapshot?.isMock === true ? 1 : 0,
+    acquisition.rateSnapshot?.observedAt ?? null,
     correctionReason,
     now,
   );
@@ -433,6 +435,7 @@ function toAcquisitionVersion(row: SqlRow): AcquisitionVersion {
     rate_snapshot_cup_per_unit: cupPerUnit,
     rate_snapshot_source: source,
     rate_snapshot_is_mock: isMock,
+    rate_snapshot_observed_at: observedAt,
     correction_reason: correctionReason,
     created_at: createdAt,
   } = row;
@@ -449,6 +452,7 @@ function toAcquisitionVersion(row: SqlRow): AcquisitionVersion {
     || (cupPerUnit !== null && typeof cupPerUnit !== 'string')
     || (source !== null && typeof source !== 'string')
     || (isMock !== 0 && isMock !== 1)
+    || (observedAt !== null && typeof observedAt !== 'string')
     || (correctionReason !== null && typeof correctionReason !== 'string')
     || typeof createdAt !== 'string'
   ) {
@@ -464,7 +468,7 @@ function toAcquisitionVersion(row: SqlRow): AcquisitionVersion {
     amountBasis: amountBasis as AmountBasis,
     quantityPurchased,
     purchasedAt,
-    rateSnapshot: cupPerUnit === null || source === null ? null : { cupPerUnit, source, isMock: isMock === 1 },
+    rateSnapshot: cupPerUnit === null || source === null ? null : { cupPerUnit, source, isMock: isMock === 1, ...(observedAt === null ? {} : { observedAt }) },
     correctionReason,
     createdAt,
   };

@@ -115,8 +115,8 @@ test('a personal rate stays in its calculation and its product: public rates, ot
   await page.getByLabel(f.quantityPurchasedLabel).fill('1');
   await page.getByRole('button', { name: f.submitCreate }).click();
   await page.waitForURL(/\/products\/[0-9a-f-]{36}$/);
-  await expect(page.locator('section.product-block--historical')).toContainText('25 CUP · Tasa registrada en la compra');
-  await expect(page.locator('.product-detail')).not.toContainText(d.rateSource.user);
+  await expect(page.locator('section.product-block--historical')).toContainText('25 CUP · Tasa personal');
+  await expect(page.locator('section.product-block--current')).not.toContainText(d.rateSource.user);
   // It is the rate of the purchase: today's price still needs a rate of the site.
   await expect(page.locator('section.product-block--current')).toContainText(d.products.statusUnavailable.replace('{0}', 'MXN'));
   await expect(page.locator('.equivalents')).toHaveCount(0);
@@ -135,7 +135,7 @@ test('a personal rate stays in its calculation and its product: public rates, ot
   await context.close();
 });
 
-test('a rate of the site saved from the calculator is not told as personal, nor as anybody else\'s', async ({ page }) => {
+test('a rate of the site saved from the calculator keeps its verified source and date, and is not told as personal', async ({ page }) => {
   await page.clock.install({ time: Date.now() - 7 * HOUR * 1000 }); // a purchase of the day of the rate, at any hour
   await open(page, '/');
   await page.getByLabel(c.amountLabel).fill('12,50');
@@ -147,8 +147,8 @@ test('a rate of the site saved from the calculator is not told as personal, nor 
   await page.getByRole('button', { name: f.submitCreate }).click();
   await page.waitForURL(/\/products\/[0-9a-f-]{36}$/);
   const purchase = page.locator('section.product-block--historical');
-  await expect(purchase).toContainText('500 CUP · Tasa registrada en la compra');
-  await expect(purchase).not.toContainText(/Tasa personal|Tasa manual|elTOQUE/);
+  await expect(purchase).toContainText(/500 CUP · \d\d\/\d\d\/\d{4}, \d\d:\d\d \(hora de La Habana\) Fuente: elTOQUE · Tasas referenciales/);
+  await expect(purchase).not.toContainText(/Tasa personal|Tasa manual|Tasa registrada/);
 });
 
 test('copies the prices with what must be known of each rate, and says so; a new price can be copied again', async ({ browser }) => {

@@ -165,7 +165,7 @@ test('change the mock rate (temporary fixture + restart): the suggested price ch
   // The API agrees with what is shown (the UI computes nothing, ARC-CALC-6).
   const api = await (await page.request.get(`${server.baseURL}/api${productPath}`)).json();
   expect(api.data.valuation.current.suggestedPrice.price).toBe(priceAfter);
-  expect(api.data.valuation.historical.rateSnapshot).toMatchObject({ cupPerUnit: '700.00', source: 'user' });
+  expect(api.data.valuation.historical.rateSnapshot).toMatchObject({ cupPerUnit: '700.00', source: 'personal' });
   await page.goto(`${server.baseURL}/rates`);
   await expect(page.locator('.rates-banner')).toContainText(d.rates.mockBanner);
   evidence('rateChange', { usdBefore: oldRate, usdAfter: '800.00', priceBefore, priceAfter, historicalUnchanged: true, historicalSnapshot: api.data.valuation.historical.rateSnapshot, mockBanner: true });

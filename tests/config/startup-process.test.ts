@@ -784,6 +784,7 @@ describe('startup migrations before serving (ARC-DB-2, ARC-OBS-3)', () => {
       { id: 13, name: 'provider_sync_state', checksum: migrateOnStartupChecksum('0013_provider_sync_state.sql') },
       { id: 14, name: 'withdrawal_provenance', checksum: migrateOnStartupChecksum('0014_withdrawal_provenance.sql') },
       { id: 15, name: 'observation_provenance', checksum: migrateOnStartupChecksum('0015_observation_provenance.sql') },
+      { id: 16, name: 'purchase_rate_provenance', checksum: migrateOnStartupChecksum('0016_purchase_rate_provenance.sql') },
     ]);
     const ready = await request(port, '/ready');
     expect(ready.status).toBe(200);

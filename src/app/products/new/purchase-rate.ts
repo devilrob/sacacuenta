@@ -18,6 +18,8 @@ export type PurchaseQuote = Pick<RateView, 'code' | 'source' | 'isMock' | 'isFal
   readonly observedAt: string;
   /** `null` for a rate that the reader wrote. */
   readonly retrievedAt: string | null;
+  /** What the site gave with its rate, for the server to recognise it. */
+  readonly reference?: string;
 };
 
 /** The rates of the site as a page got them. */
@@ -28,8 +30,8 @@ export const NO_SITE_RATES: SiteRates = { rates: [], retrievedAt: null };
 export function siteQuote(currency: string, { rates, retrievedAt }: SiteRates): PurchaseQuote | null {
   const rate = rates.find(({ code }) => code === currency);
   if (rate === undefined || !isUsable(rate) || rate.cupPerUnit === null || !rate.observedAt) return null;
-  const { code, cupPerUnit, observedAt, source, isMock, isFallback } = rate;
-  return { code, cupPerUnit, observedAt, source, isMock, isFallback, retrievedAt };
+  const { code, cupPerUnit, observedAt, source, isMock, isFallback, reference } = rate;
+  return { code, cupPerUnit, observedAt, source, isMock, isFallback, retrievedAt, ...(reference === undefined ? {} : { reference }) };
 }
 
 export const isOfDay = ({ observedAt }: Pick<PurchaseQuote, 'observedAt'>, purchasedAt: string): boolean => havanaDay(new Date(observedAt)) === purchasedAt;

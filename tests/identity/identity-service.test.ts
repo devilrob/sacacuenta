@@ -62,7 +62,7 @@ let templatePath = '';
 beforeAll(() => {
   templateDir = mkdtempSync(join(tmpdir(), 'sacacuenta-identity-template-'));
   const db = openDatabase({ dataDir: templateDir });
-  expect(runMigrations(db).applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+  expect(runMigrations(db).applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
   closeDatabase();
   // With the last connection closed SQLite folds the WAL into the main file, so copying that one file is a complete database.
   expect(readdirSync(templateDir)).toEqual([DATABASE_FILE_NAME]);

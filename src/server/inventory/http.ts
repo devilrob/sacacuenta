@@ -8,6 +8,7 @@ import { DatabaseError, isDatabaseReachable, openDatabase } from '../db';
 import { createInventoryRepository } from '../db/inventory-repository';
 import { checkCsrf, getOrCreateSession, newRequestId, type SessionIdentity } from '../identity/http';
 import { logLegacyLine } from '../log';
+import { offeredOrRecordedRate, offeredRate } from './rate-origin';
 import {
   invalidCursorIssue,
   isValidMarginPair,
@@ -132,7 +133,12 @@ function acquisitionView(version: AcquisitionVersion): Record<string, unknown> {
     rateSnapshot:
       version.rateSnapshot === null
         ? null
-        : { cupPerUnit: version.rateSnapshot.cupPerUnit, source: version.rateSnapshot.source, isMock: version.rateSnapshot.isMock },
+        : {
+            cupPerUnit: version.rateSnapshot.cupPerUnit,
+            source: version.rateSnapshot.source,
+            isMock: version.rateSnapshot.isMock,
+            ...(version.rateSnapshot.observedAt === undefined ? {} : { observedAt: version.rateSnapshot.observedAt }),
+          },
     correctionReason: version.correctionReason,
     createdAt: version.createdAt,
   };
@@ -303,7 +309,7 @@ async function prepare(action: ProductAction, request: Request, id: string | nul
   const json = await readJson(request);
   if (!json.ok) return error(apiError(json.code, requestId));
   if (action === 'create') {
-    const input = parseCreateProduct(json.value, clock.now());
+    const input = parseCreateProduct(json.value, clock.now(), offeredRate(clock));
     if (!input.ok) return error(schemaFailure(input, requestId));
     return { kind: 'run', run: (repository, userId) => found(repository.create(userId, input.value), 201) };
   }
@@ -330,11 +336,16 @@ async function prepare(action: ProductAction, request: Request, id: string | nul
       },
     };
   }
-  const correction = parseCorrection(json.value, clock.now());
+  const correction = parseCorrection(json.value, clock.now(), offeredRate(clock));
   if (!correction.ok) return error(schemaFailure(correction, requestId));
   return {
     kind: 'run',
-    run: (repository, userId) => found(repository.correctAcquisition(userId, productId, correction.value.acquisition, correction.value.reason)),
+    run: (repository, userId) => {
+      // A correction that keeps the rate keeps its origin too. The version it names has to be one of this product's, which only its owner can read.
+      const verified = parseCorrection(json.value, clock.now(), offeredOrRecordedRate(clock, repository, userId, productId));
+      if (!verified.ok) return schemaFailure(verified, requestId);
+      return found(repository.correctAcquisition(userId, productId, verified.value.acquisition, verified.value.reason));
+    },
   };
 }
 

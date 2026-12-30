@@ -9,7 +9,7 @@ import { carriedInitialState } from './carried';
 import { NO_SITE_RATES, type SiteRates } from './purchase-rate';
 import { forgetCarried, readCarried } from './handoff';
 import { AcquisitionFields, NewExtrasFields, PricingFields, ProductFields, SubmitArea, type FieldsContext } from './FormFields';
-import { LIST_PAGE, createInitialValues, createRequest, createSubmission, formReducer, initialState, lacksRate, productPage, type FormAction, type FormState } from './forms';
+import { LIST_PAGE, createInitialValues, createRequest, createSubmission, formReducer, initialState, lacksRate, productPage, rateOriginClaim, type FormAction, type FormState } from './forms';
 
 export type CreateProductViewProps = {
   state: FormState;
@@ -62,7 +62,7 @@ export function CreateProduct({ currencies, siteRates = NO_SITE_RATES, dictionar
   const prefix = useId();
   const submit = () => {
     if (lacksRate(state)) dispatch({ type: 'rateMissing' });
-    else submission.submit(createRequest(state.values));
+    else submission.submit(createRequest(state.values, rateOriginClaim(state)));
   };
   return (
     <CreateProductView

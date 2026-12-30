@@ -6,12 +6,12 @@ import type { RateView } from '../ui/rates/model';
 export type PublicRates = { readonly retrievedAt: string | null; readonly rates: readonly RateView[]; readonly anyMock: boolean; readonly serviceUnavailable: boolean };
 
 /**
- * The rates for a page rendered on the server: the same answer as `GET /api/rates` (ARC-RATE-10), without a second path to the data. It touches no
+ * The rates for a page rendered on the server: the same answer as `GET /api/rates` (ARC-RATE-10), plus the reference of each one, without a second path to the data. It touches no
  * cookie or identity, so a visit never creates a user (ARC-ID-7). A failure, already logged by the rates layer, is a state of the page and not an error page.
  */
 export async function loadPublicRates(): Promise<PublicRates> {
   try {
-    const response = await handleRatesRequest();
+    const response = await handleRatesRequest({ withReferences: true });
     if (response.ok) {
       const { data, meta } = (await response.json()) as { data: { rates: RateView[] }; meta: { anyMock: boolean; generatedAt: string } };
       return { retrievedAt: meta.generatedAt, rates: data.rates, anyMock: meta.anyMock, serviceUnavailable: false };

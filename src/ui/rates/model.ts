@@ -33,6 +33,8 @@ export type RateView = {
   readonly simulated?: boolean;
   /** It is not known whether that came from the real service or from a simulation. */
   readonly unverified?: boolean;
+  /** What lets the server recognise this rate when a purchase is saved with it. Nothing reads it here. */
+  readonly reference?: string;
 };
 
 /** The dictionary sections the rate screens read (src/i18n). The tables keyed by a source id are looked up with whatever id was recorded. */

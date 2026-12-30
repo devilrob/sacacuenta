@@ -125,6 +125,8 @@ export type CurrentAcquisition = {
   readonly purchasedAt: string;
   readonly cupPerUnit: string | null;
   readonly version: number;
+  /** The version that recorded it. */
+  readonly id?: string;
 };
 
 const isBasis = (value: unknown): value is AmountBasis => (AMOUNT_BASES as readonly unknown[]).includes(value);
@@ -148,11 +150,11 @@ export function editableOf(product: unknown): EditableProduct | null {
 /** The current acquisition of an API product, or null when the body is not the accepted representation. */
 export function currentAcquisitionOf(product: unknown): CurrentAcquisition | null {
   if (!isRecord(product) || !isRecord(product['acquisition'])) return null;
-  const { purchaseAmount, purchaseCurrency, amountBasis, quantityPurchased, purchasedAt, rateSnapshot, version } = product['acquisition'];
+  const { id, purchaseAmount, purchaseCurrency, amountBasis, quantityPurchased, purchasedAt, rateSnapshot, version } = product['acquisition'];
   if (!isString(purchaseAmount) || !isString(purchaseCurrency) || !isBasis(amountBasis) || !isInteger(quantityPurchased) || !isString(purchasedAt) || !isInteger(version)) return null;
   const cupPerUnit = isRecord(rateSnapshot) && isString(rateSnapshot['cupPerUnit']) ? rateSnapshot['cupPerUnit'] : null;
   if (rateSnapshot !== null && cupPerUnit === null) return null;
-  return { purchaseAmount, purchaseCurrency, amountBasis, quantityPurchased, purchasedAt, cupPerUnit, version };
+  return { purchaseAmount, purchaseCurrency, amountBasis, quantityPurchased, purchasedAt, cupPerUnit, version, ...(isString(id) ? { id } : {}) };
 }
 
 /** Edit form: the product's current non-basis values, verbatim. No acquisition field is part of this form. */
@@ -222,8 +224,14 @@ export function integerValue(text: string | undefined): number | string | undefi
 
 const field = (values: FormValues, key: FieldKey): string | undefined => values.fields[key];
 
+/**
+ * What the form tells the API about the origin of its rate: the reference that the site gave with it, the version that already recorded it, or that it is
+ * the reader's own. The API verifies the first two; nothing here, `{}`, is a rate of unknown origin.
+ */
+export type RateOriginClaim = { readonly reference: string } | { readonly recordedIn: string } | { readonly personal: true } | Record<string, never>;
+
 /** The acquisition object shared by create and correction. The snapshot is sent only when typed for a non-CUP purchase. */
-export function acquisitionBody(values: FormValues): Record<string, unknown> {
+export function acquisitionBody(values: FormValues, origin: RateOriginClaim = {}): Record<string, unknown> {
   const currency = textValue(field(values, FIELD.purchaseCurrency));
   const cupPerUnit = decimalValue(field(values, FIELD.snapshot));
   return {
@@ -232,7 +240,7 @@ export function acquisitionBody(values: FormValues): Record<string, unknown> {
     amountBasis: textValue(field(values, FIELD.amountBasis)),
     quantityPurchased: integerValue(field(values, FIELD.quantityPurchased)),
     purchasedAt: textValue(field(values, FIELD.purchasedAt)),
-    rateSnapshot: cupPerUnit === undefined || currency === CUP ? undefined : { cupPerUnit },
+    rateSnapshot: cupPerUnit === undefined || currency === CUP ? undefined : { cupPerUnit, ...origin },
   };
 }
 
@@ -246,7 +254,7 @@ function extrasBody(extras: readonly ExtraValues[]): Record<string, unknown>[] {
 }
 
 /** `POST /api/products` body: product, pricing, acquisition and the new additional costs. */
-export function createBody(values: FormValues): Record<string, unknown> {
+export function createBody(values: FormValues, origin?: RateOriginClaim): Record<string, unknown> {
   const notes = textValue(field(values, FIELD.notes));
   return {
     name: textValue(field(values, FIELD.name)),
@@ -256,7 +264,7 @@ export function createBody(values: FormValues): Record<string, unknown> {
     marginPercent: decimalValue(field(values, FIELD.marginPercent)),
     roundingMode: textValue(field(values, FIELD.roundingMode)),
     roundingStep: decimalValue(field(values, FIELD.roundingStep)),
-    acquisition: acquisitionBody(values),
+    acquisition: acquisitionBody(values, origin),
     additionalCosts: values.extras.length === 0 ? undefined : extrasBody(values.extras),
   };
 }
@@ -280,8 +288,8 @@ export function patchBody(values: FormValues): Record<string, unknown> {
 }
 
 /** `POST /api/products/{id}/corrections` body: the complete new basis plus the reason, which the API trims and checks. */
-export function correctionBody(values: FormValues): Record<string, unknown> {
-  return { acquisition: acquisitionBody(values), reason: field(values, FIELD.reason) ?? '' };
+export function correctionBody(values: FormValues, origin?: RateOriginClaim): Record<string, unknown> {
+  return { acquisition: acquisitionBody(values, origin), reason: field(values, FIELD.reason) ?? '' };
 }
 
 /* ------------------------------------------------------------------------------------------------------------------ */
@@ -296,9 +304,9 @@ export const CREATE_URL = '/api/products';
 export const productUrl = (id: string): string => detailUrl(id);
 export const correctionsUrl = (id: string): string => `${detailUrl(id)}/corrections`;
 
-export const createRequest = (values: FormValues): MutationRequest => ({ method: 'POST', url: CREATE_URL, body: createBody(values) });
+export const createRequest = (values: FormValues, origin?: RateOriginClaim): MutationRequest => ({ method: 'POST', url: CREATE_URL, body: createBody(values, origin) });
 export const patchRequest = (id: string, values: FormValues): MutationRequest => ({ method: 'PATCH', url: productUrl(id), body: patchBody(values) });
-export const correctionRequest = (id: string, values: FormValues): MutationRequest => ({ method: 'POST', url: correctionsUrl(id), body: correctionBody(values) });
+export const correctionRequest = (id: string, values: FormValues, origin?: RateOriginClaim): MutationRequest => ({ method: 'POST', url: correctionsUrl(id), body: correctionBody(values, origin) });
 /**
  * `DELETE` carries the accepted empty JSON body `{}` (a DELETE body must be empty or `{}`). A browser sends a
  * bodiless DELETE without `Content-Length`, which the server then treats as a body of unknown type (415); `{}` with
@@ -407,7 +415,9 @@ export function issueMessage(issue: FieldIssue, field: string, d: Dictionary): s
 /* Form state (a pure reducer; the components only dispatch)                                                          */
 /* ------------------------------------------------------------------------------------------------------------------ */
 
-type RateLeft = { readonly rate: string; readonly from: PurchaseQuote | null };
+type RateLeft = { readonly rate: string; readonly from: PurchaseQuote | null; readonly recorded: RecordedRate | null };
+/** The rate is the one that this product already recorded, in the version `in` (`null` if the answer did not name it). */
+type RecordedRate = { readonly in: string | null };
 
 /** A problem for the whole form (not tied to one field). */
 export type FormProblem = 'invalid' | 'invalidOther' | 'error' | 'notFound' | 'conflict' | 'basisImmutable';
@@ -428,6 +438,8 @@ export type FormState = {
   readonly rateChangedBy?: PurchaseKey | 'calculation';
   /** Where the rate in the form comes from, or `null` when the reader wrote it or it was already recorded. */
   readonly rateFrom?: PurchaseQuote | null;
+  /** The rate in the form is still the one that the product recorded, as a correction starts. */
+  readonly rateRecorded?: RecordedRate | null;
   /** A rate that is not of the date of the purchase: the reader may take it, and nothing else does. */
   readonly rateOffer?: PurchaseQuote | null;
   /** The rate of the calculation that started this form. */
@@ -451,6 +463,19 @@ export type FormAction =
   | { readonly type: 'result'; readonly result: MutationResult };
 
 export const initialState = (values: FormValues): FormState => ({ values, status: 'idle', errors: {}, problem: null });
+
+/** A correction starts with the recorded purchase, and its rate with the origin it was recorded with. */
+export const correctionInitialState = (current: CurrentAcquisition): FormState => ({
+  ...initialState(correctionInitialValues(current)),
+  rateRecorded: current.cupPerUnit === null ? null : { in: current.id ?? null },
+});
+
+/** Where the rate in the form comes from, to tell the API. Whatever the reader wrote is theirs, also when it is the figure of the site. */
+export function rateOriginClaim({ rateFrom, rateRecorded }: FormState): RateOriginClaim {
+  if (rateRecorded) return rateRecorded.in === null ? {} : { recordedIn: rateRecorded.in };
+  if (!rateFrom || rateFrom.retrievedAt === null) return { personal: true };
+  return rateFrom.reference === undefined ? {} : { reference: rateFrom.reference };
+}
 
 /** The two fields that say which rate a purchase has. */
 export type PurchaseKey = typeof FIELD.purchaseCurrency | typeof FIELD.purchasedAt;
@@ -485,7 +510,7 @@ function withPurchase(state: FormState, key: PurchaseKey, value: string, { site,
   const rate = fields[FIELD.snapshot] ?? '';
   const hasRate = textValue(rate) !== undefined;
   const left = purchaseSet(fields);
-  const ratesLeft = left === null ? (state.ratesLeft ?? {}) : { ...state.ratesLeft, [left]: { rate, from: state.rateFrom ?? null } };
+  const ratesLeft = left === null ? (state.ratesLeft ?? {}) : { ...state.ratesLeft, [left]: { rate, from: state.rateFrom ?? null, recorded: state.rateRecorded ?? null } };
   const costWasKnown = state.rateNeeded === true || before === CUP || (hasRate && before !== '');
   const rateNeeded = costWasKnown && next[FIELD.purchaseCurrency] !== CUP;
   const own = ratesLeft[purchaseSet(next) ?? ''];
@@ -495,9 +520,9 @@ function withPurchase(state: FormState, key: PurchaseKey, value: string, { site,
     if (hasRate && before === '') return { ...NO_RATE, rate };
     if (!costWasKnown) return NO_RATE;
     if (own !== undefined && textValue(own.rate) !== undefined) return own;
-    return choice?.belongs ? { rate: choice.quote.cupPerUnit, from: choice.quote } : NO_RATE;
+    return choice?.belongs ? { rate: choice.quote.cupPerUnit, from: choice.quote, recorded: null } : NO_RATE;
   };
-  const { rate: snapshot, from } = found();
+  const { rate: snapshot, from, recorded } = found();
   return {
     ...state,
     values: { ...state.values, fields: { ...next, [FIELD.snapshot]: snapshot } },
@@ -505,12 +530,13 @@ function withPurchase(state: FormState, key: PurchaseKey, value: string, { site,
     rateNeeded,
     rateChangedBy: key,
     rateFrom: from,
+    rateRecorded: recorded,
     rateOffer: choice === null || choice.belongs ? null : choice.quote,
     ratesLeft,
   };
 }
 
-const NO_RATE: RateLeft = { rate: '', from: null };
+const NO_RATE: RateLeft = { rate: '', from: null, recorded: null };
 
 /** The rate of a quote in the form, with where it comes from. */
 const withQuote = (state: FormState, quote: PurchaseQuote): FormState => ({
@@ -518,6 +544,7 @@ const withQuote = (state: FormState, quote: PurchaseQuote): FormState => ({
   values: { ...state.values, fields: { ...state.values.fields, [FIELD.snapshot]: quote.cupPerUnit } },
   errors: withoutError(state.errors, FIELD.snapshot),
   rateFrom: quote,
+  rateRecorded: null,
 });
 
 /** A form that starts with a calculation. Its rate is there only if it is of the date of the purchase, by the same rule as after any change. */
@@ -569,7 +596,7 @@ export function formReducer(state: FormState, action: FormAction): FormState {
   switch (action.type) {
     case 'set':
       if (isPurchaseKey(action.key)) return withPurchase(state, action.key, action.value, action.rates ?? { site: NO_SITE_RATES, now: new Date() });
-      if (action.key === FIELD.snapshot && action.value !== values.fields[FIELD.snapshot]) state = { ...state, rateFrom: null };
+      if (action.key === FIELD.snapshot && action.value !== values.fields[FIELD.snapshot]) state = { ...state, rateFrom: null, rateRecorded: null };
       return { ...state, values: { ...values, fields: { ...values.fields, [action.key]: action.value } }, errors: withoutError(state.errors, action.key) };
     case 'addExtra':
       return { ...state, values: { ...values, extras: [...values.extras, EMPTY_EXTRA] } };

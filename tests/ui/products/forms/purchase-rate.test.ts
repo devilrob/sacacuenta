@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { CreateProductView } from '../../../../src/app/products/new/CreateProduct';
 import { carriedInitialState, type CarriedCalculation } from '../../../../src/app/products/new/carried';
-import { acquisitionBody, correctionInitialValues, createInitialValues, FIELD, formReducer, initialState, lacksRate, type FormState } from '../../../../src/app/products/new/forms';
+import { acquisitionBody, correctionInitialState, correctionInitialValues, createInitialValues, FIELD, formReducer, initialState, lacksRate, rateOriginClaim, type FormState } from '../../../../src/app/products/new/forms';
 import { chooseRate, siteQuote, type PurchaseQuote } from '../../../../src/app/products/new/purchase-rate';
 import { getDictionary } from '../../../../src/i18n';
 import type { RateView } from '../../../../src/ui/rates/model';
@@ -280,5 +280,37 @@ describe('the reader is told', () => {
     for (const text of [f.rateOtherDay, d.rates.fallback, 'Fecha de la tasa: 09/01/2030, 10:00']) expect(confirmed).toContain(text);
     expect(html(type(started, '1490'))).not.toMatch(/rate-offer|rate-basis/);
     expect(html(recorded('USD', '410'))).not.toMatch(/rate-offer|rate-basis/);
+  });
+});
+
+describe('what the form tells the API about the origin of its rate', () => {
+  const REFERRED = { ...SITE, rates: [view('USD', '500.00', MORNING, { reference: 'usd.ref' }), view('EUR', '600.00', MORNING, { reference: 'eur.ref' })] };
+  const rate = (state: FormState) => (acquisitionBody(state.values, rateOriginClaim(state)) as { rateSnapshot?: unknown }).rateSnapshot;
+
+  it('the reference of the site while its rate is untouched, and the reader\'s own from the first key, also with the same figure', () => {
+    const start = carried('USD', '500.00', REFERRED);
+    expect(rate(start)).toEqual({ cupPerUnit: '500.00', reference: 'usd.ref' });
+    expect(rate(type(type(start, '500.0'), '500.00'))).toEqual({ cupPerUnit: '500.00', personal: true });
+    expect(rate(setter(FIELD.purchaseCurrency)(start, ['EUR'], REFERRED))).toEqual({ cupPerUnit: '600.00', reference: 'eur.ref' });
+    expect(rate(setter(FIELD.purchaseCurrency)(start, ['EUR', 'USD'], REFERRED))).toEqual({ cupPerUnit: '500.00', reference: 'usd.ref' });
+  });
+
+  it('nothing for a rate of the site without a reference: its origin stays unknown', () => {
+    expect(rate(carried('USD', '500.00'))).toEqual({ cupPerUnit: '500.00' });
+  });
+
+  it('personal for the rate written in the calculator', () => {
+    expect(rate(carried('MXN', '25'))).toEqual({ cupPerUnit: '25', personal: true });
+  });
+
+  it('a correction names the version that recorded its rate until the reader writes another', () => {
+    const current = { purchaseAmount: '10', purchaseCurrency: 'USD', amountBasis: 'PER_UNIT', quantityPurchased: 2, purchasedAt: '2029-06-01', cupPerUnit: '410', version: 1, id: 'v1' } as const;
+    const start = correctionInitialState(current);
+    expect(rate(start)).toEqual({ cupPerUnit: '410', recordedIn: 'v1' });
+    expect(rate(type(start, '411'))).toEqual({ cupPerUnit: '411', personal: true });
+    const away = move(start, TODAY);
+    expect(rate(away)).toEqual({ cupPerUnit: '500.00' });
+    expect(rate(move(away, '2029-06-01'))).toEqual({ cupPerUnit: '410', recordedIn: 'v1' });
+    expect(rate(correctionInitialState({ ...current, id: undefined }))).toEqual({ cupPerUnit: '410' });
   });
 });
