@@ -24,7 +24,7 @@ export function MetricsView() {
       <Outdated failed={failed} />
       <Facts
         facts={[
-          { name: 'Navegadores con productos, 30 días', value: count(browsers.active30d), more: browsers.active7d === null ? 'En 7 días: menos de 5' : `En 7 días: ${count(browsers.active7d)}` },
+          { name: 'Navegadores que usaron «Mis productos», 30 días', value: count(browsers.active30d), more: browsers.active7d === null ? 'En 7 días: menos de 5' : `En 7 días: ${count(browsers.active7d)}` },
           { name: 'Productos guardados', value: count(products) },
           { name: 'Cálculos de productos, 30 días', value: count(calculations.total) },
         ]}
@@ -55,7 +55,7 @@ export function MetricsView() {
           </>
         )}
       </Panel>
-      <p className="admin-muted">Un navegador no es una persona: quien usa dos teléfonos cuenta dos veces. No cuentan quienes solo usan la calculadora.</p>
+      <p className="admin-muted">Un navegador no es una persona: quien usa dos teléfonos cuenta dos veces. Cuenta también si no guardó ningún producto. No cuentan quienes solo usan la calculadora o miran las tasas.</p>
     </>
   );
 }

@@ -37,6 +37,17 @@ chown 10001:10001 /etc/sacacuenta/secrets/admin-totp.key                      # 
 2. In the authenticator application choose "enter a key by hand", with any name, that key, and "time-based".
 3. Start the application again and sign in.
 
+**Try it with your own phone before you depend on it:**
+
+1. Sign in with the code the application shows. The panel must open.
+2. Sign out, and try the same code again at once. It must be refused.
+3. Wait for the next code. It must enter.
+4. Sign in with the right password and a wrong code. The message must not say which one was wrong.
+5. Start the container again. The panel must ask you to sign in.
+6. Turn on airplane mode and look at the code: it must still change every 30 seconds, because the phone needs no network for it.
+
+If no code enters, compare the clocks: `date -u` on the server against the time of the phone. If you prefer a QR code, make it on the server itself (`qrencode -t ansiutf8 "otpauth://totp/SacaCuenta?secret=$(cat /etc/sacacuenta/secrets/admin-totp.key)"`). Never on a web page: that would give the secret away. Keep a copy of the secret where you keep your passwords.
+
 The clocks of the server and the phone must be right: a code is accepted for about a minute and a half. Each code works once. After a restart, the codes of the last minute do not work: if yours is refused, wait for the next one.
 
 ### If you lose the phone or the password
@@ -63,7 +74,7 @@ It is only on the server ([RUNBOOK.md](RUNBOOK.md)). The panel says whether ther
 
 ## Usage figures
 
-They are totals. With fewer than five active browsers in 30 days, none is shown, because a total would describe one person. A browser is not a person, and visitors who only use the calculator are not counted.
+They are totals. A browser counts when it opened "Mis productos", even if it saved none. One that only used the calculator or looked at the rates does not count. With fewer than five in 30 days, no figure is shown, because a total would describe one person. A browser is not a person.
 
 ## Backups
 

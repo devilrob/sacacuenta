@@ -4,6 +4,29 @@ Contracts: ARC-DOCKER-4 (`docker rm` + `docker run` of the same or a newer compa
 
 Terms: **N** is the image currently running (for example `sacacuenta:1.0.0`); **N+1** is the newer image (`sacacuenta:1.1.0`). Both run on the same named volume mounted at `/data`. The whole state of the application is one SQLite database there. There is one application container per volume.
 
+## From 1.0.2 to 1.1.0
+
+Rehearsed on 2026-12-30 with the published 1.0.2 image: `node tests/release/upgrade.mjs ghcr.io/devilrob/sacacuenta:1.0.2 <image of 1.1.0>`. Going back to 1.0.2 and upgrading again are part of it.
+
+**Decide before you upgrade, if you use the administration:**
+
+| Your installation | Add |
+|---|---|
+| The Internet reaches it | `ADMIN_TOTP_SECRET_FILE`, with the secret of [ADMINISTRATION.md](ADMINISTRATION.md) |
+| Private network | `ADMIN_ACCESS=private`. The second step is optional |
+
+Without either, the site works and nobody can sign in to `/admin`. You can add it later and start again. Every other setting of 1.0.2 is valid and means the same.
+
+**With `RATE_PROVIDER=eltoque`:** 1.1.0 uses version 2 of elTOQUE's API, and version 1 no more. elTOQUE does not publish MLC, so MLC needs a manual rate.
+
+**What changes in the data by itself:**
+
+- Ten migrations, 0011 to 0020. They add tables and columns, and keep what every earlier column had.
+- The origin of the rate of each earlier purchase is told as "Tasa registrada en la compra", because 1.0.2 did not verify it.
+- Every start closes the administrator's sessions. If one was open, the log gets one entry, `sessions_close_all`. This is expected in the comparison of [RUNBOOK.md](RUNBOOK.md), section 5.4.
+
+`/` is now the calculator, and the rates are at `/rates`.
+
 ## Rehearsal
 
 `scripts/upgrade-check.sh` rehearses the entire procedure below with real Docker, on a throw-away volume, and removes everything it created:
@@ -58,10 +81,10 @@ docker exec <container-N> sh /ops/backup.sh --backup-dir /backups
 All of these must hold before the upgrade is declared successful:
 
 - `curl -fsS http://<host>:<port>/ready` answers HTTP 200 and `"migrations":true`.
-- The data are intact: for example the row counts and content you recorded before (the rehearsal compares per-table counts and SHA-256 of every table of N).
+- The data are intact: compare them with what you recorded before, as in RUNBOOK.md, section 5.4. That section also lists what a new version changes on purpose. In 1.1.0 every start closes the administrator's sessions and, if one was open, adds one entry to the log.
 - A visitor cookie created under N is still recognised under N+1: the application resolves the existing `sc_session` cookie to the same stored anonymous user and does **not** issue a new one (the rehearsal checks this against the real endpoint).
 - `schema_migrations` lists every migration of N+1 once, and the rows N had already recorded are unchanged.
-- Restarting N+1 (`docker restart <container-N+1>`) applies nothing again and changes no row.
+- Restarting N+1 (`docker restart <container-N+1>`) applies nothing again and changes no row, except the administrator's sessions and log, as above.
 
 ## Migrations
 

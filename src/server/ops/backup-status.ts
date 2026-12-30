@@ -14,7 +14,6 @@ export const BACKUP_WARNING_HOURS = 48;
 
 const MAX_BYTES = 1024;
 const CLOCK_TOLERANCE_MS = 5 * 60_000;
-const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 export interface BackupStatus {
   /** `VERIFIED`: the last run ended well. `FAILED`: the last run failed, whatever happened before. */
@@ -28,6 +27,12 @@ export interface BackupStatus {
 
 const UNKNOWN: BackupStatus = { state: 'UNKNOWN', verifiedAt: null, bytes: null, failedAt: null, overdue: true };
 
+/** Exactly what `toISOString` writes. `Date` turns 31 February into 3 March, so the date has to come back as it was written. */
+function isInstant(at: string): boolean {
+  const ms = Date.parse(at);
+  return !Number.isNaN(ms) && new Date(ms).toISOString() === at;
+}
+
 export function parseBackupStatus(text: string, now: Date): BackupStatus {
   let value: unknown;
   try {
@@ -37,7 +42,7 @@ export function parseBackupStatus(text: string, now: Date): BackupStatus {
   }
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return UNKNOWN;
   const { version, verifiedAt = null, bytes = null, failedAt = null } = value as Record<string, unknown>;
-  const instant = (at: unknown): at is string => typeof at === 'string' && INSTANT.test(at) && Date.parse(at) <= now.getTime() + CLOCK_TOLERANCE_MS;
+  const instant = (at: unknown): at is string => typeof at === 'string' && isInstant(at) && Date.parse(at) <= now.getTime() + CLOCK_TOLERANCE_MS;
   if (version !== 1 || (verifiedAt !== null && !instant(verifiedAt)) || (failedAt !== null && !instant(failedAt)) || (verifiedAt === null && failedAt === null)) return UNKNOWN;
   if (verifiedAt === null ? bytes !== null : !Number.isSafeInteger(bytes) || (bytes as number) <= 0) return UNKNOWN;
   return {

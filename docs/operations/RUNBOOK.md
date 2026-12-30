@@ -289,8 +289,8 @@ N is the version running, N+1 the new immutable version. The forward-only migrat
    ```
    N+1 applies its missing migrations itself, in a transaction, before it answers any request.
 5. **Post-upgrade checks (all must hold):** section 2 step 5 with the N+1 values (image ID of N+1, `/version` = N+1, `/ready` 200 with all four checks true, `/api/ads` 404); then the
-   **data-integrity checks** of section 5.4 against the values recorded in step 2: every table that existed under N has the same row count and hash, the earlier `schema_migrations` rows are
-   unchanged, and `restart` applies nothing again (`sc restart app`, repeat the checks).
+   **data-integrity checks** of section 5.4 against the values recorded in step 2: only what that section lists may differ, the earlier `schema_migrations` rows are
+   unchanged, and `restart` applies nothing again (`sc restart app`, repeat the checks). The administrator signs in again after every start.
 6. **Accept or abort.** Accept only when step 5 fully holds. Keep the pre-upgrade backup and N's image until you are satisfied. On any failure (container exits, `/ready` not 200, a data check fails,
    a migration error in `sc logs app`): **do not repair the database by hand and never start N on the migrated database** (it refuses, correctly). Roll back (section 4).
 
@@ -321,7 +321,7 @@ Rollback = previous **immutable** image + the **verified pre-upgrade backup** + 
 4. **Rollback is successful only when all of these hold** (a container that merely started proves nothing):
    - the running container's image ID equals the recorded ID of N; `/version` reports N and the commit of N;
    - `/health` 200, `/ready` 200 with `config`, `dataDir`, `database`, `migrations` all true; `/api/ads` 404;
-   - the data-integrity comparison of section 5.4 equals the values recorded before the upgrade (per-table row counts and hashes, `schema_migrations` rows, `integrity_check` = `ok`);
+   - the data-integrity comparison of section 5.4 equals the values recorded before the upgrade (row counts and hashes, `schema_migrations` rows, `integrity_check` = `ok`);
    - an existing visitor session still resolves to the same user (ARC-DOCKER-4/ARC-ID-9: open the site with a browser that visited before, or compare the `users`/`sessions` counts);
    - `sc restart app` followed by the same checks changes nothing.
 5. Keep `sacacuenta.sqlite.pre-restore-*` until the post-mortem is done, then delete it yourself (it holds a full copy of the data). Do not retry the upgrade until the cause is understood; a retry uses a **new** version, never a rebuilt tag.
@@ -358,27 +358,41 @@ taken at the moment of the backup. `restore.sh` verifies the backup again (SQLit
 
 ### 5.4 Data-integrity fingerprint (used before/after an upgrade and a rollback)
 
-Prints, for a database file, `table <name> <rows> <sha256>` for every table except `schema_migrations`, the recorded `migration` rows and a final `integrity ok`:
+Prints, for a database file, `table <name> <rows>` and `column <table>.<column> <sha256>` for every table except `schema_migrations`, the recorded `migration` rows and a final `integrity ok`.
+A hash for each column, and not for each row, because a new version may add columns to a table that already has rows:
 
 ```bash
 SC_FP_JS='
 const { DatabaseSync } = require("node:sqlite"); const { createHash } = require("node:crypto");
-const db = new DatabaseSync(process.argv[1], { readOnly: true });
+const db = new DatabaseSync(process.argv[1], { readOnly: true }); const q = (n) => "\"" + n + "\"";
 for (const t of db.prepare("SELECT name FROM sqlite_master WHERE type=? AND name NOT LIKE ? AND name<>? ORDER BY name").all("table","sqlite_%","schema_migrations").map(r=>r.name)) {
-  const rows = db.prepare("SELECT * FROM \"" + t + "\" ORDER BY rowid").all();
-  console.log("table", t, rows.length, createHash("sha256").update(JSON.stringify(rows)).digest("hex")); }
+  console.log("table", t, db.prepare("SELECT count(*) AS n FROM " + q(t)).get().n);
+  for (const c of db.prepare("PRAGMA table_info(" + q(t) + ")").all().map(r=>r.name)) {
+    const h = createHash("sha256"); for (const r of db.prepare("SELECT " + q(c) + " AS v FROM " + q(t) + " ORDER BY rowid").iterate()) h.update(JSON.stringify(r.v) + "\n");
+    console.log("column", t + "." + c, h.digest("hex")); } }
 for (const r of db.prepare("SELECT id,name,checksum,applied_at FROM schema_migrations ORDER BY id").all()) console.log("migration", r.id, r.name, r.checksum, r.applied_at);
 console.log("integrity", db.prepare("PRAGMA integrity_check").all().map(r=>Object.values(r)[0]).join(","));'
 sc_fp()      { docker exec "$(sc_cid)" node -e "$SC_FP_JS" /data/sacacuenta.sqlite; }       # the LIVE database, through the running container
 sc_fp_file() { sc_ops "$1" ro node -e "$SC_FP_JS" "$2"; }                                    # sc_fp_file <version> /backups/<file>: a backup file
+sc_changed() { grep -E '^(table|column|migration) ' "$1" | grep -Fxvf "$2" | cut -d' ' -f1-2; }   # what the first file has and the second does not
 
 sc_fp > "$SC_WORK/fingerprint-before.txt"          # before the upgrade; after it: sc_fp > "$SC_WORK/fingerprint-after.txt"
-diff <(grep '^table ' "$SC_WORK/fingerprint-before.txt") <(grep '^table ' "$SC_WORK/fingerprint-after.txt") && echo "tables identical"
+sc_changed "$SC_WORK/fingerprint-before.txt" "$SC_WORK/fingerprint-after.txt"
 ```
 
-After an **upgrade** every `table` line of N must still be present unchanged (`grep '^table ' "$SC_WORK/fingerprint-before.txt" | grep -Fxvf "$SC_WORK/fingerprint-after.txt"` prints nothing; the new release may add tables) and the earlier `migration`
-lines must be unchanged. After a **rollback** the `table` and `migration` lines must be **identical** to the pre-upgrade ones and the last line must be `integrity ok`. A backup is good when `sc_fp_file <version> /backups/<file>`
-equals `sc_fp` taken while nothing wrote in between. The fingerprint files contain hashes and counts only, no row content.
+After an **upgrade**, `sc_changed` must print only what the new version changes on purpose. The new version may add tables and columns, which it does not print. From 1.0.2 to 1.1.0:
+
+| It may print | Why |
+|---|---|
+| `column admin_sessions.revoked_at` | 1.1.0 closes every administrator session when it starts. Sign in again |
+| `table admin_audit` and its columns | One entry, `sessions_close_all`, when a session was closed. The earlier entries stay |
+| `sessions`, `users`, `daily_counters` | Visitors who came in between |
+| `rate_snapshots`, `provider_health` | Only with `RATE_PROVIDER=eltoque`: rates received in between |
+
+Anything else, above all `products`, `product_acquisition_versions`, `product_additional_costs` or `manual_rates` when nobody used the site in between, means that you must stop and roll back. The same happens at every later restart of 1.1.0: it closes the open administrator sessions and writes one entry.
+
+After a **rollback**, `sc_changed` must print nothing in either direction and the last line must be `integrity ok`. A backup is good when `sc_fp_file <version> /backups/<file>` and `sc_fp`, taken while nothing wrote in between, are equal.
+The files hold hashes and counts only, no row content.
 
 ### 5.5 Recovery limitations (what is and is not guaranteed)
 

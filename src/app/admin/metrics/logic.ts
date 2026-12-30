@@ -3,7 +3,7 @@ import { formatWhole } from '../../../i18n/number';
 
 /** Texts and drawing of the usage figures. Pure. */
 
-export const FEW_BROWSERS = 'Menos de 5 navegadores activos en 30 días. Con tan pocos, un total hablaría de una sola persona, así que no se muestra ninguno.';
+export const FEW_BROWSERS = 'Menos de 5 navegadores usaron «Mis productos» en 30 días. Con tan pocos, un total hablaría de una sola persona, así que no se muestra ninguno.';
 
 export const count = formatWhole;
 

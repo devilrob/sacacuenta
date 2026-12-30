@@ -37,7 +37,7 @@ export function facts({ eltoque, system, usage }: Overview, now: number): readon
     { name: 'Monedas con tasa', value: `${summary.priced} de ${summary.offered}`, more: summary.fallbackInUse.length === 0 ? 'Respaldo sin usar' : `Respaldo en uso: ${summary.fallbackInUse.join(', ')}` },
     { name: 'Sistema', value: healthy ? 'Correcto' : 'Con problemas', more: copies.title },
     usage.enough
-      ? { name: 'Uso, 30 días', value: `${count(usage.browsers.active30d)} navegadores`, more: `${count(usage.calculations.total)} cálculos de productos` }
-      : { name: 'Uso, 30 días', value: 'Sin cifras', more: 'Menos de 5 navegadores activos' },
+      ? { name: 'Uso de «Mis productos», 30 días', value: `${count(usage.browsers.active30d)} navegadores`, more: `${count(usage.calculations.total)} cálculos de productos` }
+      : { name: 'Uso de «Mis productos», 30 días', value: 'Sin cifras', more: 'Menos de 5 navegadores' },
   ];
 }

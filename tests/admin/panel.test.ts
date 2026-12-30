@@ -254,6 +254,13 @@ describe('backups: verified, failed or not known', () => {
     for (const bad of ['', '[]', 'null', '{', { version: 2, verifiedAt: at(1), bytes: 1 }, { version: 1 }, { version: 1, verifiedAt: at(-1), bytes: 1 }, { version: 1, verifiedAt: at(1) }, { version: 1, verifiedAt: at(1), bytes: -1 }, { version: 1, verifiedAt: 'ayer', bytes: 1 }, { version: 1, failedAt: 5 }]) expect(status(bad), JSON.stringify(bad)).toEqual(['UNKNOWN', true]);
   });
 
+  it('does not believe a date that is not in the calendar, and takes the 29 February of a leap year', () => {
+    const later = new Date('2030-01-01T00:00:00.000Z');
+    const state = (when: string) => [{ verifiedAt: when, bytes: 5000 }, { failedAt: when }].map((value) => parseBackupStatus(JSON.stringify({ version: 1, ...value }), later).state);
+    for (const bad of ['2026-02-29T10:00:00.000Z', '2026-02-31T10:00:00.000Z', '2026-04-31T10:00:00.000Z', '2026-13-01T10:00:00.000Z', '2026-00-10T10:00:00.000Z', '2026-05-10T24:00:00.000Z', '2026-05-10T10:60:00.000Z']) expect(state(bad), bad).toEqual(['UNKNOWN', 'UNKNOWN']);
+    expect(state('2028-02-29T10:00:00.000Z')).toEqual(['VERIFIED', 'FAILED']);
+  });
+
   it('says each one in its own words', () => {
     const words = (value: unknown) => backupText(read(value));
     expect(words({ version: 1, verifiedAt: at(1), bytes: 5000 })).toMatchObject({ tone: 'ok', title: 'Copia comprobada' });
