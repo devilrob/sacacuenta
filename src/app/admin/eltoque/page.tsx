@@ -4,7 +4,6 @@ import { notFound } from 'next/navigation';
 import { isAdminEnabled } from '../../../server/admin/auth';
 import { isSimulatedServer } from '../../../server/rates/simulation';
 import { EltoqueAdmin } from './EltoqueAdmin';
-import './eltoque.css';
 
 // Evaluated per request: whether admin exists is a runtime setting, never a build-time snapshot.
 export const dynamic = 'force-dynamic';
@@ -16,8 +15,8 @@ export default function AdminEltoquePage() {
   if (!isAdminEnabled()) notFound();
   return (
     <section className="eltoque">
-      <h1>elTOQUE</h1>
-      <p className="eltoque__muted">{isSimulatedServer() ? 'Demostración con un elTOQUE simulado: nada de esta página viene del servicio real.' : 'Trae las tasas del mercado informal automáticamente.'}</p>
+      <h1 className="page-title">elTOQUE</h1>
+      <p className="page-lead">{isSimulatedServer() ? 'Demostración con un elTOQUE simulado: nada de esta página viene del servicio real.' : 'Trae las tasas del mercado informal automáticamente.'}</p>
       <EltoqueAdmin />
     </section>
   );

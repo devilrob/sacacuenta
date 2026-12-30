@@ -16,6 +16,9 @@ export const mainContentId = 'contenido';
 
 export const privacyPath = '/privacy';
 
+/** The Owner's panel: no public page links to it, and it has its own frame. */
+export const panelPath = '/admin';
+
 /** The destinations of the site. Only pages that exist; the header shows them on a wide screen and the bottom bar on a phone. */
 export const primaryNavigation: readonly NavItem[] = [
   { href: '/', labelKey: 'calculator', icon: 'calculator', also: ['/calculator'] },

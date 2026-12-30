@@ -1,29 +1,40 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import type { ReactNode } from 'react';
 import { requireAdminPage } from '../../server/admin/page-session';
+import { Logo } from '../../ui/icons';
+import { mainContentId } from '../../ui/navigation';
+import { AdminMenu } from './AdminMenu';
 import { ReloadOnRestore } from './ReloadOnRestore';
+import { PANEL_HOME } from './navigation';
 import './admin.css';
 
-/** The signed-in admin area: checks the session, then shows the links and a sign-out form that needs no JavaScript. */
+/** The header of the panel, with the menu or, before signing in, without it. */
+export function AdminHeader({ children }: { children?: ReactNode }) {
+  return (
+    <header className="app-header admin-header">
+      <a className="app-header__brand" href={children === undefined ? '/' : PANEL_HOME}>
+        <Logo />
+        <span>
+          SacaCuenta <small className="admin-header__area">Administración</small>
+        </span>
+      </a>
+      {children}
+    </header>
+  );
+}
+
+/** The signed-in panel: checks the session before anything is drawn, then shows the menu and the screen. */
 export async function AdminFrame({ children }: { children: ReactNode }) {
   await requireAdminPage();
   return (
     <>
       <ReloadOnRestore />
-      <div className="admin-bar">
-        <nav aria-label="Administración">
-          {/* Plain links: each one is a full request, so the session is checked every time. */}
-          <a href="/admin/rates">Tasas</a>
-          <a href="/admin/eltoque">elTOQUE</a>
-          <a href="/admin/ads">Publicidad</a>
-          <a href="/admin/metrics">Métricas</a>
-        </nav>
-        <form method="post" action="/api/admin/session">
-          <input type="hidden" name="intent" value="logout" />
-          <button type="submit">Cerrar sesión</button>
-        </form>
-      </div>
-      {children}
+      <AdminHeader>
+        <AdminMenu />
+      </AdminHeader>
+      <main id={mainContentId} className="app-main admin-main">
+        {children}
+      </main>
     </>
   );
 }

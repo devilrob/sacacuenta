@@ -1,6 +1,6 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import { adminAdsMethodNotAllowed, handleAdminAdsUpdate } from '../../../../../../server/admin/ads-service';
-import { requireAdmin } from '../../../../../../server/admin/guard';
+import { requireAdsAdmin } from '../../../../../../server/admin/guard';
 import { observed } from '../../../../../../server/log';
 
 const ROUTE = '/api/admin/ads/[entity]/[id]';
@@ -19,14 +19,14 @@ type Context = { readonly params: Promise<{ readonly entity: string; readonly id
  * of an ad entity. The guard runs before the route parameters are read.
  */
 export const PATCH = observed('PATCH', ROUTE, async (request: Request, context: Context): Promise<Response> => {
-  const denied = requireAdmin(request);
+  const denied = requireAdsAdmin(request);
   if (denied !== null) return denied;
   const { entity, id } = await context.params;
   return handleAdminAdsUpdate(request, entity, id);
 });
-export const GET = observed('GET', ROUTE, (request: Request): Response => requireAdmin(request) ?? adminAdsMethodNotAllowed('PATCH'));
-export const HEAD = observed('HEAD', ROUTE, (request: Request): Response => requireAdmin(request) ?? adminAdsMethodNotAllowed('PATCH'));
-export const OPTIONS = observed('OPTIONS', ROUTE, (request: Request): Response => requireAdmin(request) ?? adminAdsMethodNotAllowed('PATCH'));
-export const POST = observed('POST', ROUTE, (request: Request): Response => requireAdmin(request) ?? adminAdsMethodNotAllowed('PATCH'));
-export const PUT = observed('PUT', ROUTE, (request: Request): Response => requireAdmin(request) ?? adminAdsMethodNotAllowed('PATCH'));
-export const DELETE = observed('DELETE', ROUTE, (request: Request): Response => requireAdmin(request) ?? adminAdsMethodNotAllowed('PATCH'));
+export const GET = observed('GET', ROUTE, (request: Request): Response => requireAdsAdmin(request) ?? adminAdsMethodNotAllowed('PATCH'));
+export const HEAD = observed('HEAD', ROUTE, (request: Request): Response => requireAdsAdmin(request) ?? adminAdsMethodNotAllowed('PATCH'));
+export const OPTIONS = observed('OPTIONS', ROUTE, (request: Request): Response => requireAdsAdmin(request) ?? adminAdsMethodNotAllowed('PATCH'));
+export const POST = observed('POST', ROUTE, (request: Request): Response => requireAdsAdmin(request) ?? adminAdsMethodNotAllowed('PATCH'));
+export const PUT = observed('PUT', ROUTE, (request: Request): Response => requireAdsAdmin(request) ?? adminAdsMethodNotAllowed('PATCH'));
+export const DELETE = observed('DELETE', ROUTE, (request: Request): Response => requireAdsAdmin(request) ?? adminAdsMethodNotAllowed('PATCH'));

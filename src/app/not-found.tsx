@@ -2,6 +2,7 @@
 import type { Metadata } from 'next';
 import { getDictionary } from '../i18n';
 import { EmptyPanel } from '../ui';
+import { PanelMain } from '../ui/ShellParts';
 
 const { app, notFound } = getDictionary();
 
@@ -16,5 +17,9 @@ export const metadata: Metadata = { title: `${notFound.title} · ${app.name}` };
 export const dynamic = 'force-dynamic';
 
 export default function NotFound() {
-  return <EmptyPanel icon="products" heading="h1" title={notFound.title} text={notFound.text} href="/" action={notFound.action} />;
+  return (
+    <PanelMain>
+      <EmptyPanel icon="products" heading="h1" title={notFound.title} text={notFound.text} href="/" action={notFound.action} />
+    </PanelMain>
+  );
 }

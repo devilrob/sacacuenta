@@ -5,6 +5,7 @@ import { getDictionary, type Dictionary } from '../i18n';
 import { BottomNav, HeaderNav } from './BottomNav';
 import { Logo } from './icons';
 import { mainContentId, privacyPath } from './navigation';
+import { PublicMain, PublicOnly } from './ShellParts';
 
 export type AppShellProps = {
   children: ReactNode;
@@ -23,23 +24,25 @@ export function AppShell({ children, dictionary = getDictionary(), notice }: App
       <a className="skip-link" href={`#${mainContentId}`}>
         {dictionary.app.skipToContent}
       </a>
-      <header className="app-header">
-        <Link className="app-header__brand" href="/" prefetch={false}>
-          <Logo />
-          {dictionary.app.name}
-        </Link>
-        <HeaderNav dictionary={dictionary} />
-      </header>
+      <PublicOnly>
+        <header className="app-header">
+          <Link className="app-header__brand" href="/" prefetch={false}>
+            <Logo />
+            {dictionary.app.name}
+          </Link>
+          <HeaderNav dictionary={dictionary} />
+        </header>
+      </PublicOnly>
       {notice}
-      <main id={mainContentId} className="app-main">
-        {children}
-      </main>
-      <footer className="app-footer">
-        <Link className="app-footer__link" href={privacyPath} prefetch={false}>
-          {dictionary.navigation.privacy}
-        </Link>
-      </footer>
-      <BottomNav dictionary={dictionary} />
+      <PublicMain>{children}</PublicMain>
+      <PublicOnly>
+        <footer className="app-footer">
+          <Link className="app-footer__link" href={privacyPath} prefetch={false}>
+            {dictionary.navigation.privacy}
+          </Link>
+        </footer>
+        <BottomNav dictionary={dictionary} />
+      </PublicOnly>
     </div>
   );
 }

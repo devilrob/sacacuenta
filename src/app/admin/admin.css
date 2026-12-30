@@ -1,27 +1,348 @@
 /* Author: Roberto Martin — www.getconnection.us */
-.admin-bar {
+/* The Owner's panel: its frame and the few pieces that the public site does not have. Everything else is the shared style of the site. */
+
+.admin-header {
+  position: relative;
+}
+
+.admin-header__area {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-normal);
+  letter-spacing: 0;
+}
+
+.admin-header__menu {
+  flex: none;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+/* Without scripts its place is taken by the link. */
+@media (scripting: none) {
+  .admin-header__menu--script {
+    display: none;
+  }
+}
+
+.admin-menu {
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-4) var(--space-3);
+  background-color: var(--color-surface);
+}
+
+.admin-menu--open,
+.admin-menu:target {
+  display: flex;
+  position: absolute;
+  z-index: 5;
+  top: 100%;
+  right: 0;
+  left: 0;
+  border-bottom: var(--border-width) solid var(--color-line);
+  box-shadow: var(--shadow);
+}
+
+.admin-menu__item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: var(--touch-target-min);
+  padding: 0 14px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-weight: var(--font-weight-bold);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.admin-menu__item:hover {
+  background-color: var(--color-sunken);
+  color: var(--color-text);
+}
+
+.admin-menu__item[aria-current] {
+  background-color: var(--color-accent-soft);
+  color: var(--color-link);
+}
+
+.admin-menu__line {
+  width: 100%;
+  margin: 10px 0;
+  border: 0;
+  border-top: var(--border-width) solid var(--color-line);
+}
+
+@media (min-width: 51.25rem) {
+  .admin-header__menu {
+    display: none;
+  }
+
+  /* The menu hangs from the header, beside the screen. */
+  .admin-menu,
+  .admin-menu--open,
+  .admin-menu:target {
+    display: flex;
+    position: absolute;
+    z-index: 1;
+    top: 100%;
+    right: auto;
+    left: 0;
+    width: 220px;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .admin-main {
+    max-width: none;
+    padding-left: calc(220px + 1.5rem);
+  }
+
+  .admin-main > * {
+    max-width: 63rem;
+  }
+}
+
+/* Title of a screen, with its actions beside it */
+.admin-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: var(--space-2) var(--space-4);
-  padding: var(--space-2) var(--space-4);
+  gap: var(--space-2) var(--space-5);
 }
 
-.admin-bar nav {
+.admin-head .page-lead {
+  margin-bottom: var(--space-4);
+}
+
+.admin-row {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-4);
-}
-
-.admin-bar a {
-  display: inline-flex;
   align-items: center;
-  min-height: var(--touch-target-min);
+  gap: var(--space-2) var(--space-3);
 }
 
-.admin-bar button {
-  min-height: var(--touch-target-min);
-  padding: 0 var(--space-4);
-  font-size: var(--font-size-base);
+.admin-row--spread {
+  justify-content: space-between;
+}
+
+.admin-gap {
+  margin-top: var(--space-5);
+}
+
+.admin-muted {
+  margin: var(--space-3) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+/* Two panels side by side on a wide screen */
+.admin-two {
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+/* The main figures of a screen */
+.admin-facts {
+  display: grid;
+  gap: 1px;
+  margin: 0 0 var(--space-5);
+  overflow: hidden;
+  border: var(--border-width) solid var(--color-line);
+  border-radius: var(--radius-panel);
+  background-color: var(--color-line);
+}
+
+.admin-facts > div {
+  min-width: 0;
+  padding: 14px 18px;
+  background-color: var(--color-surface);
+}
+
+.admin-facts dt,
+.admin-facts__more {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.admin-facts dd {
+  margin: 0;
+}
+
+.admin-facts__value {
+  font-size: 1.375rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+/* A name and its value, line by line */
+.admin-list {
+  margin: 0;
+}
+
+.admin-list > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--space-4);
+  padding: 9px 0;
+}
+
+.admin-list > div + div {
+  border-top: var(--border-width) solid var(--color-line);
+}
+
+.admin-list dt {
+  min-width: 0;
+  color: var(--color-text-muted);
+}
+
+.admin-list dd {
+  margin: 0;
+  font-weight: var(--font-weight-bold);
+}
+
+.admin-list--log dt {
+  color: var(--color-text);
+}
+
+.admin-list--log dd {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-normal);
+}
+
+@media (min-width: 51.25rem) {
+  .admin-two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* A question or a short form over the screen: from the bottom on a phone, in the middle on a wide screen */
+.admin-dialog {
+  width: 100%;
+  max-width: 100%;
+  max-height: 92dvh;
+  margin: auto 0 0;
+  padding: 22px 18px;
+  overflow: auto;
+  border: 0;
+  border-radius: 18px 18px 0 0;
+  background-color: var(--color-surface);
+  color: var(--color-text);
+}
+
+.admin-dialog::backdrop {
+  background-color: rgb(12 17 14 / 70%);
+}
+
+.admin-dialog .choices {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.admin-dialog__actions {
+  display: flex;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+
+.admin-dialog__actions .button {
+  flex: 1 1 0;
+}
+
+.admin-fieldset {
+  min-width: 0;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  border: 0;
+}
+
+@media (min-width: 40rem) {
+  .admin-dialog {
+    width: 460px;
+    margin: auto;
+    padding: 26px;
+    border-radius: 16px;
+  }
+}
+
+/* Calculations by day */
+.admin-bars {
+  width: 100%;
+  height: 150px;
+  border-bottom: var(--border-width) solid var(--color-border);
+  fill: var(--color-accent);
+}
+
+/* Sign-in */
+.admin-login {
+  max-width: 25rem;
+  margin: 4vh auto 0;
+}
+
+.admin-name {
+  color: var(--color-text-muted);
+}
+
+.admin-choice__more {
+  display: block;
+  font-weight: var(--font-weight-normal);
+}
+
+/* The buttons of a row */
+.admin-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.admin-main .button {
+  white-space: nowrap;
+}
+
+.admin-main .table td small {
+  overflow-wrap: anywhere;
+}
+
+.admin-row--actions {
+  margin-bottom: var(--space-4);
+}
+
+.admin-todo {
+  margin: 0 0 var(--space-4);
+  padding-left: var(--space-5);
+}
+
+.admin-todo li + li {
+  margin-top: var(--space-2);
+}
+
+.admin-figures {
+  border-collapse: collapse;
+}
+
+.admin-figures th,
+.admin-figures td {
+  padding: var(--space-1) var(--space-5) var(--space-1) 0;
+  font-weight: var(--font-weight-normal);
+  text-align: left;
+}
+
+.admin-figures td {
+  text-align: right;
 }

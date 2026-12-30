@@ -19,12 +19,6 @@ export const STATUS_URL = BASE;
 export const actionUrl = (action: 'test' | 'sync'): string => `${BASE}/${action}`;
 export const manualRateUrl = (code: string): string => `/admin/rates?code=${encodeURIComponent(code)}`;
 export const instrumentUrl = (code: string): string => `${BASE}/instruments/${encodeURIComponent(code)}`;
-export const postRequest = (body: Readonly<Record<string, unknown>> = {}): RequestInit => ({
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  credentials: 'same-origin',
-  body: JSON.stringify(body),
-});
 
 export const ago = (at: string | null, now: number): string => {
   if (at === null) return 'Nunca';
@@ -152,16 +146,27 @@ function outcomeMessage(action: 'test' | 'sync', result: ActionResult, published
   }
 }
 
-/** What needs the owner's attention, most urgent first. */
-export function pending(status: EltoqueStatus): readonly string[] {
+export interface PendingItem {
+  readonly text: string;
+  /** Where it is solved. */
+  readonly screen: 'rates' | 'eltoque';
+}
+
+/** What needs the owner's attention about the rates, most urgent first. */
+export function pendingItems(status: EltoqueStatus): readonly PendingItem[] {
   const { summary, instruments, simulated } = status;
   const list = (codes: readonly string[]): string => codes.join(', ');
+  const rates = (codes: readonly string[], text: string): readonly PendingItem[] => (codes.length === 0 ? [] : [{ text, screen: 'rates' }]);
   return [
-    ...(summary.withoutRate.length > 0 ? [`Sin tasa: ${list(summary.withoutRate)}. Puedes poner una a mano.`] : []),
-    ...(summary.fallbackInUse.length > 0 ? [`Usan tu tasa manual de respaldo: ${list(summary.fallbackInUse)}.`] : []),
-    ...(summary.stale.length > 0 ? [`${named('Con datos desactualizados de elTOQUE', simulated)}: ${list(summary.stale)}.`] : []),
+    ...rates(summary.withoutRate, `Sin tasa: ${list(summary.withoutRate)}. Puedes poner una a mano.`),
+    ...rates(summary.fallbackInUse, `Usan tu tasa manual de respaldo: ${list(summary.fallbackInUse)}.`),
+    ...rates(summary.stale, `${named('Con datos desactualizados de elTOQUE', simulated)}: ${list(summary.stale)}.`),
     // Named by who announced it, which may not be what is configured now.
-    ...instruments.filter((instrument) => instrument.site === 'NEW').map((instrument) => `${attributed('elTOQUE publica una moneda nueva', instrument.origin)}: ${instrument.code}, ${instrument.name}. No es pública todavía.`),
-    ...(summary.oldManualRates.length > 0 ? [`Tasas manuales puestas hace más de 30 días: ${list(summary.oldManualRates)}. Siguen en uso; comprueba si todavía valen.`] : []),
+    ...instruments
+      .filter((instrument) => instrument.site === 'NEW')
+      .map((instrument): PendingItem => ({ text: `${attributed('elTOQUE publica una moneda nueva', instrument.origin)}: ${instrument.code}, ${instrument.name}. No es pública todavía.`, screen: 'eltoque' })),
+    ...rates(summary.oldManualRates, `Tasas manuales puestas hace más de 30 días: ${list(summary.oldManualRates)}. Siguen en uso; comprueba si todavía valen.`),
   ];
 }
+
+export const pending = (status: EltoqueStatus): readonly string[] => pendingItems(status).map((item) => item.text);

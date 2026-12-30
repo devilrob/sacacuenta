@@ -1,0 +1,22 @@
+/** Author: Roberto Martin — www.getconnection.us */
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { isAdminEnabled } from '../../../server/admin/auth';
+import { SystemView } from './SystemView';
+
+// Evaluated per request: whether admin exists is a runtime setting (ARC-ADM-1), never a build-time snapshot.
+export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = { title: 'Sistema · Administración', robots: { index: false, follow: false } };
+
+/** `/admin/system`: an `admin-shell` page. It renders no administrative data; everything comes from the guarded `/api/admin/system`. */
+export default function AdminSystemPage() {
+  if (!isAdminEnabled()) notFound();
+  return (
+    <section>
+      <h1 className="page-title">Sistema</h1>
+      <p className="page-lead">Estado de la instalación.</p>
+      <SystemView />
+    </section>
+  );
+}

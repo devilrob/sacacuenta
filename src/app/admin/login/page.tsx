@@ -2,8 +2,8 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { isAdminEnabled } from '../../../server/admin/auth';
+import { readAdminCredentials } from '../../../server/config';
 import { LoginForm } from './LoginForm';
-import './login.css';
 
 // Evaluated per request: whether admin exists is a runtime setting (ARC-ADM-1), never a build-time snapshot.
 export const dynamic = 'force-dynamic';
@@ -20,8 +20,13 @@ export default async function AdminLoginPage({ searchParams }: { searchParams: P
   const { status } = await searchParams;
   return (
     <section className="admin-login">
-      <h1 className="admin-login__title">Acceso de administración</h1>
-      <LoginForm status={status} />
+      <h1 className="page-title">Administración</h1>
+      <p className="page-lead">Entra para poner tasas y revisar el sistema.</p>
+      <LoginForm status={status} secondStep={readAdminCredentials()?.secondStep.state} />
+      <p className="admin-muted">Solo para quien es dueño de esta instalación.</p>
+      <p>
+        <a href="/">Volver al sitio</a>
+      </p>
     </section>
   );
 }
