@@ -40,6 +40,8 @@ describe('a large copy', () => {
       return json({ data: url.endsWith('/parts') ? { upload: 'name' } : preview() });
     };
     expect(await openBackup(fake(), JSON.stringify(file))).toEqual({ kind: 'ok', opened: { source: { upload: 'name' }, preview: preview() } });
+    expect(sent.map(([, { transfer }]) => transfer !== undefined)).toEqual([true, false, false, false, false]);
+    expect(sent[0]?.[1]['transfer']).toEqual({ parts: 4, products: 30, bytes: expect.any(Number), sha256: expect.stringMatching(/^[0-9a-f]{64}$/) });
     expect(sent.map(([url, { upload, position }]) => [url, upload, position])).toEqual([
       ['/api/products/import/parts', null, 0],
       ['/api/products/import/parts', 'name', 1],
@@ -50,6 +52,10 @@ describe('a large copy', () => {
     sent.length = 0;
     expect(await openBackup(fake(2), JSON.stringify(file))).toEqual({ kind: 'invalid' });
     expect(sent).toHaveLength(2);
+    // The connection breaks while the parts go, and a browser that gives no digests.
+    expect(await openBackup(async () => Promise.reject(new Error('offline')), JSON.stringify(file))).toEqual({ kind: 'interrupted' });
+    vi.stubGlobal('crypto', {});
+    expect(await openBackup(fake(), JSON.stringify(file))).toEqual({ kind: 'error' });
   });
 
   it('counts what the choices do', () => {
@@ -97,6 +103,7 @@ describe('opening and bringing', () => {
     const opened = { source: { backup: 1 }, preview: preview() };
     const safe = { addSameName: false, replace: false };
     expect(await bringBackup(async () => json({ error: { code: 'IMPORT_CHANGED' } }, 409), opened, safe)).toEqual({ kind: 'changed' });
+    for (const [code, kind] of [['UPLOAD_INTERRUPTED', 'interrupted'], ['UPLOAD_USED', 'lost']] as const) expect(await bringBackup(async () => json({ error: { code } }, 409), opened, safe)).toEqual({ kind });
     expect(await bringBackup(async () => json({ error: { code: 'INTERNAL_ERROR' } }, 500), opened, safe)).toEqual({ kind: 'error' });
     for (const none of [async () => Promise.reject(new Error('offline')), async () => new Response('<html>', { status: 504 })]) expect(await bringBackup(none, opened, safe)).toEqual({ kind: 'lost' });
   });

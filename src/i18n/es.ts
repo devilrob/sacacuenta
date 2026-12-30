@@ -349,6 +349,7 @@ export const es = {
     version: 'Esa copia es de una versión de SacaCuenta que este sitio no conoce.',
     invalid: 'Esa copia tiene datos que no son válidos, así que no se puede usar.',
     changed: 'Tus productos cambiaron mientras decidías. Abre la copia otra vez.',
+    interrupted: 'La carga se interrumpió. Tus productos no han cambiado. Selecciona nuevamente tu copia para recuperarlos.',
     lost: 'Se cortó la conexión y no sabemos si la copia entró. Ábrela otra vez para verlo: nada se repetirá.',
     error: 'No pudimos abrir la copia. Inténtalo de nuevo más tarde.',
     nothingChanged: 'No se cambió nada.',

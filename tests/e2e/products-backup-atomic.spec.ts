@@ -67,9 +67,9 @@ async function merchant(browser: Browser): Promise<{ page: Page; file: File }> {
 
 let ids = 0;
 /** The copy of the visitor with another quantity for their product, and 700 more; over a megabyte in all. */
-function large(file: File): File {
+function large(file: File, count = 700): File {
   const own = file.products[0] as Product;
-  const more = Array.from({ length: 700 }, (_, index) => ({ ...own, id: `00000000-0000-4000-8000-${(ids += 1).toString(16).padStart(12, '0')}`, name: `Producto ${index}`, notes: 'n'.repeat(1900) }));
+  const more = Array.from({ length: count }, (_, index) => ({ ...own, id: `00000000-0000-4000-8000-${(ids += 1).toString(16).padStart(12, '0')}`, name: `Producto ${index}`, notes: 'n'.repeat(1900) }));
   const result = { ...file, products: [{ ...own, quantityOnHand: 99 }, ...more] };
   expect(JSON.stringify(result).length).toBeGreaterThan(1_500_000);
   return result;
@@ -196,5 +196,97 @@ test('if the answer is lost, the screen does not say that nothing changed; openi
   await expect(page.locator('.notice--bad')).not.toContainText(b.nothingChanged);
   await page.getByLabel(b.fileLabel).setInputFiles({ name: 'sacacuenta-copia.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(copy)) });
   await expect(page.getByText(b.nothingToAdd)).toBeVisible();
+  await page.context().close();
+});
+
+/* Remediation R4: a large copy that stops half way. Up to `0c3e99e` its first parts could expire without the others, which then passed for the whole copy. */
+const INTERRUPTED = 'La carga se interrumpió. Tus productos no han cambiado. Selecciona nuevamente tu copia para recuperarlos.';
+/** The first part of every copy on its way arrived 25 hours ago. Before R4 each part had its own date. */
+const aDayLater = () =>
+  withDatabase((db) => {
+    const at = new Date(Date.now() - 25 * 3_600_000).toISOString();
+    const whole = db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'import_transfers'").get() !== undefined;
+    const [table, where] = whole ? ['import_transfers', ''] : ['import_parts', 'WHERE position = 0'];
+    const trigger = db.prepare('SELECT sql FROM sqlite_schema WHERE name = ?').get(`${table}_immutable`)?.['sql'] as string;
+    db.exec(`DROP TRIGGER ${table}_immutable`);
+    db.prepare(`UPDATE ${table} SET created_at = ? ${where}`).run(at);
+    db.exec(trigger);
+  });
+const chooseFile = (page: Page, file: File) => page.getByLabel(b.fileLabel).setInputFiles({ name: 'sacacuenta-copia.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+/** Another visitor begins a large copy, and leaves it at the preview. */
+async function somebodyElse(browser: Browser): Promise<void> {
+  const page = await (await browser.newContext()).newPage();
+  await page.goto(`${server.baseURL}/products/backup`);
+  await chooseFile(page, elsewhere);
+  await expect(page.getByRole('heading', { name: b.previewTitle })).toBeVisible();
+  await page.context().close();
+}
+let elsewhere: File;
+
+test('an upload that goes on after a day is not a complete copy: nothing changes, the reader is told, and choosing it again works', async ({ browser }) => {
+  const { page, file } = await merchant(browser);
+  elsewhere = large(file);
+  const copy = large(file, 1200); // three parts
+  const before = everyRow();
+  let part = 0;
+  await page.route('**/api/products/import/parts', async (route) => {
+    part += 1;
+    if (part === 3) {
+      aDayLater();
+      await somebodyElse(browser);
+    }
+    await route.continue();
+  });
+  await page.goto(`${server.baseURL}/products/backup`);
+  await chooseFile(page, copy);
+  const [refused, offered, done] = [page.locator('.notice--bad[role="alert"]'), page.getByRole('heading', { name: b.previewTitle }), page.getByRole('heading', { name: b.doneTitle })];
+  await expect(refused.or(offered)).toBeVisible();
+  if (await offered.isVisible()) {
+    // What was left of the copy passed for all of it: the reader accepts.
+    await page.locator('.product-actions .button--main').click();
+    await expect(refused.or(done)).toBeVisible();
+  }
+  expect({ saysDone: await done.isVisible(), changes: changesSince(before) }).toEqual({ saysDone: false, changes: [] });
+  await expect(refused).toHaveText(INTERRUPTED);
+  await bringEverything(page, copy);
+  await expect(page.getByText(b.addedMany.replace('{0}', '1200'))).toBeVisible();
+  await expect(page.getByText(b.replacedOne)).toBeVisible();
+  await page.context().close();
+});
+
+test('a copy that expires while the reader decides brings nothing', async ({ browser }) => {
+  const { page, file } = await merchant(browser);
+  elsewhere = large(file);
+  await page.goto(`${server.baseURL}/products/backup`);
+  await chooseFile(page, large(file, 1200));
+  await page.getByLabel(b.useCopy).check();
+  await page.locator('.backup-panel .notice--bad .choice__input').check();
+  const before = everyRow();
+  aDayLater();
+  await somebodyElse(browser);
+  await page.locator('.product-actions .button--solid-danger').click();
+  await expect(page.locator('.notice--bad[role="alert"]')).toHaveText(INTERRUPTED);
+  expect(changesSince(before)).toEqual([]);
+  await page.context().close();
+});
+
+test('a connection that breaks half way: the same message, and choosing the copy again brings all of it', async ({ browser }) => {
+  const { page, file } = await merchant(browser);
+  const copy = large(file, 1200);
+  const before = everyRow();
+  let part = 0;
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.route('**/api/products/import/parts', (route) => ((part += 1) === 2 ? route.abort() : route.continue()));
+  await bringEverything(page, copy);
+  const message = page.locator('.notice--bad[role="alert"]');
+  await expect(message).toHaveText(INTERRUPTED);
+  const [seen, bar] = [await message.boundingBox(), await page.locator('.bottom-nav').boundingBox()];
+  expect(seen!.y).toBeGreaterThanOrEqual(0);
+  expect(seen!.y + seen!.height, 'the bar at the bottom covers the message').toBeLessThanOrEqual(bar!.y);
+  expect(changesSince(before)).toEqual([]);
+  await bringEverything(page, copy);
+  await expect(page.getByText(b.addedMany.replace('{0}', '1200'))).toBeVisible();
+  const byId = (products: readonly Product[]) => products.toSorted((x, y) => (x.id < y.id ? -1 : 1));
+  expect(byId(((await (await page.request.get(`${server.baseURL}/api/products/backup`)).json()) as File).products)).toEqual(byId(copy.products));
   await page.context().close();
 });

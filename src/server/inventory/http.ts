@@ -62,7 +62,9 @@ type ProductErrorCode =
   | 'INTERNAL_ERROR'
   | 'SERVICE_UNAVAILABLE'
   | 'UNSUPPORTED_VERSION'
-  | 'IMPORT_CHANGED';
+  | 'IMPORT_CHANGED'
+  | 'UPLOAD_INTERRUPTED'
+  | 'UPLOAD_USED';
 
 /** ARC-API-6/8: status and generic message per code; messages never distinguish "missing" from "not yours". */
 const ERRORS: Record<ProductErrorCode, { readonly status: number; readonly message: string }> = {
@@ -73,6 +75,8 @@ const ERRORS: Record<ProductErrorCode, { readonly status: number; readonly messa
   NOT_FOUND: { status: 404, message: 'The requested resource was not found.' },
   METHOD_NOT_ALLOWED: { status: 405, message: 'The method is not allowed for this endpoint.' },
   UNSUPPORTED_VERSION: { status: 400, message: 'This version of the file is not supported.' },
+  UPLOAD_INTERRUPTED: { status: 409, message: 'The upload is incomplete or has expired. Nothing changed.' },
+  UPLOAD_USED: { status: 409, message: 'This upload was already imported.' },
   IMPORT_CHANGED: { status: 409, message: 'The products changed after the preview.' },
   VERSION_CONFLICT: { status: 409, message: 'Another change of this product was saved first.' },
   PAYLOAD_TOO_LARGE: { status: 413, message: 'The request body is too large.' },

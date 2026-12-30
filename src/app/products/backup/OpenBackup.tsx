@@ -23,6 +23,9 @@ const counted = (count: number, one: string, many: string): string => (count ===
 /** A video chosen by mistake is not read whole. */
 const looksLikeJson = async (file: File): Promise<boolean> => /^\uFEFF?\s*\{/.test(await file.slice(0, 64).text().catch(() => ''));
 
+/** On a phone the message would start behind the bar at the bottom. */
+const show = (element: HTMLElement | null): void => element?.scrollIntoView({ block: 'nearest' });
+
 /** Opens a copy: choose the file, see what it brings, decide, and only then bring it. */
 export function OpenBackup({ dictionary: d }: { dictionary: Dictionary }) {
   const b = d.backup;
@@ -63,9 +66,9 @@ export function OpenBackup({ dictionary: d }: { dictionary: Dictionary }) {
           {busy ? b.working : null}
         </p>
         {state.kind === 'refused' ? (
-          <div className="notice notice--bad" role="alert">
+          <div ref={show} className="notice notice--bad" role="alert">
             <p className="notice__message">{b[state.refusal]}</p>
-            {state.refusal === 'lost' ? null : <p className="notice__message">{b.nothingChanged}</p>}
+            {state.refusal === 'lost' || state.refusal === 'interrupted' ? null : <p className="notice__message">{b.nothingChanged}</p>}
           </div>
         ) : null}
       </section>

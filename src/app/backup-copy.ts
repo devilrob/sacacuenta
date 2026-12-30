@@ -64,6 +64,22 @@ export function partsOf(file: unknown, maxBytes: number = MAX_PART_BYTES): reado
   return parts.map(({ products, rest }) => ({ backup: { ...file, products }, rest }));
 }
 
+const hexOf = (bytes: ArrayBuffer): string => [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+
+/** What the server has to have before it takes the parts for the complete copy. The digest is the one of the digests of the parts. */
+export async function manifestOf(parts: readonly Part[]): Promise<{ readonly parts: number; readonly products: number; readonly bytes: number; readonly sha256: string }> {
+  const encoder = new TextEncoder();
+  const digest = async (bytes: Uint8Array<ArrayBuffer>) => hexOf(await crypto.subtle.digest('SHA-256', bytes));
+  const digests: string[] = [];
+  let bytes = 0;
+  for (const { backup, rest } of parts) {
+    const text = encoder.encode(JSON.stringify([backup, rest]));
+    bytes += text.length;
+    digests.push(await digest(text));
+  }
+  return { parts: parts.length, products: parts.reduce((sum, { backup }) => sum + backup.products.length, 0), bytes, sha256: await digest(encoder.encode(digests.join(''))) };
+}
+
 /** What a request sends for this JSON. Every part fits also without compressing it, for the browsers that cannot. */
 export async function packed(json: string): Promise<{ readonly body: BodyInit; readonly headers: Record<string, string> }> {
   const plain = new Blob([json]);

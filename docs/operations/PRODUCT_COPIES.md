@@ -29,11 +29,13 @@ Every copy that the site gives can come back, whatever it weighs. There is no li
 
 A request takes up to 1,000,000 bytes, before and after decompressing it, below the 1 MiB of the sample nginx configuration. A file over 900,000 bytes goes in parts, and the reader sees one file and one decision, as always:
 
-1. The screen sends each part to `POST /api/products/import/parts` with `position` and, from the second one, the `upload` that the first answer gave. A part is a copy with some of the products. When one product has a history longer than a part, the next one brings the end of it in `rest` (`purchases` and `additionalCosts`).
-2. The server checks each part and keeps it in the table `import_parts`. No product changes and no screen shows it.
-3. The preview and the import are the ones above, with `upload` in place of `backup`. They join the parts, check what only shows in the whole copy (a product twice, a history out of order) and the import writes everything and deletes the parts in one transaction. If anything fails, nothing changes.
+1. The screen sends each part to `POST /api/products/import/parts` with its `position`. The first one also brings `transfer`, what the complete copy is: `parts`, `products`, `bytes` and `sha256`. The answer gives the name of the transfer, `upload`, and the other parts bring it. A part is a copy with some of the products. When one product has a history longer than a part, the next one brings the end of it in `rest` (`purchases` and `additionalCosts`).
+2. The server checks each part and keeps it in the table `import_parts`, under its transfer in `import_transfers`. It takes only the next one: a repeated part, or one out of order, is refused. No product changes and no screen shows it.
+3. The preview and the import are the ones above, with `upload` in place of `backup`. Both check first that every part is there and that the parts, products, bytes and digest are the announced ones. Then they join the parts and check what only shows in the whole copy (a product twice, a history out of order). The import does it again in the same transaction that writes everything and deletes the parts. If anything fails, nothing changes. The `plan` of a preview is only for the transfer that it showed.
 
-A visitor has one copy waiting. A new one takes its place; an unfinished one is deleted after a day, when anybody starts another. Until then its data is in the database and in the backups of the server.
+`bytes` is the sum of the UTF-8 sizes of the text `JSON.stringify([backup, rest])` of each part. `sha256` is the digest of the digests of those texts, in hexadecimal and one after another. It finds a copy that is missing something. It is no signature: whoever sends the copy also makes the digest. Browsers make digests only on a page served with HTTPS, or on `localhost`; without it the screen refuses a copy over 900,000 bytes with an error and changes nothing. Smaller ones work anywhere.
+
+A transfer lasts a day from its first part, and it expires whole: all its parts are deleted together, and no later part can continue it or start it again. The server looks at this before every part, preview and import. An expired, incomplete or replaced transfer answers `UPLOAD_INTERRUPTED`, and the screen says that the upload was interrupted, that nothing changed, and to choose the copy again. A visitor has one transfer at a time and a new one takes its place. Until the next part, preview or import of anybody, an expired one is still in the database and in the backups of the server.
 
 If the connection breaks before the answer to an import, the screen says that it does not know whether the copy came in. Opening it again tells, and repeats nothing.
 
@@ -46,8 +48,8 @@ Measured on the development machine, without a proxy or other visitors. The serv
 | Inventory | File | Sent | Import | Every other request, at most |
 |---|---|---|---|---|
 | 5,000 products, one purchase each | 2.8 MB | 0.04 MB | 2.0 s | 0.1 s |
-| 20,000 products, one purchase each | 11.3 MB | 0.2 MB | 8.0 s | 1.0 s |
-| 1 product, 10,000 purchases and corrections | 3.5 MB | 0.06 MB | 1.9 s | 0.3 s |
+| 20,000 products, one purchase each | 11.3 MB | 0.2 MB | 9.2 s | 0.5 s |
+| 1 product, 10,000 purchases and corrections | 3.5 MB | 0.06 MB | 2.0 s | 0.3 s |
 
 The import grows with the products and purchases that it writes, about 0.2 ms for each row. The test data repeats itself, so real copies compress less. The download, the preview and the import have the whole inventory in memory. The import has to answer within the time that the proxy waits (60 seconds in nginx unless it is changed), which is far above these sizes; after that the screen says that it does not know. The largest text that Node.js can make, about 500 MB, is the end of what a download can have.
 
@@ -65,6 +67,6 @@ The file does not say whose it is, and an import always writes to the user of th
 
 Migration 0017 adds one empty column, `products.portable_id`, one unique index and one trigger. It rewrites no row. It is needed because a product brought back gets a new `id`: ids are unique in the whole site, and refusing one that is taken would reveal that another visitor has it. Without the identity from the file, opening the same copy twice would duplicate everything.
 
-Migration 0019 adds the empty table `import_parts`. It touches no other. A request takes about a megabyte, so a larger copy has to wait somewhere until it is whole. In memory, any visitor could fill the server; in the database it takes no more than importing those products would.
+Migration 0019 adds the empty table `import_parts`. Migration 0020 makes it again under the new table `import_transfers`, because the parts of 0019 did not say how many they had to be. Copies that were half way are forgotten and have to be chosen again; no product is touched. They touch no other table. A request takes about a megabyte, so a larger copy has to wait somewhere until it is whole. In memory, any visitor could fill the server; in the database it takes no more than importing those products would.
 
 There is no migration back. Going back to an older version means restoring the server backup made before the upgrade, as in [UPGRADES.md](UPGRADES.md).

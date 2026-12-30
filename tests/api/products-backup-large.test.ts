@@ -1,14 +1,11 @@
 /** Author: Roberto Martin — www.getconnection.us */
-import { DatabaseSync } from 'node:sqlite';
-import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { partsOf, type Choices } from '../../src/app/backup-copy';
-import { bringBackup, openBackup, type Opened } from '../../src/app/products/backup/model';
-import { MAX_REQUEST_BYTES, handleBackup, handleImport } from '../../src/server/inventory/backup';
+import { manifestOf, partsOf } from '../../src/app/backup-copy';
+import { MAX_REQUEST_BYTES } from '../../src/server/inventory/backup';
 import { joinParts, parseBackup, parsePart } from '../../src/server/inventory/backup-schema';
-import { handleProductRequest, type ProductHttpOptions } from '../../src/server/inventory/http';
-import { installMigratedTemplate, newSessionEnv, seededIds } from '../identity/support';
+import { installMigratedTemplate } from '../identity/support';
+import { REPLACE, contents, copyOf, cost, history, product, purchase, bytes, rig, type Any } from './backup-rig';
 
 /**
  * Copies of any size: what the site gives, the site takes back, whole or not at all. The code of the screen (it splits, compresses and asks) runs here against
@@ -20,79 +17,6 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
-const ORIGIN = 'http://localhost:3000';
-const SAFE: Choices = { addSameName: false, replace: false };
-const REPLACE: Choices = { addSameName: false, replace: true };
-/* eslint-disable-next-line @typescript-eslint/no-explicit-any */
-type Any = any;
-
-let rigs = 0;
-function rig() {
-  rigs += 1;
-  const env = newSessionEnv(`large-${rigs}`);
-  vi.stubEnv('DATA_DIR', env.dir);
-  const options: ProductHttpOptions = { identity: env.identity, clock: env.clock, ids: seededIds(`large-${rigs}:inventory`), dataDir: env.dir, trustProxy: false, databaseHealthy: () => true, log: () => {} };
-  const database = <T>(work: (db: DatabaseSync) => T): T => {
-    const db = new DatabaseSync(join(env.dir, 'sacacuenta.sqlite'));
-    try {
-      return work(db);
-    } finally {
-      db.close();
-    }
-  };
-  const visitor = () => {
-    let cookie: string | undefined;
-    const sent: { path: string; bytes: number; gzip: boolean }[] = [];
-    const call = async (path: string, init: RequestInit = {}): Promise<Response> => {
-      const headers = new Headers(init.headers);
-      headers.set('host', 'localhost:3000');
-      headers.set('origin', ORIGIN);
-      if (cookie !== undefined) headers.set('cookie', cookie);
-      const body = init.body === undefined ? undefined : await new Response(init.body).bytes();
-      sent.push({ path, bytes: body?.byteLength ?? 0, gzip: headers.get('content-encoding') === 'gzip' });
-      const request = new Request(`${ORIGIN}${path}`, { method: init.method ?? 'GET', headers, body: body as BodyInit | undefined });
-      const kind = ({ '/api/products/import/parts': 'part', '/api/products/import/preview': 'preview', '/api/products/import': 'import' } as const)[path];
-      const response = kind !== undefined ? await handleImport(kind, request, options) : path === '/api/products/backup' ? await handleBackup(request, options) : await handleProductRequest('create', request, null, options);
-      cookie ??= response.headers.get('set-cookie')?.split(';')[0];
-      env.clock.set(new Date(env.clock.now()).getTime() + 1000);
-      return response;
-    };
-    const post = async (path: string, body: unknown): Promise<{ status: number; body: Any }> => {
-      const response = await call(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-      return { status: response.status, body: await response.json() };
-    };
-    const open = async (text: string): Promise<Opened> => {
-      const result = await openBackup(call, text);
-      if (result.kind !== 'ok') throw new Error(`refused: ${result.kind}`);
-      return result.opened;
-    };
-    return {
-      sent,
-      call,
-      post,
-      open,
-      text: async () => (await call('/api/products/backup')).text(),
-      openBackup: (text: string) => openBackup(call, text),
-      bring: (opened: Opened, choices = SAFE) => bringBackup(call, opened, choices),
-    };
-  };
-  const rows = () => database((db) => ['products', 'product_acquisition_versions', 'product_additional_costs'].map((table) => db.prepare(`SELECT * FROM ${table} ORDER BY id`).all().map((row) => ({ ...row }))));
-  const waiting = () => database((db) => db.prepare('SELECT count(*) AS n FROM import_parts').get()?.['n']);
-  return { env, visitor, rows, waiting, change: (sql: string) => database((db) => db.exec(sql)) };
-}
-
-const AT = '2030-01-10T10:00:00.000Z';
-const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`;
-const purchase = (over: Record<string, unknown> = {}) => ({ purchaseAmount: '12.5', purchaseCurrency: 'USD', amountBasis: 'PER_UNIT', quantityPurchased: 4, purchasedAt: '2030-01-10', correctionReason: null, recordedAt: AT, rateSnapshot: { cupPerUnit: '410.5', source: 'personal', isMock: false, observedAt: null, proof: null }, ...over });
-const cost = (n: number) => ({ label: `Gasto ${n}`, amount: '5', currency: 'CUP', basis: 'PER_LOT', addedAt: AT, removedAt: n % 2 === 0 ? AT : null });
-const product = (n: number, over: Record<string, unknown> = {}) => ({ id: id(n), name: `Producto ${n}`, notes: null, quantityOnHand: 3, marginMode: 'MARGIN_ON_PRICE', marginPercent: '20', roundingMode: 'HALF_UP', roundingStep: '5', createdAt: AT, additionalCosts: [], purchases: [purchase()], ...over });
-const copyOf = (products: unknown[], version = 2) => ({ format: 'sacacuenta-products', version, exportedAt: AT, products });
-/** Purchases in the order of their dates, each third one a correction of the one before. */
-const history = (count: number) => Array.from({ length: count }, (_, n) => purchase({ purchasedAt: `20${10 + Math.floor((n * 19) / count)}-05-05`, purchaseAmount: `${n + 1}`, correctionReason: n % 3 === 1 ? `Corregida ${n}: ${'ñ'.repeat(150)}` : null }));
-const bytes = (value: unknown) => Buffer.byteLength(typeof value === 'string' ? value : JSON.stringify(value));
-/** The products of a copy in one order; its date is the only other thing that changes, and the extras have no order. */
-const contents = (text: string): Any[] =>
-  (JSON.parse(text) as Any).products.map((item: Any) => ({ ...item, additionalCosts: item.additionalCosts.map((entry: Any) => JSON.stringify(entry)).toSorted() })).toSorted((a: Any, b: Any) => (a.id < b.id ? -1 : 1));
 
 describe('splitting a copy', () => {
   it('cut anywhere, the parts give exactly the whole file, in both versions', () => {
@@ -258,36 +182,144 @@ describe('whole or not at all', () => {
     const opened = await me.open(JSON.stringify(copy));
     const { upload } = opened.source as { upload: string };
     const before = rows();
-    expect((await other.post('/api/products/import/preview', { upload })).status).toBe(409);
-    expect(await other.bring(opened)).toEqual({ kind: 'changed' });
-    expect((await other.post('/api/products/import/parts', { backup: copyOf([]), upload, position: 2 })).status).toBe(409);
+    expect(await other.post('/api/products/import/preview', { upload })).toMatchObject({ status: 409, body: { error: { code: 'UPLOAD_INTERRUPTED' } } });
+    expect(await other.bring(opened)).toEqual({ kind: 'interrupted' });
+    expect((await other.post('/api/products/import/parts', { backup: copyOf([]), upload, position: 1 })).status).toBe(409);
     expect(rows()).toEqual(before);
     const newer = await me.open(JSON.stringify(copy));
-    expect(await me.bring(opened)).toEqual({ kind: 'changed' });
+    expect(await me.bring(opened)).toEqual({ kind: 'interrupted' });
+    expect(rows()).toEqual(before);
     expect(await me.bring(newer)).toEqual({ kind: 'ok' });
-    expect(await me.bring(newer)).toEqual({ kind: 'changed' });
+    const after = rows();
+    expect(await me.bring(newer)).toEqual({ kind: 'lost' }); // it did come in: the screen must not say that nothing changed
+    expect(rows()).toEqual(after);
+  });
+});
+
+describe('a transfer is the copy that was announced, or nothing', () => {
+  const PARTS = '/api/products/import/parts';
+  const INTERRUPTED = { status: 409, body: { error: { code: 'UPLOAD_INTERRUPTED' } } };
+  /** Three parts of one product each, ready to send. */
+  async function three() {
+    const r = rig();
+    const me = r.visitor();
+    const parts = [1, 2, 3].map((n) => ({ backup: copyOf([product(n)]), rest: null }));
+    const transfer = await manifestOf(parts);
+    const start = async (over: Record<string, unknown> = {}): Promise<string> => (await me.post(PARTS, { ...parts[0], upload: null, position: 0, transfer: { ...transfer, ...over } })).body.data.upload;
+    const next = (upload: string, position: number, part = parts[position] as (typeof parts)[number]) => me.post(PARTS, { ...part, upload, position });
+    /** Asks for the preview, and imports without one: neither can be done. */
+    const refused = async (upload: string) => {
+      expect(await me.post('/api/products/import/preview', { upload })).toMatchObject(INTERRUPTED);
+      expect(await me.post('/api/products/import', { upload, plan: '0'.repeat(64) })).toMatchObject(INTERRUPTED);
+      expect(r.rows()).toEqual([[], [], []]);
+    };
+    return { ...r, me, parts, transfer, start, next, refused };
+  }
+
+  it('missing any part, it is not complete', async () => {
+    const { start, next, refused } = await three();
+    const upload = await start();
+    await refused(upload);
+    expect((await next(upload, 1)).status).toBe(200);
+    await refused(upload);
+    expect((await next(upload, 2)).status).toBe(200);
   });
 
-  it('the parts go in order, and what is left behind is deleted after a day', async () => {
-    const { env, visitor, waiting } = rig();
-    const [me, other] = [visitor(), visitor()];
-    const part = (over: Record<string, unknown>) => me.post('/api/products/import/parts', { backup: copyOf([product(1)]), upload: null, position: 0, ...over });
-    expect((await part({ position: 1 })).status).toBe(409);
-    const { upload } = (await part({})).body.data;
-    for (const position of [0, 2]) expect((await part({ upload, position })).status).toBe(409);
-    expect((await part({ upload, position: 1, backup: copyOf([product(2)]) })).status).toBe(200);
-    for (const over of [{ upload: 'x' }, { upload: 1 }, { position: '1' }, { position: -1 }, { position: undefined }, { rest: {} }, { rest: { purchases: [], additionalCosts: [], name: 'x' } }, { user: 'x' }]) expect((await part(over)).status, JSON.stringify(over)).toBe(400);
-    expect((await part({ backup: copyOf([], 3) })).body.error.code).toBe('UNSUPPORTED_VERSION');
+  it('a repeated part, one out of order or one too many is refused, and the transfer goes on as it was', async () => {
+    const { me, start, next, parts } = await three();
+    const upload = await start();
+    expect(await next(upload, 2)).toMatchObject(INTERRUPTED);
+    expect((await next(upload, 1)).status).toBe(200);
+    for (const again of [parts[1], parts[2]]) expect(await next(upload, 1, again)).toMatchObject(INTERRUPTED);
+    expect((await next(upload, 2)).status).toBe(200);
+    expect(await next(upload, 3, parts[0])).toMatchObject(INTERRUPTED);
+    expect((await me.post('/api/products/import/preview', { upload })).body.data.new).toEqual(['Producto 1', 'Producto 2', 'Producto 3']);
+  });
+
+  it.each([
+    ['the parts', { parts: 2 }],
+    ['the products', { products: 4 }],
+    ['the bytes', { bytes: 5000 }],
+    ['the digest', { sha256: 'a'.repeat(64) }],
+  ])('%s are not the announced ones', async (_name, over) => {
+    const { start, next, refused } = await three();
+    const upload = await start(over);
+    await next(upload, 1);
+    await next(upload, 2);
+    await refused(upload);
+  });
+
+  it('a part with another content, though it is valid and as long', async () => {
+    const { start, next, refused, parts } = await three();
+    const upload = await start();
+    const other = structuredClone(parts[1] as Any);
+    other.backup.products[0].quantityOnHand = 4;
+    expect((await next(upload, 1, other)).status).toBe(200);
+    await next(upload, 2);
+    await refused(upload);
+  });
+
+  it('a part that disappears from the database', async () => {
+    const { start, next, change, refused } = await three();
+    const upload = await start();
+    await next(upload, 1);
+    await next(upload, 2);
+    change('DELETE FROM import_parts WHERE position = 0');
+    await refused(upload);
+  });
+
+  it('it expires whole, a day after its first part, whatever the others say; no part continues it', async () => {
+    const { env, me, start, next, waiting, refused } = await three();
+    const began = new Date(env.clock.now()).getTime();
+    const upload = await start();
+    env.clock.set(began + 86_400_000 - 5000);
+    expect((await next(upload, 1)).status).toBe(200);
+    env.clock.set(began + 86_400_000);
+    expect(await next(upload, 2)).toMatchObject(INTERRUPTED);
+    expect(waiting()).toBe(0);
+    await refused(upload);
+    // Nor does one that says that it is the first: that is another transfer, with another name.
+    expect((await me.post(PARTS, { backup: copyOf([]), upload, position: 0 })).status).toBe(400);
+    const again = await start();
+    expect(again).not.toBe(upload);
+    await next(again, 1);
+    await next(again, 2);
+    expect((await me.post('/api/products/import/preview', { upload: again })).body.data.new).toHaveLength(3);
+  });
+
+  it('the confirmation is for that transfer: the same products in another one need their own preview', async () => {
+    const { me, start, next, rows } = await three();
+    const send = async () => {
+      const upload = await start();
+      await next(upload, 1);
+      await next(upload, 2);
+      return { upload, plan: (await me.post('/api/products/import/preview', { upload })).body.data.plan as string };
+    };
+    const first = await send();
+    const second = await send();
+    expect(second.plan).not.toBe(first.plan);
+    expect(await me.post('/api/products/import', { upload: second.upload, plan: first.plan })).toMatchObject({ status: 409, body: { error: { code: 'IMPORT_CHANGED' } } });
+    expect(rows()).toEqual([[], [], []]);
+    expect((await me.post('/api/products/import', second)).body.data).toEqual({ added: 3, replaced: 0 });
+  });
+
+  it('what is wrong in a request is refused before it is kept', async () => {
+    const { me, parts, transfer, waiting, start } = await three();
+    const upload = await start();
+    const first = { ...parts[0], upload: null, position: 0, transfer };
+    for (const over of [{ transfer: undefined }, { transfer: null }, { transfer: { ...transfer, more: 1 } }, { transfer: { ...transfer, parts: 0 } }, { transfer: { ...transfer, bytes: '1' } }, { transfer: { ...transfer, sha256: 'x' } }, { position: 1 }, { position: -1 }, { position: '0' }, { upload: 'x' }, { upload }, { rest: {} }, { user: 'x' }]) {
+      expect((await me.post(PARTS, { ...first, ...over })).status, JSON.stringify(over)).toBe(400);
+    }
+    expect((await me.post(PARTS, { ...first, upload, position: 1 })).status).toBe(400); // only the first one announces
+    expect((await me.post(PARTS, { ...first, backup: copyOf([], 3) })).body.error.code).toBe('UNSUPPORTED_VERSION');
     for (const body of [{ upload: 'x' }, { upload, backup: copyOf([]) }]) expect((await me.post('/api/products/import/preview', body)).status).toBe(400);
-    expect(waiting()).toBe(2);
-    env.clock.set(new Date(env.clock.now()).getTime() + 86_400_000);
-    await other.post('/api/products/import/parts', { backup: copyOf([]), upload: null, position: 0 });
     expect(waiting()).toBe(1);
   });
 
   it('the end of a product without its beginning is refused', async () => {
     const me = rig().visitor();
-    const { body } = await me.post('/api/products/import/parts', { backup: copyOf([product(1)]), rest: { purchases: [purchase()], additionalCosts: [] }, upload: null, position: 0 });
+    const part = { backup: copyOf([product(1)]), rest: { purchases: [purchase()], additionalCosts: [] } };
+    const { body } = await me.post(PARTS, { ...part, upload: null, position: 0, transfer: await manifestOf([part]) });
     expect((await me.post('/api/products/import/preview', { upload: body.data.upload })).body.error.details.fields).toMatchObject([{ path: 'rest', code: 'INVALID_FORMAT' }]);
   });
 });

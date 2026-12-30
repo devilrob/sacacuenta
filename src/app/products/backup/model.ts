@@ -1,5 +1,5 @@
 /** Author: Roberto Martin — www.getconnection.us */
-import { effectOf, packed, partsOf, type Choices, type Part, type Preview } from '../../backup-copy';
+import { effectOf, manifestOf, packed, partsOf, type Choices, type Part, type Preview } from '../../backup-copy';
 
 /**
  * The requests of the copy screen, and the only module besides the forms that changes products: it asks what a file would bring, and brings it exactly as
@@ -13,9 +13,9 @@ const PARTS_URL = '/api/products/import/parts';
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
-/** `notBackup`: another file, or a damaged one. `version`: a copy of a newer SacaCuenta. `invalid`: a copy with a value that is not accepted. `lost`: no answer to an
- * import, which may have been made. After any other, nothing changed. */
-export type Refusal = 'notBackup' | 'version' | 'invalid' | 'changed' | 'lost' | 'error';
+/** `notBackup`: another file, or a damaged one. `version`: a copy of a newer SacaCuenta. `invalid`: a copy with a value that is not accepted. `interrupted`: a large copy
+ * that did not arrive complete, or that waited too long. `lost`: no answer to an import, which may have been made. After any other, nothing changed. */
+export type Refusal = 'notBackup' | 'version' | 'invalid' | 'interrupted' | 'changed' | 'lost' | 'error';
 /** The copy itself, or the name of the one whose parts the server keeps. */
 type Source = { readonly backup: unknown } | { readonly upload: string };
 export type Opened = { readonly source: Source; readonly preview: Preview };
@@ -31,6 +31,8 @@ const isPreview = (value: unknown): value is Preview =>
 function refusalOf(status: number, body: unknown): Refusal {
   const error = isRecord(body) && isRecord(body['error']) ? body['error'] : {};
   if (error['code'] === 'UNSUPPORTED_VERSION') return 'version';
+  if (error['code'] === 'UPLOAD_INTERRUPTED') return 'interrupted';
+  if (error['code'] === 'UPLOAD_USED') return 'lost'; // an answer was lost before this one
   if (status === 409) return 'changed';
   if (error['code'] !== 'VALIDATION_FAILED') return 'error';
   const fields = isRecord(error['details']) && Array.isArray(error['details']['fields']) ? error['details']['fields'] : [];
@@ -49,12 +51,14 @@ async function send(fetchImpl: Fetch, url: string, body: unknown): Promise<{ rea
   }
 }
 
-/** Sends the parts of a large copy, in order. The server gives its name with the first one. */
+/** Sends the parts of a large copy, in order. The first one says what the complete copy is, and the server answers with its name. */
 async function keepParts(fetchImpl: Fetch, parts: readonly Part[]): Promise<{ readonly ok: true; readonly source: Source } | { readonly ok: false; readonly refusal: Refusal }> {
+  const transfer = await manifestOf(parts).catch(() => null); // a browser gives digests only to a secure page
+  if (transfer === null) return { ok: false, refusal: 'error' };
   let upload: string | null = null;
   for (const [position, part] of parts.entries()) {
-    const answer = await send(fetchImpl, PARTS_URL, { ...part, upload, position });
-    if (!answer.ok) return answer;
+    const answer = await send(fetchImpl, PARTS_URL, { ...part, upload, position, ...(upload === null ? { transfer } : {}) });
+    if (!answer.ok) return { ok: false, refusal: answer.refusal === 'lost' ? 'interrupted' : answer.refusal };
     if (!isRecord(answer.data) || typeof answer.data['upload'] !== 'string') return { ok: false, refusal: 'error' };
     upload = answer.data['upload'];
   }

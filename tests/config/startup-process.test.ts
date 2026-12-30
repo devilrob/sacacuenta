@@ -767,7 +767,7 @@ describe('startup migrations before serving (ARC-DB-2, ARC-OBS-3)', () => {
     const dataDir = tempDataDir();
     const { app, port } = await startServing({ DATA_DIR: dataDir });
     // The first answer has been received, so the migrations have already completed and were recorded.
-    expect(tableNames(dataDir)).toEqual(['ad_clicks', 'ad_impressions', 'ad_slots', 'ad_tracking_uses', 'admin_audit', 'admin_sessions', 'advertisers', 'campaign_slots', 'campaigns', 'creatives', 'daily_counters', 'import_parts', 'manual_rates', 'product_acquisition_versions', 'product_additional_costs', 'products', 'provider_health', 'provider_instruments', 'provider_rejections', 'provider_sync_state', 'rate_snapshots', 'schema_migrations', 'sessions', 'users']);
+    expect(tableNames(dataDir)).toEqual(['ad_clicks', 'ad_impressions', 'ad_slots', 'ad_tracking_uses', 'admin_audit', 'admin_sessions', 'advertisers', 'campaign_slots', 'campaigns', 'creatives', 'daily_counters', 'import_parts', 'import_transfers', 'manual_rates', 'product_acquisition_versions', 'product_additional_costs', 'products', 'provider_health', 'provider_instruments', 'provider_rejections', 'provider_sync_state', 'rate_snapshots', 'schema_migrations', 'sessions', 'users']);
     expect(readDb(dataDir, (db) => db.prepare('SELECT id, name, checksum FROM schema_migrations').all())).toEqual([
       { id: 1, name: 'identity', checksum: migrateOnStartupChecksum('0001_identity.sql') },
       { id: 2, name: 'rate_snapshots', checksum: migrateOnStartupChecksum('0002_rate_snapshots.sql') },
@@ -788,6 +788,7 @@ describe('startup migrations before serving (ARC-DB-2, ARC-OBS-3)', () => {
       { id: 17, name: 'portable_products', checksum: migrateOnStartupChecksum('0017_portable_products.sql') },
       { id: 18, name: 'additional_purchases', checksum: migrateOnStartupChecksum('0018_additional_purchases.sql') },
       { id: 19, name: 'import_parts', checksum: migrateOnStartupChecksum('0019_import_parts.sql') },
+      { id: 20, name: 'import_transfers', checksum: migrateOnStartupChecksum('0020_import_transfers.sql') },
     ]);
     const ready = await request(port, '/ready');
     expect(ready.status).toBe(200);
@@ -887,7 +888,7 @@ describe('startup migrations before serving (ARC-DB-2, ARC-OBS-3)', () => {
         if ((await httpGet(port, 1000))?.status === 200) break;
         await new Promise((resolve) => setTimeout(resolve, 50));
       }
-      expect(tableNames(dataDir)).toEqual(['ad_clicks', 'ad_impressions', 'ad_slots', 'ad_tracking_uses', 'admin_audit', 'admin_sessions', 'advertisers', 'campaign_slots', 'campaigns', 'creatives', 'daily_counters', 'import_parts', 'manual_rates', 'product_acquisition_versions', 'product_additional_costs', 'products', 'provider_health', 'provider_instruments', 'provider_rejections', 'provider_sync_state', 'rate_snapshots', 'schema_migrations', 'sessions', 'users']);
+      expect(tableNames(dataDir)).toEqual(['ad_clicks', 'ad_impressions', 'ad_slots', 'ad_tracking_uses', 'admin_audit', 'admin_sessions', 'advertisers', 'campaign_slots', 'campaigns', 'creatives', 'daily_counters', 'import_parts', 'import_transfers', 'manual_rates', 'product_acquisition_versions', 'product_additional_costs', 'products', 'provider_health', 'provider_instruments', 'provider_rejections', 'provider_sync_state', 'rate_snapshots', 'schema_migrations', 'sessions', 'users']);
       const ready = await request(port, '/ready');
       expect(ready.status).toBe(200);
       expect(JSON.parse(ready.text).checks).toEqual({ config: true, dataDir: true, database: true, migrations: true });

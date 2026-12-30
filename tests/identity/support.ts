@@ -69,7 +69,7 @@ export function installMigratedTemplate(): void {
   beforeAll(() => {
     templateDir = mkdtempSync(join(tmpdir(), 'sacacuenta-session-template-'));
     const db = openDatabase({ dataDir: templateDir });
-    expect(runMigrations(db).applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+    expect(runMigrations(db).applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
     closeDatabase();
     expect(readdirSync(templateDir)).toEqual([DATABASE_FILE_NAME]); // WAL folded in: this one file is a complete database
     templatePath = join(templateDir, DATABASE_FILE_NAME);
