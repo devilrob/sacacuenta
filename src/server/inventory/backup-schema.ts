@@ -1,17 +1,20 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import type { AcquisitionRateSnapshot } from '../../domain/inventory/model';
 import type { PortableCost, PortableProduct, PortablePurchase } from '../../domain/inventory/portable';
+import { PurchaseRefusedError, assertPurchaseOrder } from '../../domain/inventory/mutations';
 import { backupProof, isBackupProof, isSiteRate } from '../rates/reference';
-import { MAX_FIELD_ISSUES, parseCorrection, parseCreateProduct, type FieldIssue, type FieldIssueCode, type RateVerifier, type SchemaResult } from './schemas';
+import { MAX_FIELD_ISSUES, parseCorrection, parseCreateProduct, parsePurchase, purchaseIssue, type FieldIssue, type FieldIssueCode, type RateVerifier, type SchemaResult } from './schemas';
 
 /**
- * The file of a copy of the products, version 1, in both directions. A file comes from outside even when this site wrote it: every value passes the same
+ * The file of a copy of the products in both directions. It writes version 2 and reads both: in version 1 a product had one purchase, and every other
+ * entry was a correction with its reason; since version 2 an entry without a reason is another purchase. A file comes from outside even when this site wrote it: every value passes the same
  * rules as if it were typed (`./schemas`), every field has to be there and no other is accepted, and the origin of a rate is believed only with the
  * signature that this server put next to it.
  */
 
 export const BACKUP_FORMAT = 'sacacuenta-products';
-export const BACKUP_VERSION = 1;
+export const BACKUP_VERSION = 2;
+const READABLE_VERSIONS: readonly unknown[] = [1, BACKUP_VERSION];
 
 type Json = Record<string, unknown>;
 const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -66,7 +69,7 @@ const MESSAGES: Partial<Record<FieldIssueCode, string>> = {
 class Reader {
   readonly issues: FieldIssue[] = [];
   unconfirmedRates = 0;
-  constructor(private readonly now: Date) {}
+  constructor(private readonly now: Date, private readonly version: unknown) {}
 
   fail(path: string, code: FieldIssueCode): void {
     this.issues.push({ path, code, message: MESSAGES[code] ?? '' });
@@ -126,6 +129,20 @@ class Reader {
     };
   }
 
+  /** The purchases go by date, as when they are entered. A correction is compared with the purchase before the one it corrects. */
+  private order(history: readonly PortablePurchase[], path: string): void {
+    let before: string | null = null;
+    history.forEach(({ correctionReason, purchasedAt }, index) => {
+      if (index > 0 && correctionReason === null) before = history[index - 1]?.purchasedAt ?? null;
+      try {
+        assertPurchaseOrder(purchasedAt, before);
+      } catch (error) {
+        if (!(error instanceof PurchaseRefusedError)) throw error;
+        this.issues.push(purchaseIssue(error.field, `${path}[${index}]`));
+      }
+    });
+  }
+
   product(value: unknown, path: string): PortableProduct | null {
     const raw = this.object(value, path, PRODUCT_FIELDS);
     if (raw === null) return null;
@@ -146,7 +163,7 @@ class Reader {
       return { at, acquisition: { ...acquisition, rateSnapshot: body }, verify, correctionReason, recordedAt: this.timestamp(recordedAt, `${at}.recordedAt`) };
     });
     const created = this.timestamp(createdAt, `${path}.createdAt`);
-    const [first, ...corrections] = versions;
+    const [first, ...later] = versions;
     if (first === undefined) this.fail(`${path}.purchases`, 'REQUIRED');
     if (first === undefined || first === null || versions.includes(null) || costs.includes(null)) return null;
     if (first.correctionReason !== null) this.fail(`${first.at}.correctionReason`, 'INVALID_FORMAT');
@@ -157,18 +174,24 @@ class Reader {
       additionalCosts: costs.map((cost) => ({ label: cost?.['label'], amount: cost?.['amount'], currency: cost?.['currency'], basis: cost?.['basis'] })),
     };
     const product = this.checked(parseCreateProduct(body, this.now, first.verify), (at) => (at.startsWith('acquisition') ? at.replace('acquisition', first.at) : `${path}.${at}`));
-    const corrected = corrections.map((version) => {
+    const others = later.map((version) => {
       const { at, acquisition, verify, correctionReason, recordedAt } = version as NonNullable<typeof version>;
+      if (correctionReason === null && this.version === BACKUP_VERSION) {
+        const value = this.checked(parsePurchase({ acquisition }, this.now, verify, true), (issue) => issue.replace('acquisition', at));
+        return value === null ? null : { ...value.acquisition, correctionReason, recordedAt };
+      }
       const value = this.checked(parseCorrection({ acquisition, reason: correctionReason }, this.now, verify), (issue) => (issue === 'reason' ? `${at}.correctionReason` : issue.replace('acquisition', at)));
       return value === null ? null : { ...value.acquisition, correctionReason: value.reason, recordedAt };
     });
-    if (product === null || corrected.includes(null)) return null;
+    if (product === null || others.includes(null)) return null;
     const { acquisition, additionalCosts: checkedCosts, ...rest } = product;
+    const history: PortablePurchase[] = [{ ...acquisition, correctionReason: null, recordedAt: first.recordedAt }, ...(others as PortablePurchase[])];
+    this.order(history, `${path}.purchases`);
     return {
       ...rest,
       id: id as string,
       createdAt: created,
-      purchases: [{ ...acquisition, correctionReason: null, recordedAt: first.recordedAt }, ...(corrected as PortablePurchase[])],
+      purchases: history,
       additionalCosts: checkedCosts.map((cost, index): PortableCost => ({ ...cost, ...(costDates[index] as { addedAt: string; removedAt: string | null }) })),
     };
   }
@@ -176,14 +199,15 @@ class Reader {
 
 /** The products of a file, or why it is refused. A file with one wrong value is refused whole: half a copy would pass for a complete one. */
 export function parseBackup(value: unknown, path: string, now: Date): BackupResult {
-  const reader = new Reader(now);
+  const reader = new Reader(now, isObject(value) ? value['version'] : undefined);
   if (!isObject(value) || value['format'] !== BACKUP_FORMAT) {
     reader.fail(`${path}.format`, 'INVALID_FORMAT');
     return { ok: false, code: 'VALIDATION_FAILED', issues: reader.issues };
   }
   // The version comes before everything else: what another one brings is not an error of this file.
-  if (value['version'] !== BACKUP_VERSION && Number.isInteger(value['version']) && (value['version'] as number) > 0) return { ok: false, code: 'UNSUPPORTED_VERSION' };
-  if (value['version'] !== BACKUP_VERSION) reader.fail(`${path}.version`, 'INVALID_FORMAT');
+  const readable = READABLE_VERSIONS.includes(value['version']);
+  if (!readable && Number.isInteger(value['version']) && (value['version'] as number) > 0) return { ok: false, code: 'UNSUPPORTED_VERSION' };
+  if (!readable) reader.fail(`${path}.version`, 'INVALID_FORMAT');
   const file = reader.object(value, path, FILE_FIELDS);
   if (file !== null) reader.timestamp(file['exportedAt'], `${path}.exportedAt`);
   const products = file === null ? [] : reader.array(file['products'], `${path}.products`).map((product, index) => reader.product(product, `${path}.products[${index}]`));

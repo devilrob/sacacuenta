@@ -4,7 +4,7 @@ What SacaCuenta keeps with the rate of each purchase, how it knows where the rat
 
 ## What is stored
 
-Each version of a purchase (`product_acquisition_versions`) keeps its own rate, and a correction adds a version without touching the earlier ones.
+Each version of a purchase (`product_acquisition_versions`) keeps its own rate, and a correction or another purchase adds a version without touching the earlier ones.
 
 | `rate_snapshot_source` | Told as | When |
 |---|---|---|

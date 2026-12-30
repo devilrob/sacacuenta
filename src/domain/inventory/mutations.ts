@@ -1,5 +1,5 @@
 /** Author: Roberto Martin — www.getconnection.us */
-import { INVENTORY_LIMITS } from './model';
+import { INVENTORY_LIMITS, type CalendarDate } from './model';
 import type { ProductPatch } from './repository';
 
 /**
@@ -123,4 +123,27 @@ export function isEmptyPatch(patch: ProductPatch): boolean {
     const value = patch[key];
     return value === undefined || (Array.isArray(value) && value.length === 0);
   });
+}
+
+/** A purchase, or a correction of one, that does not fit with the product; `field` is the one to change. */
+export class PurchaseRefusedError extends RangeError {
+  constructor(readonly field: 'quantityPurchased' | 'purchasedAt') {
+    super(`The purchase does not fit with the product: ${field}`);
+    this.name = 'PurchaseRefusedError';
+  }
+}
+
+/**
+ * The purchases of a product are in the order of their dates: today's price comes from the last one, and an old purchase entered late must not
+ * bring back an old price.
+ */
+export function assertPurchaseOrder(purchasedAt: CalendarDate, previous: CalendarDate | null): void {
+  if (previous !== null && purchasedAt < previous) throw new PurchaseRefusedError('purchasedAt');
+}
+
+/** What there is after buying more. */
+export function restocked(quantityOnHand: number, quantityPurchased: number): number {
+  const quantity = quantityOnHand + quantityPurchased;
+  if (quantity > INVENTORY_LIMITS.quantityOnHandMax) throw new PurchaseRefusedError('quantityPurchased');
+  return quantity;
 }

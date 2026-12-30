@@ -1,7 +1,7 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import { randomUUID } from 'node:crypto';
 import type { AcquisitionVersion, AdditionalCost } from '../../domain/inventory/model';
-import { AdditionalCostNotFoundError, BasisFieldImmutableError, CorrectionReasonInvalidError, VersionConflictError } from '../../domain/inventory/mutations';
+import { AdditionalCostNotFoundError, BasisFieldImmutableError, CorrectionReasonInvalidError, PurchaseRefusedError, VersionConflictError } from '../../domain/inventory/mutations';
 import { INVENTORY_LIST_LIMITS, type InventoryClock, type InventoryIdGenerator, type InventoryPage, type InventoryProduct, type InventoryRepository } from '../../domain/inventory/repository';
 import { readRuntimeConfig, readTrustProxy } from '../config';
 import { DatabaseError, isDatabaseReachable, openDatabase, type Database } from '../db';
@@ -18,6 +18,8 @@ import {
   parseListQuery,
   parseOverviewQuery,
   parseProductPatch,
+  parsePurchase,
+  purchaseIssue,
   type FieldIssue,
   type SchemaResult,
 } from './schemas';
@@ -38,13 +40,14 @@ import {
  *   soft-deleted for mutations) and domain errors map to the ARC-API-8 catalog. A missing and a foreign product give
  *   byte-identical `404 NOT_FOUND` bodies apart from `requestId` (ARC-API-10).
  * - responses are the ARC-API-2 envelope with `X-Request-Id` and `Cache-Control: no-store`; products are serialized
- *   field by field, so the owner id never leaves the server (ARC-API-9). No valuation and no history.
+ *   field by field, so the owner id never leaves the server (ARC-API-9). No valuation; the purchases of a product only
+ *   by their own request.
  */
 
 /** ARC-API-8 `PAYLOAD_TOO_LARGE`: JSON body over 65 536 bytes. */
 export const MAX_BODY_BYTES = 65_536;
 
-export type ProductAction = 'list' | 'overview' | 'create' | 'get' | 'patch' | 'delete' | 'correct';
+export type ProductAction = 'list' | 'overview' | 'create' | 'get' | 'patch' | 'delete' | 'correct' | 'purchases' | 'purchase' | 'purchasePreview';
 
 type ProductErrorCode =
   | 'VALIDATION_FAILED'
@@ -71,7 +74,7 @@ const ERRORS: Record<ProductErrorCode, { readonly status: number; readonly messa
   METHOD_NOT_ALLOWED: { status: 405, message: 'The method is not allowed for this endpoint.' },
   UNSUPPORTED_VERSION: { status: 400, message: 'This version of the file is not supported.' },
   IMPORT_CHANGED: { status: 409, message: 'The products changed after the preview.' },
-  VERSION_CONFLICT: { status: 409, message: 'Another correction of this product was saved first.' },
+  VERSION_CONFLICT: { status: 409, message: 'Another change of this product was saved first.' },
   PAYLOAD_TOO_LARGE: { status: 413, message: 'The request body is too large.' },
   UNSUPPORTED_MEDIA_TYPE: { status: 415, message: 'The request content type is not supported.' },
   INTERNAL_ERROR: { status: 500, message: 'An unexpected error occurred.' },
@@ -129,6 +132,8 @@ function acquisitionView(version: AcquisitionVersion): Record<string, unknown> {
   return {
     id: version.id,
     version: version.version,
+    purchase: version.purchase,
+    revision: version.revision,
     supersedesId: version.supersedesId,
     purchaseAmount: version.purchaseAmount,
     purchaseCurrency: version.purchaseCurrency,
@@ -326,6 +331,15 @@ async function prepare(action: ProductAction, request: Request, id: string | nul
     return { kind: 'run', run: (repository, userId) => jsonResponse({ data: allProducts(repository, userId).map(productView) }, 200, requestId) };
   }
   if (action === 'get') return { kind: 'run', run: (repository, userId) => found(repository.getById(userId, productId)) };
+  if (action === 'purchases') {
+    return {
+      kind: 'run',
+      run: (repository, userId) => {
+        const history = repository.history(userId, productId);
+        return history === null ? apiError('NOT_FOUND', requestId) : jsonResponse({ data: history.map(acquisitionView) }, 200, requestId);
+      },
+    };
+  }
   if (action === 'delete') {
     const body = await readBody(request);
     if (!body.ok) return error(apiError(body.code, requestId));
@@ -364,6 +378,22 @@ async function prepare(action: ProductAction, request: Request, id: string | nul
         return found(repository.update(userId, productId, patch.value));
       },
     };
+  }
+  if (action === 'purchasePreview') {
+    const purchase = parsePurchase(json.value, clock.now(), offeredRate(clock), true);
+    if (!purchase.ok) return error(schemaFailure(purchase, requestId));
+    return {
+      kind: 'run',
+      run: (repository, userId) => {
+        const planned = repository.previewPurchase(userId, productId, purchase.value.acquisition);
+        return planned === null ? apiError('NOT_FOUND', requestId) : jsonResponse({ data: productView(planned.after), meta: { before: planned.before } }, 200, requestId);
+      },
+    };
+  }
+  if (action === 'purchase') {
+    const purchase = parsePurchase(json.value, clock.now(), offeredRate(clock), false);
+    if (!purchase.ok) return error(schemaFailure(purchase, requestId));
+    return { kind: 'run', run: (repository, userId) => found(repository.addPurchase(userId, productId, purchase.value.acquisition, purchase.value.seen), 201) };
   }
   const correction = parseCorrection(json.value, clock.now(), offeredRate(clock));
   if (!correction.ok) return error(schemaFailure(correction, requestId));
@@ -416,6 +446,7 @@ export async function serveProducts(request: Request, options: ProductHttpOption
     }
     // ARC-API-6/8: a cost that is not an active cost of this product reads exactly like a missing resource.
     if (error instanceof AdditionalCostNotFoundError) return withCookie(apiError('NOT_FOUND', requestId));
+    if (error instanceof PurchaseRefusedError) return withCookie(apiError('VALIDATION_FAILED', requestId, [purchaseIssue(error.field)]));
     if (error instanceof VersionConflictError) return withCookie(apiError('VERSION_CONFLICT', requestId));
 
     let unavailable = error instanceof DatabaseError;

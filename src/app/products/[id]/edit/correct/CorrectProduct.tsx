@@ -57,8 +57,8 @@ export function CorrectProductView({ target, state, dispatch, prefix, currencies
   );
   return (
     <form className="product-form product-form--correction" aria-label={f.correctTitle} noValidate onSubmit={submit}>
-      <p className="page-lead">{fill(f.correctIntro, target.name)}</p>
-      <FormNote lines={[f.historyNotice, fill(f.currentVersion, `${target.current.version}`)]} />
+      <p className="page-lead">{fill(target.current.purchase === 1 ? f.correctIntro : f.correctIntroLast, target.name)}</p>
+      <FormNote lines={[f.historyNotice, fill(f.currentVersion, `${target.current.revision}`), d.productStock.correctionNote]} />
       <p id={decimalHintId} className="field__hint">
         {f.decimalHint}
       </p>

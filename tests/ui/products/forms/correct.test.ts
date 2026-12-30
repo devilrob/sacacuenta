@@ -68,7 +68,7 @@ describe('Correction flow: a separate, explicit form', () => {
     const html = render(target, initialState(correctionInitialValues(target.current)));
     expect(html).toMatch(new RegExp(`^<form class="product-form product-form--correction" aria-label="${f.correctTitle}" noValidate="">`));
     expect(html).toContain(`<p class="page-lead">${f.correctIntro.replace('{0}', 'Arroz')}</p>`);
-    expect(html).toContain(`<div class="notice form-note" role="note"><p class="form-note__line">${f.historyNotice}</p><p class="form-note__line">${f.currentVersion.replace('{0}', '1')}</p></div>`);
+    expect(html).toContain(`<div class="notice form-note" role="note"><p class="form-note__line">${f.historyNotice}</p><p class="form-note__line">${f.currentVersion.replace('{0}', '1')}</p><p class="form-note__line">${d.productStock.correctionNote}</p></div>`);
     expect(html).toMatch(/<textarea id="c-reason"[^>]*aria-required="true"[^>]*aria-describedby="c-reason-hint"/);
     expect(html).toContain(`<label class="field__label" for="c-reason">${f.reasonLabel}</label>`);
     expect(html).toContain(`>${f.submitCorrect}</button>`);
@@ -153,10 +153,10 @@ describe('Correction submission (existing POST /api/products/{id}/corrections)',
   });
 
   it('a snapshot sent with a CUP purchase (API INVALID_TYPE at acquisition.rateSnapshot) lands on the rate field', () => {
-    const state = initialState(correctionInitialValues({ purchaseAmount: '1', purchaseCurrency: 'USD', amountBasis: 'PER_UNIT', quantityPurchased: 1, purchasedAt: '2030-01-01', cupPerUnit: '1', version: 1 }));
+    const state = initialState(correctionInitialValues({ purchaseAmount: '1', purchaseCurrency: 'USD', amountBasis: 'PER_UNIT', quantityPurchased: 1, purchasedAt: '2030-01-01', cupPerUnit: '1', purchase: 1, revision: 1 }));
     const after = formReducer(state, { type: 'result', result: { kind: 'invalid', issues: [{ path: 'acquisition.rateSnapshot', code: 'INVALID_TYPE' }] } });
     expect(Object.keys(after.errors)).toEqual(['acquisition.rateSnapshot.cupPerUnit']);
-    const html = render({ id: 'x', name: 'n', current: { purchaseAmount: '1', purchaseCurrency: 'USD', amountBasis: 'PER_UNIT', quantityPurchased: 1, purchasedAt: '2030-01-01', cupPerUnit: '1', version: 1 } }, after);
+    const html = render({ id: 'x', name: 'n', current: { purchaseAmount: '1', purchaseCurrency: 'USD', amountBasis: 'PER_UNIT', quantityPurchased: 1, purchasedAt: '2030-01-01', cupPerUnit: '1', purchase: 1, revision: 1 } }, after);
     expect(html).toContain(d.productFieldErrorSpecific.cupSnapshot);
   });
 });

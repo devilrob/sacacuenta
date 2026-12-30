@@ -246,3 +246,43 @@
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
 }
+
+/* The actions that are used once in a while, after everything else. */
+.product-detail > .product-actions {
+  margin-top: var(--space-5);
+}
+
+/* The purchases of a product, closed until they are asked for. */
+.product-history {
+  margin: var(--space-4) 0;
+}
+
+.product-history summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--touch-target-min);
+  color: var(--color-accent);
+  font-weight: var(--font-weight-bold);
+  cursor: pointer;
+}
+
+.product-purchases {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.product-purchases__item {
+  padding: var(--space-3) 0;
+  border-top: var(--border-width) solid var(--color-line);
+  overflow-wrap: anywhere;
+}
+
+.product-purchases__line {
+  display: block;
+}
+
+.product-purchases__rate {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}

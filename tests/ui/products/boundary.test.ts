@@ -25,7 +25,13 @@ const ALLOWED_IMPORTS: Record<string, readonly string[]> = {
   'src/app/products/ProductTools.tsx': ['../../i18n', '../../i18n/number', '../../ui/products', '../../ui/rates/RateParts', './model'],
   'src/app/products/model.ts': ['../../domain/calc', '../equivalents/model', '../../i18n', '../../i18n/number', '../../ui/rates/model'],
   'src/app/products/[id]/page.tsx': ['next', 'next/link', '../../../i18n', './ProductDetail', '../products.css'],
-  'src/app/products/[id]/ProductDetail.tsx': ['next/link', 'react', '../../../i18n', '../../../ui', '../../../ui/products', '../../equivalents/EquivalentPrices', '../model'],
+  'src/app/products/[id]/ProductDetail.tsx': ['next/link', 'react', '../../../i18n', '../../../ui', '../../../ui/products', '../../equivalents/EquivalentPrices', '../model', './PurchaseHistory'],
+  // Buying more, saying how many there are, and the purchases: the requests stay in the forms model and in the reading model.
+  'src/app/products/[id]/PurchaseHistory.tsx': ['react', '../../../i18n', '../../../ui', '../../../ui/products', '../model'],
+  'src/app/products/[id]/restock/page.tsx': ['next', 'next/link', '../../../../server/rates/currencies', '../../../public-rates', '../../../../i18n', '../../new/forms', './Restock', '../../products.css', '../../new/forms.css'],
+  'src/app/products/[id]/restock/Restock.tsx': ['next/link', 'next/navigation', 'react', '../../../../i18n', '../../../../i18n/havana-date', '../../../../i18n/number', '../../../../ui/products', '../../../FocusedPanel', '../../model', '../../new/FormFields', '../../new/forms', '../../new/purchase-rate', '../../new/useProduct'],
+  'src/app/products/[id]/quantity/page.tsx': ['next', 'next/link', '../../../../i18n', '../../new/forms', './UpdateQuantity', '../../products.css', '../../new/forms.css'],
+  'src/app/products/[id]/quantity/UpdateQuantity.tsx': ['next/navigation', 'react', '../../../../i18n', '../../new/FormFields', '../../new/forms', '../../new/useProduct'],
   // Copies: the requests in their own model; the parts of a large file, with their sizes, outside the product screens.
   'src/app/products/backup/page.tsx': ['next', 'next/link', '../../../i18n', './model', './OpenBackup', '../products.css', '../new/forms.css', './backup.css'],
   'src/app/products/backup/OpenBackup.tsx': ['next/link', 'react', '../../../i18n', '../../backup-parts', '../../FocusedPanel', './model'],
@@ -132,13 +138,14 @@ describe('Identity boundary (project data-path ruling; ARC-ID-7; tests/identity/
     for (const file of sources.filter((f) => rel(f) !== MUTATIONS && rel(f) !== COPIES)) expect(code(readFileSync(file, 'utf8')), rel(file)).not.toMatch(/method: '(POST|PATCH|PUT|DELETE)'/);
   });
 
-  it('Mutations only in the forms model, only the four authorized requests on the existing API paths', () => {
+  it('Mutations only in the forms model, only the authorized requests on the existing API paths', () => {
     const forms = code(readFileSync(join(root, MUTATIONS), 'utf8'));
     expect(mutationsIn(forms)).toEqual({ urls: ['/api/products'], methods: ['DELETE', 'PATCH', 'POST'] });
-    // PATCH and DELETE target the existing detail path (the builder); the correction appends `/corrections` to it.
+    // PATCH and DELETE target the existing detail path (the builder); the correction appends `/corrections` to it, and another purchase `/purchases`.
+    expect(forms).toMatch(/export const purchasesUrl = \(id: string\): string => `\$\{detailUrl\(id\)\}\/purchases`;/);
     expect(forms).toMatch(/export const productUrl = \(id: string\): string => detailUrl\(id\);/);
     expect(forms).toMatch(/export const correctionsUrl = \(id: string\): string => `\$\{detailUrl\(id\)\}\/corrections`;/);
-    expect(forms.match(/method: '[A-Z]+', url:/g)).toEqual(["method: 'POST', url:", "method: 'PATCH', url:", "method: 'POST', url:", "method: 'DELETE', url:"]);
+    expect(forms.match(/method: '[A-Z]+', url:/g)).toEqual(["method: 'POST', url:", "method: 'PATCH', url:", "method: 'POST', url:", "method: 'PATCH', url:", "method: 'POST', url:", "method: 'POST', url:", "method: 'DELETE', url:"]);
     expect(forms).toMatch(/export const patchRequest = [^\n]*method: 'PATCH', url: productUrl\(id\)/);
     expect(forms).toMatch(/export const correctionRequest = [^\n]*method: 'POST', url: correctionsUrl\(id\)/);
     expect(forms).toMatch(/export const deleteRequest = [^\n]*method: 'DELETE', url: productUrl\(id\)/);

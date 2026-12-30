@@ -31,7 +31,9 @@ export type ApiHistorical = {
   quantityPurchased: number;
   purchasedAt: string;
   rateSnapshot: { cupPerUnit: string; source: string; isMock: boolean; observedAt?: string } | null;
-  version: number;
+  /** Which purchase of the product it is, from 1, and its place among the versions of that purchase. */
+  purchase: number;
+  revision: number;
   corrected: boolean;
   historicalBasisCup: string | null;
 };
@@ -179,6 +181,26 @@ export async function loadProduct(fetchImpl: Fetch, id: string): Promise<DetailR
     const body: unknown = await response.json();
     const product = parseDetailBody(body);
     return product === null ? { kind: 'error' } : { kind: 'ok', product, rates: parseRates(body) };
+  } catch {
+    return { kind: 'error' };
+  }
+}
+
+export type PurchasesResult = { kind: 'ok'; purchases: readonly ApiPurchase[] } | { kind: 'error' };
+export type ApiPurchase = Pick<ApiHistorical, 'purchaseAmount' | 'purchaseCurrency' | 'amountBasis' | 'quantityPurchased' | 'purchasedAt' | 'rateSnapshot' | 'purchase' | 'revision'>;
+
+const isPurchase = (value: unknown): value is ApiPurchase =>
+  isRecord(value) &&
+  ['purchaseAmount', 'purchaseCurrency', 'amountBasis', 'purchasedAt'].every((key) => isText(value[key])) &&
+  ['quantityPurchased', 'purchase', 'revision'].every((key) => typeof value[key] === 'number') &&
+  (value['rateSnapshot'] === null || (isRecord(value['rateSnapshot']) && isText(value['rateSnapshot']['cupPerUnit']) && isText(value['rateSnapshot']['source'])));
+
+/** Every purchase of one product, with its corrections, in order. */
+export async function loadPurchases(fetchImpl: Fetch, id: string): Promise<PurchasesResult> {
+  try {
+    const response = await fetchImpl(`${detailUrl(id)}/purchases`, GET);
+    const body: unknown = response.ok ? await response.json() : null;
+    return isRecord(body) && Array.isArray(body['data']) && body['data'].every(isPurchase) ? { kind: 'ok', purchases: body['data'] } : { kind: 'error' };
   } catch {
     return { kind: 'error' };
   }
@@ -372,8 +394,26 @@ export function toHistoricalView(historical: ApiHistorical, d: Dictionary): Hist
     snapshotAttribution: snapshot === null ? null : rateAttribution(snapshot.source, snapshot.isMock, d),
     basis: historical.historicalBasisCup === null ? null : formatCup(historical.historicalBasisCup, d.rates.unit),
     basisValue: historical.historicalBasisCup,
-    corrected: historical.corrected ? d.products.correctedNote.replace('{0}', String(historical.version)) : null,
+    corrected: historical.corrected ? d.products.correctedNote.replace('{0}', String(historical.revision)) : null,
   };
+}
+
+export const unitsText = (quantity: number, d: Dictionary): string => (quantity === 1 ? d.products.unitsOne : d.products.units.replace('{0}', formatWhole(quantity)));
+
+export type PurchaseRowView = { id: string; date: string; quantity: string; price: string; snapshot: string | null; attribution: RateAttribution | null; corrected: boolean };
+
+/** Each purchase once, as its last correction left it, the newest first. */
+export function toPurchaseRows(purchases: readonly ApiPurchase[], d: Dictionary): PurchaseRowView[] {
+  const last = new Map(purchases.map((version) => [version.purchase, version]));
+  return [...last.values()].reverse().map(({ purchase, revision, purchasedAt, quantityPurchased, purchaseAmount, purchaseCurrency, amountBasis, rateSnapshot }) => ({
+    id: String(purchase),
+    date: formatDate(purchasedAt),
+    quantity: unitsText(quantityPurchased, d),
+    price: `${formatDecimalText(purchaseAmount)} ${purchaseCurrency} ${d.productBasis[amountBasis]}`,
+    snapshot: rateSnapshot === null ? null : snapshotText(rateSnapshot, d),
+    attribution: rateSnapshot === null ? null : rateAttribution(rateSnapshot.source, rateSnapshot.isMock, d),
+    corrected: revision > 1,
+  }));
 }
 
 /** The current block, from `valuation.current` ONLY; figures only when the API computed them (`status: OK`). */

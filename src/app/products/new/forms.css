@@ -148,3 +148,33 @@
 .rate-offer .field__hint {
   margin: 0 0 var(--space-3);
 }
+
+/* Buying more: what is already known is told in a line, with a way to change it. */
+.restock-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0;
+}
+
+.restock-toggle {
+  margin: 0 0 var(--space-3) calc(-1 * var(--space-2));
+}
+
+.restock-line + .rate-basis {
+  margin-bottom: 0;
+}
+
+.restock-review {
+  max-width: 35rem;
+  margin-top: var(--space-4);
+}
+
+/* Two figures, not the three of the product. */
+.restock-review .product-summary {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+}
+
+.restock-change {
+  margin-top: var(--space-3);
+}

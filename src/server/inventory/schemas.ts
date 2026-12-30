@@ -2,7 +2,7 @@
 import { ROUNDING_MODES, type AmountBasis, type MarginMode, type RoundingMode } from '../../domain/calc';
 import { INVENTORY_LIMITS, PERSONAL_RATE_SNAPSHOT_SOURCE, USER_RATE_SNAPSHOT_SOURCE, type AcquisitionRateSnapshot, type CalendarDate, type EntityId } from '../../domain/inventory/model';
 import { ACQUISITION_BASIS_FIELDS, CorrectionReasonInvalidError, PRODUCT_PATCH_FIELDS, normalizeCorrectionReason } from '../../domain/inventory/mutations';
-import { INVENTORY_LIST_LIMITS, type InventoryListQuery, type NewAcquisition, type NewAdditionalCost, type NewProduct, type ProductPatch } from '../../domain/inventory/repository';
+import { INVENTORY_LIST_LIMITS, type InventoryListQuery, type NewAcquisition, type NewAdditionalCost, type NewProduct, type ProductPatch, type SeenProduct } from '../../domain/inventory/repository';
 import type { CurrencyCode } from '../../domain/rates/currencies';
 import { isAcceptedCurrency } from '../rates/currencies';
 
@@ -35,6 +35,7 @@ export type FieldIssueCode =
   | 'OUT_OF_RANGE'
   | 'TOO_SHORT'
   | 'TOO_LONG'
+  | 'BEFORE_LAST_PURCHASE'
   | 'UNKNOWN_FIELD';
 
 export interface FieldIssue {
@@ -55,6 +56,7 @@ const FIELD_MESSAGES: Record<FieldIssueCode, string> = {
   OUT_OF_RANGE: 'This field is out of range.',
   TOO_SHORT: 'This field is too short.',
   TOO_LONG: 'This field is too long.',
+  BEFORE_LAST_PURCHASE: 'This date is before the purchase that the product already has.',
   UNKNOWN_FIELD: 'This field is not allowed.',
 };
 
@@ -527,6 +529,41 @@ export function parseCorrection(body: unknown, now: Date, verify: RateVerifier =
     }
   }
   return issues.result(() => ({ acquisition: acquisition as NewAcquisition, reason: reason as string }));
+}
+
+/** Another purchase; `seen` is the product on which it was decided, as the preview gave it. */
+export interface PurchaseRequest {
+  readonly acquisition: NewAcquisition;
+  readonly seen: SeenProduct;
+}
+
+/** `preview`: there is nothing seen yet. */
+export function parsePurchase(body: unknown, now: Date, verify: RateVerifier, preview: true): SchemaResult<Pick<PurchaseRequest, 'acquisition'>>;
+export function parsePurchase(body: unknown, now: Date, verify: RateVerifier, preview: false): SchemaResult<PurchaseRequest>;
+export function parsePurchase(body: unknown, now: Date, verify: RateVerifier, preview: boolean): SchemaResult<Partial<PurchaseRequest>> {
+  const issues = new Issues();
+  const object = rootObject(issues, body);
+  if (object === undefined) return issues.result(() => ({}));
+  issues.unknown(object, '', preview ? ['acquisition'] : ['acquisition', 'seen']);
+  const rawAcquisition = issues.field(object, '', 'acquisition', true);
+  const acquisition = rawAcquisition === undefined ? undefined : acquisitionOf(issues, rawAcquisition, 'acquisition', now, verify);
+  if (preview) return issues.result(() => ({ acquisition }));
+  const seen = issues.field(object, '', 'seen', true);
+  if (seen !== undefined && !isObject(seen)) issues.wrongType('seen');
+  const whole = (key: keyof SeenProduct): number => {
+    const value = isObject(seen) ? issues.field(seen, 'seen', key, true) : undefined;
+    if (value !== undefined && !Number.isInteger(value)) issues.wrongType(join('seen', key));
+    return value as number;
+  };
+  if (isObject(seen)) issues.unknown(seen, 'seen', ['version', 'quantityOnHand']);
+  const [version, quantityOnHand] = [whole('version'), whole('quantityOnHand')];
+  return issues.result(() => ({ acquisition, seen: { version, quantityOnHand } }));
+}
+
+/** The issue of a purchase that is well formed and does not fit with the product (`PurchaseRefusedError`). */
+export function purchaseIssue(field: 'quantityPurchased' | 'purchasedAt', path = 'acquisition'): FieldIssue {
+  const code = field === 'purchasedAt' ? 'BEFORE_LAST_PURCHASE' : 'OUT_OF_RANGE';
+  return { path: join(path, field), code, message: FIELD_MESSAGES[code] };
 }
 
 /* ------------------------------------------------------------------------------------------------------------------ */

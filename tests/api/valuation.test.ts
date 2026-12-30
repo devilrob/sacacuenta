@@ -40,7 +40,7 @@ const CONFIG = { freshMaxAgeSeconds: 21600, staleMaxAgeSeconds: 172800, refreshM
 const HOURS = (n: number): number => T0 + n * 3_600_000;
 const RATES = { USD: '710.00', EUR: '810.00', MLC: '448.09', CAD: '467.11', MXN: '49.94', ZELLE: '696.83', CLA: '621.90' };
 const VALUATION_KEYS = ['historical', 'current'];
-const HISTORICAL_KEYS = ['purchaseAmount', 'purchaseCurrency', 'amountBasis', 'quantityPurchased', 'purchasedAt', 'rateSnapshot', 'version', 'corrected', 'historicalBasisCup'];
+const HISTORICAL_KEYS = ['purchaseAmount', 'purchaseCurrency', 'amountBasis', 'quantityPurchased', 'purchasedAt', 'rateSnapshot', 'version', 'purchase', 'revision', 'corrected', 'historicalBasisCup'];
 const RATE_KEYS = ['code', 'cupPerUnit', 'status', 'ageSeconds', 'freshness', 'source', 'isMock', 'isFallback'];
 const NUMERIC_KEYS = ['unitCostCup', 'totalCostCup', 'breakdown', 'suggestedPrice'];
 
@@ -73,7 +73,7 @@ function request(method: string, path: string, body?: unknown, cookie?: string):
   return new Request(`${ORIGIN}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
 }
 
-const METHOD: Record<ProductAction, string> = { list: 'GET', overview: 'GET', create: 'POST', get: 'GET', patch: 'PATCH', delete: 'DELETE', correct: 'POST' };
+const METHOD: Record<ProductAction, string> = { list: 'GET', overview: 'GET', create: 'POST', get: 'GET', patch: 'PATCH', delete: 'DELETE', correct: 'POST', purchases: 'GET', purchase: 'POST', purchasePreview: 'POST' };
 const pathOf = (action: ProductAction, id: string | null): string =>
   action === 'overview' ? '/api/products/overview' : action === 'list' || action === 'create' ? '/api/products' : action === 'correct' ? `/api/products/${id}/corrections` : `/api/products/${id}`;
 
@@ -118,7 +118,7 @@ describe('Current rate states (ARC-ENT-11, ARC-RATE-4/9, ARC-COST-9)', () => {
     expect(Object.keys(historical)).toEqual(HISTORICAL_KEYS);
     expect(historical).toEqual({
       purchaseAmount: '100', purchaseCurrency: 'USD', amountBasis: 'PER_LOT', quantityPurchased: 1, purchasedAt: '2030-01-10',
-      rateSnapshot: { cupPerUnit: '710.00', source: 'user', isMock: false }, version: 1, corrected: false, historicalBasisCup: '71000',
+      rateSnapshot: { cupPerUnit: '710.00', source: 'user', isMock: false }, version: 1, purchase: 1, revision: 1, corrected: false, historicalBasisCup: '71000',
     });
     expect(Object.keys(current)).toEqual(['status', 'rateStatus', 'rates', ...NUMERIC_KEYS, 'comparison']);
     expect(current).toMatchObject({ status: 'OK', rateStatus: 'FRESH', unitCostCup: '71000', totalCostCup: '71000' });
@@ -188,7 +188,7 @@ describe('Current rate states (ARC-ENT-11, ARC-RATE-4/9, ARC-COST-9)', () => {
     const rate = (code: string, status: 'FRESH' | 'STALE' | 'EXPIRED' | 'UNAVAILABLE') => ({ ...base, code, status }) as never;
     const product = {
       marginMode: 'MARKUP_ON_COST', marginPercent: '10', roundingMode: 'HALF_UP', roundingStep: '1',
-      acquisition: { version: 1, purchaseAmount: '10', purchaseCurrency: 'USD', amountBasis: 'PER_LOT', quantityPurchased: 1, purchasedAt: '2030-01-10', rateSnapshot: null },
+      acquisition: { version: 1, purchase: 1, revision: 1, purchaseAmount: '10', purchaseCurrency: 'USD', amountBasis: 'PER_LOT', quantityPurchased: 1, purchasedAt: '2030-01-10', rateSnapshot: null },
       additionalCosts: [{ label: 'x', amount: '1', currency: 'EUR', basis: 'PER_LOT', removedAt: null }],
     } as const;
     const statusOf = (usd: never, eur: never) => (valuationOf(product, [usd, eur, rate('MLC', 'UNAVAILABLE')]) as { current: { status: string; rateStatus: string; rates: unknown[] } }).current;

@@ -106,7 +106,7 @@ describe('there and back', () => {
     const [ana, later] = [r.visitor(), r.visitor()];
     await rich(r, ana);
     const file = await ana.backup();
-    expect(file).toMatchObject({ format: 'sacacuenta-products', version: 1 });
+    expect(file).toMatchObject({ format: 'sacacuenta-products', version: 2 });
     expect(await later.preview(file)).toMatchObject({ new: ['Café molido'], same: [], different: [], sameName: [], unconfirmedRates: 0 });
     expect((await later.bring(file)).body).toEqual({ data: { added: 1, replaced: 0 } });
     expect(withoutDate(await later.backup())).toEqual(withoutDate(file));
@@ -352,7 +352,7 @@ describe('files that are refused, whole', () => {
 
   it('another version is told apart, whatever else it brings', async () => {
     const { me } = await file();
-    const response = await me.importing('preview', { backup: { format: 'sacacuenta-products', version: 2, items: [] } });
+    const response = await me.importing('preview', { backup: { format: 'sacacuenta-products', version: 3, items: [] } });
     expect([response.status, ((await response.json()) as Any).error.code]).toEqual([400, 'UNSUPPORTED_VERSION']);
   });
 

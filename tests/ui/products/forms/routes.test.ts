@@ -64,6 +64,10 @@ describe('Contextual entry points (no global navigation entry)', () => {
         `<a class="button" href="/products/${id}/edit/correct">${f.correctLink}</a>` +
         `<a class="button button--danger" href="/products/${id}/edit/delete">${f.deleteLink}</a></nav>`,
     );
+    // What a merchant does every day comes first, before the figures.
+    expect(html.indexOf(`<a class="button button--main" href="/products/${id}/restock">${d.productStock.addLink}</a><a class="button" href="/products/${id}/quantity">${d.productStock.quantityLink}</a>`)).toBeGreaterThan(0);
+    expect(html.indexOf('/restock')).toBeLessThan(html.indexOf('product-summary'));
+    expect(html).not.toContain('product-history'); // one purchase is already on the page
     expect(html).not.toMatch(/<form|<button/);
   });
 

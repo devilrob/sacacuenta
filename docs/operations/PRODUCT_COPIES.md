@@ -7,14 +7,14 @@ A visitor can download all their products in one file and open it later: in the 
 `GET /api/products/backup` gives `sacacuenta-copia.json`:
 
 ```json
-{ "format": "sacacuenta-products", "version": 1, "exportedAt": "…", "products": [ … ] }
+{ "format": "sacacuenta-products", "version": 2, "exportedAt": "…", "products": [ … ] }
 ```
 
-Each product has a stable `id`, its name, notes, quantity, profit method and percentage, rounding, creation date, extras (the removed ones too, with their dates) and `purchases`: the original purchase and every correction, in order, each with its reason, date and rate. Decimals are text, exactly as they were typed.
+Each product has a stable `id`, its name, notes, quantity, profit method and percentage, rounding, creation date, extras (the removed ones too, with their dates) and `purchases`: every purchase and, after each one, its corrections, in order, with their dates and rates. A correction has a `correctionReason`; an entry with `null` there is a purchase. Decimals are text, exactly as they were typed.
 
 It has no user, session, cookie, key, administrator data, advertising data or rates other than the ones recorded in the purchases. Deleted products are not in it. Whoever has the file can read the products.
 
-A change that an older reader would misunderstand needs a new `version`. A server refuses a version that it does not know with `UNSUPPORTED_VERSION` and changes nothing.
+A change that an older reader would misunderstand needs a new `version`. Version 2 brought more than one purchase of a product. Version 1 files still open: in them only the first entry is a purchase. A server refuses a version that it does not know with `UNSUPPORTED_VERSION` and changes nothing.
 
 ## Opening it
 

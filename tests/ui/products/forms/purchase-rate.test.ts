@@ -31,7 +31,7 @@ const setter = (key: typeof FIELD.purchaseCurrency | typeof FIELD.purchasedAt) =
 const choose = (state: FormState, ...codes: string[]): FormState => setter(FIELD.purchaseCurrency)(state, codes);
 const move = (state: FormState, ...dates: string[]): FormState => setter(FIELD.purchasedAt)(state, dates);
 const recorded = (purchaseCurrency: string, cupPerUnit: string | null): FormState =>
-  initialState(correctionInitialValues({ purchaseAmount: '10', purchaseCurrency, amountBasis: 'PER_UNIT', quantityPurchased: 2, purchasedAt: '2029-06-01', cupPerUnit, version: 1 }));
+  initialState(correctionInitialValues({ purchaseAmount: '10', purchaseCurrency, amountBasis: 'PER_UNIT', quantityPurchased: 2, purchasedAt: '2029-06-01', cupPerUnit, purchase: 1, revision: 1 }));
 const type = (state: FormState, value: string): FormState => formReducer(state, { type: 'set', key: FIELD.snapshot, value });
 const sent = (state: FormState) => {
   const { purchaseCurrency, rateSnapshot } = acquisitionBody(state.values) as { purchaseCurrency?: string; rateSnapshot?: { cupPerUnit: string } };
@@ -304,7 +304,7 @@ describe('what the form tells the API about the origin of its rate', () => {
   });
 
   it('a correction names the version that recorded its rate until the reader writes another', () => {
-    const current = { purchaseAmount: '10', purchaseCurrency: 'USD', amountBasis: 'PER_UNIT', quantityPurchased: 2, purchasedAt: '2029-06-01', cupPerUnit: '410', version: 1, id: 'v1' } as const;
+    const current = { purchaseAmount: '10', purchaseCurrency: 'USD', amountBasis: 'PER_UNIT', quantityPurchased: 2, purchasedAt: '2029-06-01', cupPerUnit: '410', purchase: 1, revision: 1, id: 'v1' } as const;
     const start = correctionInitialState(current);
     expect(rate(start)).toEqual({ cupPerUnit: '410', recordedIn: 'v1' });
     expect(rate(type(start, '411'))).toEqual({ cupPerUnit: '411', personal: true });

@@ -18,7 +18,7 @@ const priced = (id: string, name: string, price = '1625'): ApiProduct => ({
   quantityOnHand: 2,
   additionalCosts: [],
   valuation: {
-    historical: { purchaseAmount: '1', purchaseCurrency: 'CUP', amountBasis: 'PER_UNIT', quantityPurchased: 1, purchasedAt: '2030-01-10', rateSnapshot: null, version: 1, corrected: false, historicalBasisCup: '1' },
+    historical: { purchaseAmount: '1', purchaseCurrency: 'CUP', amountBasis: 'PER_UNIT', quantityPurchased: 1, purchasedAt: '2030-01-10', rateSnapshot: null, purchase: 1, revision: 1, corrected: false, historicalBasisCup: '1' },
     current: { status: 'OK', rates: [], unitCostCup: '1250', totalCostCup: '1250', suggestedPrice: { rawPrice: price, price, marginCup: '375', effectiveMarginPercent: '30' }, comparison: { status: 'OK', deltaCup: '0', deltaPercent: '0' } },
   },
 });

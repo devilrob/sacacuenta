@@ -189,7 +189,7 @@ describe('the rates that come with a product', () => {
     expect(env.instruments.setVisible('USD2', true, env.clock.now().toISOString())).toBe(true);
     const rates = await env.rates.getRates();
     expect(texts('1020', publicRates(rates) as RateView[])).toEqual(['2,04 USD', '2 USD2']);
-    const product = { marginMode: 'MARKUP_ON_COST', marginPercent: '30', roundingMode: 'HALF_UP', roundingStep: '1', acquisition: { version: 1, purchaseAmount: '10', purchaseCurrency: 'USD2', amountBasis: 'PER_UNIT', quantityPurchased: 1, purchasedAt: '2030-01-10', rateSnapshot: null }, additionalCosts: [] } as const;
+    const product = { marginMode: 'MARKUP_ON_COST', marginPercent: '30', roundingMode: 'HALF_UP', roundingStep: '1', acquisition: { version: 1, purchase: 1, revision: 1, purchaseAmount: '10', purchaseCurrency: 'USD2', amountBasis: 'PER_UNIT', quantityPurchased: 1, purchasedAt: '2030-01-10', rateSnapshot: null }, additionalCosts: [] } as const;
     expect(valuationOf(product, rates)).toMatchObject({ current: { status: 'OK', suggestedPrice: { price: '6630' } } });
   });
 });

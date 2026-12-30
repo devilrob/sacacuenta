@@ -7,12 +7,13 @@ import type { Dictionary } from '../../../i18n';
 import { ErrorState, Loading } from '../../../ui';
 import { AdditionalCosts, CurrentBlock, HistoricalBlock, ProductSummary, RateChip } from '../../../ui/products';
 import { EquivalentPrices } from '../../equivalents/EquivalentPrices';
+import { PurchaseHistory } from './PurchaseHistory';
 import { loadProduct, toDetailView, type DetailResult } from '../model';
 
 /**
  * The detail view of one loaded product: the historical and current blocks kept clearly apart, then the extras. It
- * adds only the contextual entry points to its forms (edit, the separate "Corregir costo original" flow, delete with
- * confirmation); they are links only, so arriving on the detail changes nothing.
+ * adds only the contextual entry points to its forms (at the top, buying more and the quantity, which are used every day; at the end, edit, the separate
+ * "Corregir costo original" flow and delete with confirmation); they are links only, so arriving on the detail changes nothing.
  */
 export function ProductDetailBody({ result, dictionary: d }: { result: Extract<DetailResult, { kind: 'ok' }>; dictionary: Dictionary }) {
   const view = toDetailView(result.product, d);
@@ -20,6 +21,7 @@ export function ProductDetailBody({ result, dictionary: d }: { result: Extract<D
   const p = d.products;
   const base = `/products/${encodeURIComponent(result.product.id)}`;
   const current = view.current;
+  const purchases = result.product.valuation?.historical.purchase ?? 1;
   return (
     <article className="product-detail">
       <div className="products-head">
@@ -27,17 +29,14 @@ export function ProductDetailBody({ result, dictionary: d }: { result: Extract<D
           <h1 className="page-title product-detail__name">{view.name}</h1>
           <p className="page-lead">{p.onHand.replace('{0}', view.quantity)}</p>
         </div>
-        <nav className="product-actions" aria-label={d.productForm.actionsLabel}>
-          <Link className="button" href={`${base}/edit`} prefetch={false}>
-            {d.productForm.editLink}
+        <div className="product-actions">
+          <Link className="button button--main" href={`${base}/restock`} prefetch={false}>
+            {d.productStock.addLink}
           </Link>
-          <Link className="button" href={`${base}/edit/correct`} prefetch={false}>
-            {d.productForm.correctLink}
+          <Link className="button" href={`${base}/quantity`} prefetch={false}>
+            {d.productStock.quantityLink}
           </Link>
-          <Link className="button button--danger" href={`${base}/edit/delete`} prefetch={false}>
-            {d.productForm.deleteLink}
-          </Link>
-        </nav>
+        </div>
       </div>
       <ProductSummary
         facts={[
@@ -61,7 +60,7 @@ export function ProductDetailBody({ result, dictionary: d }: { result: Extract<D
         </section>
       ) : (
         <HistoricalBlock
-          title={p.historicalTitle}
+          title={purchases > 1 ? d.productStock.lastPurchase : p.historicalTitle}
           {...view.historical}
           labels={{ purchase: p.purchaseLabel, quantityPurchased: p.quantityPurchasedLabel, purchasedAt: p.purchasedAtLabel, snapshot: p.snapshotLabel, basis: p.historicalBasisLabel }}
           noValue={p.noValue}
@@ -87,7 +86,19 @@ export function ProductDetailBody({ result, dictionary: d }: { result: Extract<D
         />
       )}
       </div>
+      {purchases > 1 ? <PurchaseHistory id={result.product.id} count={purchases} dictionary={d} /> : null}
       <AdditionalCosts title={p.additionalCostsTitle} rows={view.additionalCosts} empty={p.noAdditionalCosts} todayLabel={p.additionalCostTodayLabel} noValue={p.noValue} />
+      <nav className="product-actions" aria-label={d.productForm.actionsLabel}>
+        <Link className="button" href={`${base}/edit`} prefetch={false}>
+          {d.productForm.editLink}
+        </Link>
+        <Link className="button" href={`${base}/edit/correct`} prefetch={false}>
+          {d.productForm.correctLink}
+        </Link>
+        <Link className="button button--danger" href={`${base}/edit/delete`} prefetch={false}>
+          {d.productForm.deleteLink}
+        </Link>
+      </nav>
     </article>
   );
 }

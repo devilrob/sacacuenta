@@ -56,7 +56,7 @@ function harness(): Harness {
   const dir = mkdtempSync(join(tmpdir(), 'sacacuenta-inventory-mutations-'));
   dirs.push(dir);
   const db = openDatabase({ dataDir: dir });
-  expect(runMigrations(db).applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
+  expect(runMigrations(db).applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
   const sql = migrationExecutor(db);
   let next = 1;
   let now = T0;
@@ -337,6 +337,8 @@ describe('correctAcquisition: append version n + 1, never rewrite a version (ARC
       id: expect.any(String),
       productId: created.product.id,
       version: 2,
+      purchase: 1,
+      revision: 2,
       supersedesId: created.acquisition.id,
       purchaseAmount: '120.000000',
       purchaseCurrency: 'USD',

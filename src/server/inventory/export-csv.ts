@@ -26,7 +26,7 @@ export interface CsvLabels {
 const COLUMNS = [
   'name', 'notes', 'quantity',
   'purchasedAt', 'purchaseAmount', 'purchaseCurrency', 'purchaseBasis', 'quantityPurchased', 'extras',
-  'purchaseRate', 'purchaseRateSource', 'purchaseRateDate', 'purchaseCup', 'purchaseVersion',
+  'purchaseRate', 'purchaseRateSource', 'purchaseRateDate', 'purchaseCup', 'purchaseVersion', 'purchases',
   'state', 'rates', 'unitCost', 'price', 'unitProfit', 'marginPercent', 'method',
   'stockCost', 'stockSale', 'stockProfit',
 ] as const;
@@ -47,7 +47,8 @@ export interface ExportedProduct {
       readonly quantityPurchased: number;
       readonly purchasedAt: string;
       readonly rateSnapshot: { readonly cupPerUnit: string; readonly source: string; readonly isMock: boolean; readonly observedAt?: string } | null;
-      readonly version: number;
+      readonly revision: number;
+      readonly purchase: number;
       readonly historicalBasisCup: string | null;
     };
     readonly current: {
@@ -112,7 +113,7 @@ export function productsCsv(products: readonly ExportedProduct[], rates: readonl
     return [
       text(product.name), text(product.notes ?? ''), own(product.quantityOnHand),
       own(historical.purchasedAt), own(historical.purchaseAmount), own(historical.purchaseCurrency), text(labels.basis[historical.amountBasis]), own(historical.quantityPurchased), text(extras.join(' / ')),
-      ...purchaseRate(historical, labels), own(historical.historicalBasisCup), own(historical.version),
+      ...purchaseRate(historical, labels), own(historical.historicalBasisCup), own(historical.revision), own(historical.purchase),
       text(stateOf(current, labels)), text(current.rates.map((rate) => [`${rate.code} ${rate.cupPerUnit ?? '-'}`, ...(rate.source === null ? [] : [sourceOf(rate, labels)]), labels.status[rate.status]].join(' · ')).join(' / ')),
       own(unitCostCup), own(suggestedPrice?.price), own(suggestedPrice?.marginCup), own(product.marginPercent), text(labels.method[product.marginMode]),
       own(stock === null ? null : serializeDecimal(stock.costCup)), own(sale), own(stock === null ? null : serializeDecimal(stock.profitCup)),

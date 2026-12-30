@@ -21,7 +21,7 @@ const product = ({ historical = {}, current = {}, ...over }: Over = {}): Exporte
   additionalCosts: [],
   ...over,
   valuation: {
-    historical: { purchaseAmount: '2.5', purchaseCurrency: 'USD', amountBasis: 'PER_UNIT', quantityPurchased: 4, purchasedAt: '2030-01-10', rateSnapshot: null, version: 1, historicalBasisCup: null, ...historical },
+    historical: { purchaseAmount: '2.5', purchaseCurrency: 'USD', amountBasis: 'PER_UNIT', quantityPurchased: 4, purchasedAt: '2030-01-10', rateSnapshot: null, purchase: 1, revision: 1, historicalBasisCup: null, ...historical },
     current: { status: 'OK', rates: [rate('USD')], unitCostCup: '333.333333333333', suggestedPrice: { price: '433', marginCup: '99.666666666667' }, ...current },
   },
 });
@@ -65,7 +65,7 @@ describe('figures', () => {
     expect(csv.startsWith('\uFEFF"Producto",')).toBe(true);
     expect(csv.replaceAll('\r\n', '')).not.toMatch(/[\r\n]/);
     const lines = read(csv);
-    expect(lines.slice(0, 3).map((line) => line.length)).toEqual([24, 24, 24]);
+    expect(lines.slice(0, 3).map((line) => line.length)).toEqual([25, 25, 25]);
     expect(lines.slice(3)).toEqual([[''], ['Fuente: elTOQUE · Tasas referenciales']]);
     expect(read(productsCsv([], [], null, labels))).toHaveLength(1);
   });
@@ -136,7 +136,7 @@ describe('text that a spreadsheet could run', () => {
     for (let round = 0; round < 300; round += 1) {
       const name = [...randomBytes(8)].map((byte) => alphabet[byte % alphabet.length]).join('');
       const [, cells = []] = read(productsCsv([product({ name })], [], null, labels));
-      expect(cells, JSON.stringify(name)).toHaveLength(24);
+      expect(cells, JSON.stringify(name)).toHaveLength(25);
       expect(cells[0], JSON.stringify(name)).not.toMatch(RUNS);
     }
   });

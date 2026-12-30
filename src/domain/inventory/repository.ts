@@ -102,6 +102,12 @@ export interface ProductPatch {
   readonly removeAdditionalCostIds?: readonly EntityId[];
 }
 
+/** The state of a product on which somebody decided. */
+export interface SeenProduct {
+  readonly version: number;
+  readonly quantityOnHand: number;
+}
+
 export interface InventoryRepository {
   /** Inserts the product, acquisition version 1 and every additional cost in ONE transaction, owned by `userId`. */
   create(userId: EntityId, input: NewProduct): InventoryProduct;
@@ -120,6 +126,14 @@ export interface InventoryRepository {
    * `update`. A lost race for version n + 1 throws `VersionConflictError` and writes nothing.
    */
   correctAcquisition(userId: EntityId, id: EntityId, input: NewAcquisition, reason: string): InventoryProduct | null;
+  /**
+   * Another purchase of the product: appends it to the history and adds what was bought to `quantityOnHand`, in ONE transaction. Nothing else of the
+   * product changes. `seen` is what the caller based it on; if the product is no longer that, `VersionConflictError`, so that a purchase sent twice
+   * enters once. `PurchaseRefusedError` as `restocked`; `null` as for `update`.
+   */
+  addPurchase(userId: EntityId, id: EntityId, input: NewAcquisition, seen: SeenProduct): InventoryProduct | null;
+  /** What `addPurchase` would leave, without writing anything, and what the product is now. */
+  previewPurchase(userId: EntityId, id: EntityId, input: NewAcquisition): { readonly after: InventoryProduct; readonly before: SeenProduct } | null;
   /** Sets `deletedAt` once (ARC-COST-6); the rows stay. Returns the deleted product, or `null` as for `update`. */
   softDelete(userId: EntityId, id: EntityId): InventoryProduct | null;
   /** Every acquisition version in version order, also after a soft delete; `null` when missing or not the caller's. */

@@ -192,6 +192,25 @@ export function HistoricalBlock({ title, purchase, quantityPurchased, purchasedA
   );
 }
 
+export type PurchaseRow = { id: string; date: string; quantity: string; price: string; snapshot: string | null; attribution: ProductAttribution | null; corrected: boolean };
+
+/** The purchases of a product, one line of facts each. */
+export function PurchaseList({ rows, corrected, noRate }: { rows: readonly PurchaseRow[]; corrected: string; noRate: string | null }) {
+  return (
+    <ul className="product-purchases">
+      {rows.map((row) => (
+        <li key={row.id} className="product-purchases__item">
+          <strong>{row.date}</strong> {row.corrected ? <span className="tag tag--neutral">{corrected}</span> : null}
+          <span className="product-purchases__line">{`${row.quantity} · ${row.price}`}</span>
+          <span className="product-purchases__line product-purchases__rate">
+            {row.snapshot ?? noRate} {row.attribution === null ? null : <SourceAttribution attribution={row.attribution} className="product-attribution" />}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export type RateRow = { code: string; value: string | null; status: ProductRateStatus; tone: string; statusLabel: string; notes: readonly string[]; attribution?: ProductAttribution | null };
 
 export type CurrentBlockProps = {

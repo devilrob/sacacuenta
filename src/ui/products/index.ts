@@ -6,6 +6,7 @@ export {
   ChangeTag,
   ProductRow,
   ProductSummary,
+  PurchaseList,
   RateChip,
   type AdditionalCostRow,
   type AdditionalCostsProps,

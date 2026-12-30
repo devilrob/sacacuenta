@@ -53,7 +53,7 @@ function product(snapshot: ApiHistorical['rateSnapshot'], rate: { source: string
     quantityOnHand: 12,
     additionalCosts: [],
     valuation: {
-      historical: { purchaseAmount: '50', purchaseCurrency: 'USD', amountBasis: 'PER_UNIT', quantityPurchased: 3, purchasedAt: '2030-01-10', rateSnapshot: snapshot, version: 1, corrected: false, historicalBasisCup: '103500' },
+      historical: { purchaseAmount: '50', purchaseCurrency: 'USD', amountBasis: 'PER_UNIT', quantityPurchased: 3, purchasedAt: '2030-01-10', rateSnapshot: snapshot, purchase: 1, revision: 1, corrected: false, historicalBasisCup: '103500' },
       current,
     },
   };

@@ -8,7 +8,7 @@ import type { NewAcquisition, NewAdditionalCost, NewProduct } from './repository
  */
 
 export interface PortablePurchase extends NewAcquisition {
-  /** `null` for the first one; a correction always has its reason. */
+  /** `null` for a purchase, the first one or another; a correction of the purchase before it always has its reason. */
   readonly correctionReason: string | null;
   readonly recordedAt: Timestamp;
 }
@@ -22,7 +22,7 @@ export interface PortableProduct extends Omit<NewProduct, 'acquisition' | 'addit
   /** The same in every copy of this product, wherever it lives. */
   readonly id: EntityId;
   readonly createdAt: Timestamp;
-  /** Every version in order: the original purchase and each correction. */
+  /** Every version in order: each purchase and, after it, its corrections. */
   readonly purchases: readonly PortablePurchase[];
   readonly additionalCosts: readonly PortableCost[];
 }

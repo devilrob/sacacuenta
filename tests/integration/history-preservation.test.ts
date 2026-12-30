@@ -28,7 +28,7 @@ function setup(seed: string) {
   const rateService = composeRateService({ dataDir: env.dir, rateProvider: 'mock', config: CONFIG, clock: rateClock, ids: seededIds(`${seed}:rates`), provider });
   const options: ProductHttpOptions = { identity: env.identity, clock: env.clock, ids: seededIds(`${seed}:inventory`), dataDir: env.dir, trustProxy: false, databaseHealthy: () => true, log: () => {} };
   const call = async (action: ProductAction, id: string | null, body?: unknown, cookie?: string): Promise<Response> => {
-    const method = { list: 'GET', overview: 'GET', create: 'POST', get: 'GET', patch: 'PATCH', delete: 'DELETE', correct: 'POST' }[action];
+    const method = { list: 'GET', overview: 'GET', create: 'POST', get: 'GET', patch: 'PATCH', delete: 'DELETE', correct: 'POST', purchases: 'GET', purchase: 'POST', purchasePreview: 'POST' }[action];
     const path = action === 'list' || action === 'create' ? '/api/products' : action === 'correct' ? `/api/products/${id}/corrections` : `/api/products/${id}`;
     const headers: Record<string, string> = { host: 'localhost:3000' };
     if (method !== 'GET') headers['origin'] = ORIGIN;

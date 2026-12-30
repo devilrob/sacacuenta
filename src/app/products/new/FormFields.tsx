@@ -53,7 +53,7 @@ function errorFor(ctx: FieldsContext, key: string, id: string): Described | null
   return issue === undefined ? null : { id: `${id}-error`, text: issueMessage(issue, key, ctx.dictionary) };
 }
 
-const valueOf = (ctx: FieldsContext, key: FieldKey): string => ctx.state.values.fields[key] ?? '';
+export const valueOf = (ctx: FieldsContext, key: FieldKey): string => ctx.state.values.fields[key] ?? '';
 
 const setter = (ctx: FieldsContext, key: FieldKey) => (event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
   ctx.dispatch({ type: 'set', key, value: event.target.value });
@@ -61,7 +61,7 @@ const setter = (ctx: FieldsContext, key: FieldKey) => (event: ChangeEvent<HTMLIn
 type InputKind = 'text' | 'decimal' | 'integer' | 'date';
 
 /** One text-like input with its label, optional hint and API error. */
-function InputField({ ctx, name, label, required, kind, hint, onChange }: { ctx: FieldsContext; name: FieldKey; label: string; required: boolean; kind: InputKind; hint?: string; onChange?: (value: string) => void }) {
+export function InputField({ ctx, name, label, required, kind, hint, onChange }: { ctx: FieldsContext; name: FieldKey; label: string; required: boolean; kind: InputKind; hint?: string; onChange?: (value: string) => void }) {
   const f = ctx.dictionary.productForm;
   const id = fieldId(ctx.prefix, name);
   const error = errorFor(ctx, name, id);
@@ -85,7 +85,7 @@ function InputField({ ctx, name, label, required, kind, hint, onChange }: { ctx:
 }
 
 /** A select with its label and API error; `placeholder` adds an empty first option so nothing is chosen silently. */
-function SelectField({
+export function SelectField({
   ctx,
   name,
   label,
@@ -125,7 +125,7 @@ function SelectField({
   );
 }
 
-const currencyOptions = (currencies: readonly string[]) => currencies.map((code) => ({ value: code, label: code }));
+export const currencyOptions = (currencies: readonly string[]) => currencies.map((code) => ({ value: code, label: code }));
 
 /** Name, notes and the quantity on hand (create and edit). */
 export function ProductFields({ ctx }: { ctx: FieldsContext }) {
@@ -260,7 +260,7 @@ function QuoteOrigin({ quote, dictionary: d }: { quote: PurchaseQuote; dictionar
 }
 
 /** Where the rate in the form comes from, when the reader did not write it, or the one that is offered and only the reader can take. */
-function RateOrigin({ ctx }: { ctx: FieldsContext }) {
+export function RateOrigin({ ctx }: { ctx: FieldsContext }) {
   const d = ctx.dictionary;
   const f = d.productForm;
   const { rateFrom, rateOffer, rateNeeded } = ctx.state;
@@ -380,14 +380,14 @@ export function SavedExtrasFields({ ctx, saved }: { ctx: FieldsContext; saved: r
 }
 
 /** The copy of a whole-form problem; `error` may be replaced by a flow-specific message (delete). */
-export function problemMessage(problem: FormProblemKind, d: Dictionary, errorMessage?: string): string {
+export function problemMessage(problem: FormProblemKind, d: Dictionary, errorMessage?: string, conflictMessage?: string): string {
   const f = d.productForm;
   const messages: Record<FormProblemKind, string> = {
     invalid: f.invalid,
     invalidOther: f.invalidOther,
     error: errorMessage ?? f.error,
     notFound: f.notFound,
-    conflict: f.conflict,
+    conflict: conflictMessage ?? f.conflict,
     basisImmutable: f.basisImmutable,
   };
   return messages[problem];
@@ -405,6 +405,7 @@ export function SubmitArea({
   pendingLabel,
   danger,
   errorMessage,
+  conflictMessage,
   problemLink,
 }: {
   state: FormState;
@@ -413,6 +414,7 @@ export function SubmitArea({
   pendingLabel: string;
   danger?: boolean;
   errorMessage?: string;
+  conflictMessage?: string;
   /** A way forward shown with a conflict / basis-immutable problem (a link rendered by the route). */
   problemLink?: ReactNode;
 }) {
@@ -420,7 +422,7 @@ export function SubmitArea({
   return (
     <div className="form-actions">
       {state.problem === null ? null : (
-        <FormProblem message={problemMessage(state.problem, d, errorMessage)}>
+        <FormProblem message={problemMessage(state.problem, d, errorMessage, conflictMessage)}>
           {state.problem === 'conflict' || state.problem === 'basisImmutable' ? problemLink : null}
         </FormProblem>
       )}

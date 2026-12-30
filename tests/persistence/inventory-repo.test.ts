@@ -46,7 +46,7 @@ function harness(): Harness {
   const dir = mkdtempSync(join(tmpdir(), 'sacacuenta-inventory-repo-'));
   dirs.push(dir);
   const db = openDatabase({ dataDir: dir });
-  expect(runMigrations(db).applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
+  expect(runMigrations(db).applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
   const sql = migrationExecutor(db);
   let next = 1;
   let now = T0;
@@ -125,6 +125,8 @@ describe('create: product + acquisition version 1 + additional costs, owned by u
         id: uuid(4),
         productId: uuid(3),
         version: 1,
+        purchase: 1,
+        revision: 1,
         supersedesId: null,
         purchaseAmount: '100.00',
         purchaseCurrency: 'USD',

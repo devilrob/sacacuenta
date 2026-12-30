@@ -81,10 +81,12 @@ function request(method: string, path: string, spec: RequestSpec = {}): Request 
   return new Request(`${ORIGIN}${path}`, init);
 }
 
-const METHOD: Record<ProductAction, string> = { list: 'GET', overview: 'GET', create: 'POST', get: 'GET', patch: 'PATCH', delete: 'DELETE', correct: 'POST' };
+const METHOD: Record<ProductAction, string> = { list: 'GET', overview: 'GET', create: 'POST', get: 'GET', patch: 'PATCH', delete: 'DELETE', correct: 'POST', purchases: 'GET', purchase: 'POST', purchasePreview: 'POST' };
 
 function pathOf(action: ProductAction, id: string | null): string {
   if (action === 'list' || action === 'create') return '/api/products';
+  if (action === 'purchases' || action === 'purchase') return `/api/products/${id}/purchases`;
+  if (action === 'purchasePreview') return `/api/products/${id}/purchases/preview`;
   return action === 'correct' ? `/api/products/${id}/corrections` : `/api/products/${id}`;
 }
 
@@ -210,11 +212,13 @@ const ACQUISITION_KEYS = [
   'correctionReason',
   'createdAt',
   'id',
+  'purchase',
   'purchaseAmount',
   'purchaseCurrency',
   'purchasedAt',
   'quantityPurchased',
   'rateSnapshot',
+  'revision',
   'supersedesId',
   'version',
 ];
@@ -222,7 +226,7 @@ const COST_KEYS = ['amount', 'basis', 'createdAt', 'currency', 'id', 'label', 'r
 
 /** The only JSON numbers a product carries are these integers; every decimal is a string (ARC-API-9, ARC-NUM-8). */
 function expectNoNumericDecimals(value: unknown, key = ''): void {
-  if (typeof value === 'number') expect(['quantityOnHand', 'quantityPurchased', 'version', 'limit'], key).toContain(key);
+  if (typeof value === 'number') expect(['quantityOnHand', 'quantityPurchased', 'version', 'purchase', 'revision', 'limit'], key).toContain(key);
   else if (Array.isArray(value)) value.forEach((item) => expectNoNumericDecimals(item, key));
   else if (typeof value === 'object' && value !== null) for (const [k, v] of Object.entries(value)) expectNoNumericDecimals(v, k);
 }
@@ -704,8 +708,11 @@ describe('Ownership isolation (ARC-ID-6, ARC-API-10)', () => {
       correct: json(correctionBody()),
       list: undefined,
       create: undefined,
+      purchases: undefined,
+      purchase: json({ acquisition: correctionBody().acquisition, seen: { version: 1, quantityOnHand: 1 } }),
+      purchasePreview: json({ acquisition: correctionBody().acquisition }),
     };
-    for (const action of ['get', 'patch', 'delete', 'correct'] as const) {
+    for (const action of ['get', 'patch', 'delete', 'correct', 'purchases', 'purchase', 'purchasePreview'] as const) {
       const spec = { cookie: bob, ...(bodies[action] === undefined ? {} : { body: bodies[action] }) };
       const foreign = await call(h, action, product.id, spec, opts);
       const missing = await call(h, action, MISSING_ID, spec, opts);
@@ -1078,13 +1085,13 @@ describe('Literal storage, errors and scope (ARC-SEC-7, ARC-API-2/5/6/8, CR-5)',
     }
   });
 
-  it('only the eight thin routes exist (no history or valuation route); routes import only the product HTTP layer', () => {
+  it('only the ten thin routes exist (no history or valuation route); routes import only the product HTTP layer', () => {
     const dir = join(root, 'src/app/api/products');
     const files = readdirSync(dir, { recursive: true, withFileTypes: true })
       .filter((entry) => entry.isFile())
       .map((entry) => relative(dir, join(entry.parentPath, entry.name)).split('\\').join('/'))
       .sort();
-    expect(files).toEqual(['[id]/corrections/route.ts', '[id]/route.ts', 'backup/route.ts', 'export/route.ts', 'import/preview/route.ts', 'import/route.ts', 'overview/route.ts', 'route.ts']);
+    expect(files).toEqual(['[id]/corrections/route.ts', '[id]/purchases/preview/route.ts', '[id]/purchases/route.ts', '[id]/route.ts', 'backup/route.ts', 'export/route.ts', 'import/preview/route.ts', 'import/route.ts', 'overview/route.ts', 'route.ts']);
     for (const file of files) {
       const text = readFileSync(join(dir, file), 'utf8');
       const specifiers = [...text.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]);
@@ -1115,7 +1122,8 @@ describe('Literal storage, errors and scope (ARC-SEC-7, ARC-API-2/5/6/8, CR-5)',
       'node:crypto',
     ]);
     const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-    expect(code).not.toMatch(/db\/connection|migrationExecutor|runMigrations|migrateOnStartup|node:sqlite|identity-repository|\brates\b|\bproviders?\b|valuat|\.history\(/i);
+    expect(code).not.toMatch(/db\/connection|migrationExecutor|runMigrations|migrateOnStartup|node:sqlite|identity-repository|\brates\b|\bproviders?\b|valuat/i);
+    expect(code.match(/\.history\(/g)).toHaveLength(1); // only the request for the purchases of a product
     expect(code).not.toMatch(/\bSELECT\b|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM|PRAGMA/);
     // No migration-module dependency or migration-state probe in the composition.
     expect(code).not.toMatch(/db\/migrate|areMigrationsCurrent|schema_migrations|sqlite_master|import\(/);

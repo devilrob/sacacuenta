@@ -115,6 +115,8 @@ interface ProductRepresentation {
   readonly roundingStep: string;
   readonly acquisition: {
     readonly version: number;
+    readonly purchase: number;
+    readonly revision: number;
     readonly purchaseAmount: string;
     readonly purchaseCurrency: string;
     readonly amountBasis: AmountBasis;
@@ -184,7 +186,9 @@ export function valuationOf(product: ProductRepresentation, rateSet: readonly Re
     purchasedAt: acquisition.purchasedAt,
     rateSnapshot: acquisition.rateSnapshot,
     version: acquisition.version,
-    corrected: acquisition.version > 1,
+    purchase: acquisition.purchase,
+    revision: acquisition.revision,
+    corrected: acquisition.revision > 1,
     historicalBasisCup,
   });
   const withoutNumbers = (status: CurrentStatus): Record<string, unknown> => ({
@@ -248,6 +252,8 @@ function isProduct(value: unknown): value is ProductRepresentation {
     strings(value, ['marginMode', 'marginPercent', 'roundingMode', 'roundingStep']) &&
     strings(a, ['purchaseAmount', 'purchaseCurrency', 'amountBasis', 'purchasedAt']) &&
     typeof a['version'] === 'number' &&
+    typeof a['purchase'] === 'number' &&
+    typeof a['revision'] === 'number' &&
     typeof a['quantityPurchased'] === 'number' &&
     (a['rateSnapshot'] === null ||
       (isRecord(a['rateSnapshot']) && strings(a['rateSnapshot'], ['cupPerUnit', 'source']) && typeof a['rateSnapshot']['isMock'] === 'boolean')) &&

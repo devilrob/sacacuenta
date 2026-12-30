@@ -5,8 +5,10 @@ import { FIRST_ACQUISITION_VERSION } from '../../domain/inventory/model';
 import {
   AdditionalCostNotFoundError,
   assertProductPatch,
+  assertPurchaseOrder,
   isEmptyPatch,
   normalizeCorrectionReason,
+  restocked,
   VersionConflictError,
 } from '../../domain/inventory/mutations';
 import {
@@ -21,6 +23,7 @@ import {
   type NewAdditionalCost,
   type NewProduct,
   type ProductPatch,
+  type SeenProduct,
 } from '../../domain/inventory/repository';
 import type { CurrencyCode } from '../../domain/rates/currencies';
 import { migrationExecutor, type Database, type MigrationExecutor, type SqlRow, type SqlValue } from './connection';
@@ -34,7 +37,7 @@ import { migrationExecutor, type Database, type MigrationExecutor, type SqlRow, 
  * another user's product is never loaded and reads exactly like a missing one. Decimals are bound and read back as
  * TEXT, verbatim.
  *
- * History is never rewritten: acquisition versions are only INSERTed (a correction is version n + 1); the
+ * History is never rewritten: acquisition versions are only INSERTed (a correction, or another purchase, is version n + 1); the
  * only UPDATEs are the MUTABLE product columns with `updated_at`, the set-once `products.deleted_at`, and the set-once
  * `product_additional_costs.removed_at`. Every mutation reads what it depends on and writes inside ONE
  * `BEGIN IMMEDIATE` transaction, so a failure leaves nothing behind and two writers are serialized.
@@ -47,6 +50,13 @@ export interface InventoryRepositoryDeps {
 /** The opaque list cursor is the last row's `(created_at, id)`, base64url-encoded (ARC-API-9). */
 const CURSOR_SEPARATOR = '|';
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+/** The reason that the table demands of a version that is another purchase (migration 0018). */
+const NEW_PURCHASE = 'NEW_PURCHASE';
+const LAST_START = `SELECT max(s.version) FROM product_acquisition_versions AS s WHERE s.product_id = v.product_id AND s.version <= v.version AND s.is_new_purchase = 1`;
+/** A version `v`, with the purchase it belongs to and its place among the versions of that purchase. */
+export const VERSION_COLUMNS = `v.*,
+  1 + (SELECT count(*) FROM product_acquisition_versions AS s WHERE s.product_id = v.product_id AND s.version <= v.version AND s.is_new_purchase = 1) AS purchase,
+  1 + v.version - coalesce((${LAST_START}), 1) AS revision`;
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 export function createInventoryRepository(db: Database, deps: InventoryRepositoryDeps): InventoryRepository {
@@ -62,6 +72,30 @@ export function createInventoryRepository(db: Database, deps: InventoryRepositor
   const liveProduct = (userId: string, id: string): Product | null => {
     const row = sql.all('SELECT * FROM products WHERE id = ? AND user_id = ? AND deleted_at IS NULL', id, userId)[0];
     return row === undefined ? null : toProduct(row);
+  };
+
+  /** Every version of the caller's product, in order. */
+  const versionsOf = (userId: string, id: string): readonly AcquisitionVersion[] =>
+    sql
+      .all(
+        `SELECT ${VERSION_COLUMNS} FROM product_acquisition_versions AS v
+         JOIN products AS p ON p.id = v.product_id
+         WHERE p.user_id = ? AND v.product_id = ?
+         ORDER BY v.version`,
+        userId,
+        id,
+      )
+      .map(toAcquisitionVersion);
+
+  /** The product as another purchase would leave it: the one rule for the preview and for the writing. */
+  const plannedPurchase = (userId: string, id: string, input: NewAcquisition): { before: SeenProduct; after: InventoryProduct; supersedes: string } | null => {
+    const item = getById(userId, id);
+    if (item === null || item.product.deletedAt !== null) return null;
+    const { product, acquisition: current } = item;
+    assertPurchaseOrder(input.purchasedAt, current.purchasedAt);
+    const quantityOnHand = restocked(product.quantityOnHand, input.quantityPurchased);
+    const acquisition: AcquisitionVersion = { ...input, id: '', productId: id, version: current.version + 1, purchase: current.purchase + 1, revision: 1, supersedesId: current.id, correctionReason: null, createdAt: deps.clock.now().toISOString() };
+    return { before: { version: current.version, quantityOnHand: product.quantityOnHand }, after: { ...item, product: { ...product, quantityOnHand }, acquisition }, supersedes: current.id };
   };
 
   /** `getById` for a product this transaction just wrote; it must exist. */
@@ -184,22 +218,11 @@ export function createInventoryRepository(db: Database, deps: InventoryRepositor
       try {
         return sql.transaction(() => {
           if (liveProduct(userId, id) === null) return null;
-          const latest = sql.all(
-            `SELECT v.id, v.version FROM product_acquisition_versions AS v
-             JOIN products AS p ON p.id = v.product_id
-             WHERE p.user_id = ? AND v.product_id = ?
-             ORDER BY v.version DESC
-             LIMIT 1`,
-            userId,
-            id,
-          )[0];
-          const previousId = latest?.['id'];
-          const previousVersion = latest?.['version'];
-          if (typeof previousId !== 'string' || typeof previousVersion !== 'number') {
-            throw new Error('inventory product has no acquisition version');
-          }
+          const history = versionsOf(userId, id);
+          const current = history[history.length - 1] as AcquisitionVersion;
+          assertPurchaseOrder(input.purchasedAt, history.findLast(({ purchase }) => purchase < current.purchase)?.purchasedAt ?? null);
           const now = deps.clock.now().toISOString();
-          insertAcquisition(sql, deps.ids.newId(), id, previousVersion + 1, previousId, input, correctionReason, now);
+          insertAcquisition(sql, deps.ids.newId(), id, current.version + 1, current.id, input, correctionReason, now);
           return reload(userId, id);
         });
       } catch (error) {
@@ -207,6 +230,31 @@ export function createInventoryRepository(db: Database, deps: InventoryRepositor
         if (isCorrectionConflict(error)) throw new VersionConflictError();
         throw error;
       }
+    },
+
+    addPurchase(userId: string, id: string, input: NewAcquisition, seen: SeenProduct): InventoryProduct | null {
+      requireUserId(userId);
+      try {
+        return sql.transaction(() => {
+          const planned = plannedPurchase(userId, id, input);
+          if (planned === null) return null;
+          const { before, after, supersedes } = planned;
+          if (before.version !== seen.version || before.quantityOnHand !== seen.quantityOnHand) throw new VersionConflictError();
+          const now = deps.clock.now().toISOString();
+          insertAcquisition(sql, deps.ids.newId(), id, before.version + 1, supersedes, input, null, now);
+          sql.run('UPDATE products SET quantity_on_hand = ?, updated_at = ? WHERE id = ? AND user_id = ? AND deleted_at IS NULL', after.product.quantityOnHand, now, id, userId);
+          return reload(userId, id);
+        });
+      } catch (error) {
+        if (isCorrectionConflict(error)) throw new VersionConflictError();
+        throw error;
+      }
+    },
+
+    previewPurchase(userId: string, id: string, input: NewAcquisition) {
+      requireUserId(userId);
+      const planned = plannedPurchase(userId, id, input);
+      return planned === null ? null : { after: planned.after, before: planned.before };
     },
 
     softDelete(userId: string, id: string): InventoryProduct | null {
@@ -221,16 +269,7 @@ export function createInventoryRepository(db: Database, deps: InventoryRepositor
 
     history(userId: string, id: string): readonly AcquisitionVersion[] | null {
       requireUserId(userId);
-      const versions = sql
-        .all(
-          `SELECT v.* FROM product_acquisition_versions AS v
-           JOIN products AS p ON p.id = v.product_id
-           WHERE p.user_id = ? AND v.product_id = ?
-           ORDER BY v.version`,
-          userId,
-          id,
-        )
-        .map(toAcquisitionVersion);
+      const versions = versionsOf(userId, id);
       // Every product has version 1, so no rows means the product is missing or not the caller's (ARC-ID-6).
       return versions.length === 0 ? null : versions;
     },
@@ -258,7 +297,7 @@ function isCorrectionConflict(error: unknown): boolean {
   return errcode === SQLITE_CONSTRAINT_UNIQUE && error.message === VERSION_UNIQUE;
 }
 
-/** Inserts one acquisition version: version 1 (no link, no reason) or a correction n + 1 (ARC-COST-8). */
+/** Inserts one acquisition version: version 1, a correction with its reason, or, without one, another purchase (ARC-COST-8, migration 0018). */
 export function insertAcquisition(
   sql: MigrationExecutor,
   id: string,
@@ -269,13 +308,14 @@ export function insertAcquisition(
   correctionReason: string | null,
   now: string,
 ): void {
+  const another = version > FIRST_ACQUISITION_VERSION && correctionReason === null;
   sql.run(
     `INSERT INTO product_acquisition_versions (id, product_id, version, supersedes_id, purchase_amount,
                                                purchase_currency, amount_basis, quantity_purchased, purchased_at,
                                                rate_snapshot_cup_per_unit, rate_snapshot_source,
                                                rate_snapshot_is_mock, rate_snapshot_observed_at,
-                                               correction_reason, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                                               correction_reason, created_at, is_new_purchase)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
     productId,
     version,
@@ -289,8 +329,9 @@ export function insertAcquisition(
     acquisition.rateSnapshot?.source ?? null,
     acquisition.rateSnapshot?.isMock === true ? 1 : 0,
     acquisition.rateSnapshot?.observedAt ?? null,
-    correctionReason,
+    another ? NEW_PURCHASE : correctionReason,
     now,
+    another ? 1 : 0,
   );
 }
 
@@ -317,7 +358,7 @@ function materialize(sql: MigrationExecutor, userId: string, products: readonly 
   const marks = ids.map(() => '?').join(', ');
   const versions = sql
     .all(
-      `SELECT v.* FROM product_acquisition_versions AS v
+      `SELECT ${VERSION_COLUMNS} FROM product_acquisition_versions AS v
        JOIN products AS p ON p.id = v.product_id
        WHERE p.user_id = ? AND v.product_id IN (${marks})
          AND v.version = (SELECT max(latest.version) FROM product_acquisition_versions AS latest
@@ -427,6 +468,8 @@ export function toAcquisitionVersion(row: SqlRow): AcquisitionVersion {
     id,
     product_id: productId,
     version,
+    purchase,
+    revision,
     supersedes_id: supersedesId,
     purchase_amount: purchaseAmount,
     purchase_currency: purchaseCurrency,
@@ -444,6 +487,8 @@ export function toAcquisitionVersion(row: SqlRow): AcquisitionVersion {
     typeof id !== 'string'
     || typeof productId !== 'string'
     || typeof version !== 'number'
+    || typeof purchase !== 'number'
+    || typeof revision !== 'number'
     || (supersedesId !== null && typeof supersedesId !== 'string')
     || typeof purchaseAmount !== 'string'
     || typeof purchaseCurrency !== 'string'
@@ -463,6 +508,8 @@ export function toAcquisitionVersion(row: SqlRow): AcquisitionVersion {
     id,
     productId,
     version,
+    purchase,
+    revision,
     supersedesId,
     purchaseAmount,
     purchaseCurrency: purchaseCurrency as CurrencyCode,
@@ -470,7 +517,7 @@ export function toAcquisitionVersion(row: SqlRow): AcquisitionVersion {
     quantityPurchased,
     purchasedAt,
     rateSnapshot: cupPerUnit === null || source === null ? null : { cupPerUnit, source, isMock: isMock === 1, ...(observedAt === null ? {} : { observedAt }) },
-    correctionReason,
+    correctionReason: revision === 1 ? null : correctionReason,
     createdAt,
   };
 }

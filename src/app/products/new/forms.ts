@@ -1,7 +1,7 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import { CUP, ROUNDING_MODES, type AmountBasis, type MarginMode } from '../../../domain/calc';
 import type { Dictionary } from '../../../i18n';
-import { detailUrl } from '../model';
+import { detailUrl, parseDetailBody, type ApiProduct } from '../model';
 import { chooseRate, NO_SITE_RATES, type PurchaseQuote, type SiteRates } from './purchase-rate';
 
 /**
@@ -116,7 +116,7 @@ export type EditableProduct = {
   readonly savedExtras: readonly SavedExtra[];
 };
 
-/** The current acquisition basis as the API represents it (ARC-ENT-9; `version` ≥ 1). */
+/** The current acquisition basis as the API represents it (ARC-ENT-9). */
 export type CurrentAcquisition = {
   readonly purchaseAmount: string;
   readonly purchaseCurrency: string;
@@ -124,7 +124,9 @@ export type CurrentAcquisition = {
   readonly quantityPurchased: number;
   readonly purchasedAt: string;
   readonly cupPerUnit: string | null;
-  readonly version: number;
+  /** Its place among the versions of its purchase, and which purchase of the product that is. */
+  readonly revision: number;
+  readonly purchase: number;
   /** The version that recorded it. */
   readonly id?: string;
 };
@@ -150,11 +152,11 @@ export function editableOf(product: unknown): EditableProduct | null {
 /** The current acquisition of an API product, or null when the body is not the accepted representation. */
 export function currentAcquisitionOf(product: unknown): CurrentAcquisition | null {
   if (!isRecord(product) || !isRecord(product['acquisition'])) return null;
-  const { id, purchaseAmount, purchaseCurrency, amountBasis, quantityPurchased, purchasedAt, rateSnapshot, version } = product['acquisition'];
-  if (!isString(purchaseAmount) || !isString(purchaseCurrency) || !isBasis(amountBasis) || !isInteger(quantityPurchased) || !isString(purchasedAt) || !isInteger(version)) return null;
+  const { id, purchaseAmount, purchaseCurrency, amountBasis, quantityPurchased, purchasedAt, rateSnapshot, revision, purchase } = product['acquisition'];
+  if (!isString(purchaseAmount) || !isString(purchaseCurrency) || !isBasis(amountBasis) || !isInteger(quantityPurchased) || !isString(purchasedAt) || !isInteger(revision) || !isInteger(purchase)) return null;
   const cupPerUnit = isRecord(rateSnapshot) && isString(rateSnapshot['cupPerUnit']) ? rateSnapshot['cupPerUnit'] : null;
   if (rateSnapshot !== null && cupPerUnit === null) return null;
-  return { purchaseAmount, purchaseCurrency, amountBasis, quantityPurchased, purchasedAt, cupPerUnit, version, ...(isString(id) ? { id } : {}) };
+  return { purchaseAmount, purchaseCurrency, amountBasis, quantityPurchased, purchasedAt, cupPerUnit, revision, purchase, ...(isString(id) ? { id } : {}) };
 }
 
 /** Edit form: the product's current non-basis values, verbatim. No acquisition field is part of this form. */
@@ -307,6 +309,15 @@ export const correctionsUrl = (id: string): string => `${detailUrl(id)}/correcti
 export const createRequest = (values: FormValues, origin?: RateOriginClaim): MutationRequest => ({ method: 'POST', url: CREATE_URL, body: createBody(values, origin) });
 export const patchRequest = (id: string, values: FormValues): MutationRequest => ({ method: 'PATCH', url: productUrl(id), body: patchBody(values) });
 export const correctionRequest = (id: string, values: FormValues, origin?: RateOriginClaim): MutationRequest => ({ method: 'POST', url: correctionsUrl(id), body: correctionBody(values, origin) });
+export const purchasesUrl = (id: string): string => `${detailUrl(id)}/purchases`;
+export const quantityRequest = (id: string, values: FormValues): MutationRequest => ({ method: 'PATCH', url: productUrl(id), body: { quantityOnHand: integerValue(field(values, FIELD.quantityOnHand)) ?? '' } });
+/** It writes nothing: the answer is the product as the purchase would leave it. */
+export const purchasePreviewRequest = (id: string, values: FormValues, origin: RateOriginClaim): MutationRequest => ({ method: 'POST', url: `${purchasesUrl(id)}/preview`, body: { acquisition: acquisitionBody(values, origin) } });
+/** `seen` is the product of the preview: if it is another one by now, nothing is saved, so the same purchase never enters twice. */
+export const purchaseRequest = (id: string, values: FormValues, origin: RateOriginClaim, seen: SeenProduct): MutationRequest => ({ method: 'POST', url: purchasesUrl(id), body: { acquisition: acquisitionBody(values, origin), seen: { ...seen } } });
+export type SeenProduct = { readonly version: number; readonly quantityOnHand: number };
+export type PurchasePreview = { readonly product: ApiProduct; readonly before: SeenProduct };
+
 /**
  * `DELETE` carries the accepted empty JSON body `{}` (a DELETE body must be empty or `{}`). A browser sends a
  * bodiless DELETE without `Content-Length`, which the server then treats as a body of unknown type (415); `{}` with
@@ -346,7 +357,19 @@ async function jsonOf(response: Response): Promise<unknown> {
  * issues, `BASIS_FIELD_IMMUTABLE`, `VERSION_CONFLICT` and `404` are reported as such; every other status, a malformed
  * error body or a network failure is a generic error. Never throws.
  */
-export async function mutate(fetchImpl: Fetch, request: MutationRequest): Promise<MutationResult> {
+export const mutate = async (fetchImpl: Fetch, request: MutationRequest): Promise<MutationResult> => (await send(fetchImpl, request)).result;
+
+/** Asks what a purchase would leave; the same answers as a mutation when it cannot say. */
+export async function askPurchasePreview(fetchImpl: Fetch, request: MutationRequest): Promise<{ readonly kind: 'preview'; readonly preview: PurchasePreview } | Exclude<MutationResult, { kind: 'ok' }>> {
+  const { result, body } = await send(fetchImpl, request);
+  if (result.kind !== 'ok') return result;
+  const product = parseDetailBody(body);
+  const before = isRecord(body) && isRecord(body['meta']) ? body['meta']['before'] : null;
+  if (product === null || !isRecord(before) || !isInteger(before['version']) || !isInteger(before['quantityOnHand'])) return { kind: 'error' };
+  return { kind: 'preview', preview: { product, before: { version: before['version'], quantityOnHand: before['quantityOnHand'] } } };
+}
+
+async function send(fetchImpl: Fetch, request: MutationRequest): Promise<{ readonly result: MutationResult; readonly body: unknown }> {
   const headers: Record<string, string> = { accept: 'application/json' };
   if (request.body !== undefined) headers['content-type'] = 'application/json';
   try {
@@ -360,16 +383,16 @@ export async function mutate(fetchImpl: Fetch, request: MutationRequest): Promis
     const body = await jsonOf(response);
     if (response.ok) {
       const data = isRecord(body) && isRecord(body['data']) ? body['data'] : null;
-      return { kind: 'ok', id: data !== null && isString(data['id']) ? data['id'] : null };
+      return { result: { kind: 'ok', id: data !== null && isString(data['id']) ? data['id'] : null }, body };
     }
-    if (response.status === 404) return { kind: 'notFound' };
+    if (response.status === 404) return { result: { kind: 'notFound' }, body };
     const error = errorOf(body);
-    if (response.status === 400 && error?.code === 'VALIDATION_FAILED' && error.issues.length > 0) return { kind: 'invalid', issues: error.issues };
-    if (response.status === 400 && error?.code === 'BASIS_FIELD_IMMUTABLE') return { kind: 'basisImmutable' };
-    if (response.status === 409 && error?.code === 'VERSION_CONFLICT') return { kind: 'conflict' };
-    return { kind: 'error' };
+    if (response.status === 400 && error?.code === 'VALIDATION_FAILED' && error.issues.length > 0) return { result: { kind: 'invalid', issues: error.issues }, body };
+    if (response.status === 400 && error?.code === 'BASIS_FIELD_IMMUTABLE') return { result: { kind: 'basisImmutable' }, body };
+    if (response.status === 409 && error?.code === 'VERSION_CONFLICT') return { result: { kind: 'conflict' }, body };
+    return { result: { kind: 'error' }, body };
   } catch {
-    return { kind: 'error' };
+    return { result: { kind: 'error' }, body: null };
   }
 }
 
@@ -406,6 +429,7 @@ export function issueMessage(issue: FieldIssue, field: string, d: Dictionary): s
   if ((field === FIELD.quantityOnHand || field === FIELD.quantityPurchased) && code === 'INVALID_TYPE') return s.integer;
   if (field === FIELD.purchasedAt && (code === 'INVALID_FORMAT' || code === 'INVALID_TYPE')) return s.date;
   if (field === FIELD.purchasedAt && code === 'OUT_OF_RANGE') return s.dateFuture;
+  if (code === 'BEFORE_LAST_PURCHASE') return s.dateBefore;
   if (field === FIELD.snapshot && issue.path === 'acquisition.rateSnapshot' && code === 'INVALID_TYPE') return s.cupSnapshot;
   if ((field === FIELD.marginPercent || field === FIELD.marginMode) && code === 'OUT_OF_RANGE') return s.marginRange;
   return Object.prototype.hasOwnProperty.call(e, code) ? e[code as keyof typeof e] : e.UNKNOWN;
@@ -460,6 +484,8 @@ export type FormAction =
   /** The form was sent without the rate it needs: nothing went to the API. */
   | { readonly type: 'rateMissing' }
   | { readonly type: 'pending' }
+  /** The request ended without saving anything: the form is as it was. */
+  | { readonly type: 'ready' }
   | { readonly type: 'result'; readonly result: MutationResult };
 
 export const initialState = (values: FormValues): FormState => ({ values, status: 'idle', errors: {}, problem: null });
@@ -476,6 +502,25 @@ export function rateOriginClaim({ rateFrom, rateRecorded }: FormState): RateOrig
   if (!rateFrom || rateFrom.retrievedAt === null) return { personal: true };
   return rateFrom.reference === undefined ? {} : { reference: rateFrom.reference };
 }
+
+/**
+ * Another purchase of a product that is already here. Only the quantity and the price are left to write: the currency and the way of writing the price
+ * are the ones of the last purchase, the date is today, and the rate is the one of the site if it is of today.
+ */
+export function restockInitialState(current: Pick<CurrentAcquisition, 'purchaseCurrency' | 'amountBasis'>, currencies: readonly string[], today: string, site: SiteRates, now: Date): FormState {
+  const fields = {
+    [FIELD.purchaseAmount]: '',
+    [FIELD.purchaseCurrency]: currencies.includes(current.purchaseCurrency) ? current.purchaseCurrency : '',
+    [FIELD.amountBasis]: current.amountBasis,
+    [FIELD.quantityPurchased]: '',
+    [FIELD.purchasedAt]: today,
+    [FIELD.snapshot]: '',
+  };
+  return startWithRate({ fields, extras: [], removeIds: [] }, null, site, now);
+}
+
+/** Only how many there are now. */
+export const quantityInitialState = (quantityOnHand: number): FormState => initialState({ fields: { [FIELD.quantityOnHand]: `${quantityOnHand}` }, extras: [], removeIds: [] });
 
 /** The two fields that say which rate a purchase has. */
 export type PurchaseKey = typeof FIELD.purchaseCurrency | typeof FIELD.purchasedAt;
@@ -619,6 +664,8 @@ export function formReducer(state: FormState, action: FormAction): FormState {
       return resultState(state, { kind: 'invalid', issues: [{ path: FIELD.snapshot, code: 'REQUIRED' }] });
     case 'pending':
       return state.status === 'idle' ? { ...state, status: 'pending', problem: null } : state;
+    case 'ready':
+      return { ...state, status: 'idle', errors: {}, problem: null };
     case 'result':
       return resultState(state, action.result);
   }
@@ -660,6 +707,8 @@ export const productPage = (id: string): string => `/products/${encodeURICompone
 export const LIST_PAGE = '/products';
 export const editPage = (id: string): string => `${productPage(id)}/edit`;
 export const correctPage = (id: string): string => `${productPage(id)}/edit/correct`;
+export const restockPage = (id: string): string => `${productPage(id)}/restock`;
+export const quantityPage = (id: string): string => `${productPage(id)}/quantity`;
 export const deletePage = (id: string): string => `${productPage(id)}/edit/delete`;
 
 /** DOM id for a field key (`acquisition.purchaseAmount` → `<prefix>-acquisition-purchaseAmount`). */

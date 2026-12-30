@@ -5,7 +5,8 @@ import type { CurrencyCode } from '../rates/currencies';
 /**
  * Inventory domain model (ARC-ENT-8/9/10, ARC-COST-2/3/5/6/7/8). Read-model shapes of the three
  * inventory tables created by `migrations/0004_inventory.sql`, in the API's camelCase (ARC-API-9). The acquisition
- * basis is APPEND-ONLY: a correction is a new `AcquisitionVersion` with `version ≥ 2`, never an edit (ARC-COST-3/8).
+ * basis is APPEND-ONLY: a correction, or another purchase of the same product, is a new `AcquisitionVersion` with
+ * `version ≥ 2`, never an edit (ARC-COST-3/8).
  *
  * Decimals are the verbatim strings accepted at the boundary (ARC-NUM-3/ARC-NUM-8: `710.00` stays `710.00`), not
  * engine `Decimal` values, because normalizing would rewrite history (ARC-COST-1). Timestamps are UTC ISO-8601 with
@@ -61,8 +62,12 @@ export interface AcquisitionRateSnapshot {
 export interface AcquisitionVersion {
   readonly id: EntityId;
   readonly productId: EntityId;
-  /** `1` for the original acquisition; `n > 1` for the n-th correction. */
+  /** Position in the history of the product, from `1`. */
   readonly version: number;
+  /** Which purchase of the product it belongs to, from `1`. */
+  readonly purchase: number;
+  /** `1` for the purchase as it was entered; more for each correction of it. */
+  readonly revision: number;
   /** `null` iff `version = 1`; otherwise the id of version `n − 1` of the same product. */
   readonly supersedesId: EntityId | null;
   /** Purchase-amount grammar, `> 0`. */
@@ -74,7 +79,7 @@ export interface AcquisitionVersion {
   readonly quantityPurchased: number;
   readonly purchasedAt: CalendarDate;
   readonly rateSnapshot: AcquisitionRateSnapshot | null;
-  /** `null` iff `version = 1`; otherwise trimmed, 1–500 characters. */
+  /** `null` iff `revision = 1`; otherwise trimmed, 1–500 characters. */
   readonly correctionReason: string | null;
   readonly createdAt: Timestamp;
 }
