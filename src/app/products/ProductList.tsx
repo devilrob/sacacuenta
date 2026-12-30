@@ -8,7 +8,7 @@ import { EmptyPanel, ErrorState, Loading } from '../../ui';
 import { ProductRow } from '../../ui/products';
 import { RateNotices } from '../../ui/rates/RateParts';
 import { chooseDisplayCurrency, useDisplayCurrency } from '../display-currency';
-import { displayCurrency, loadProductPage, NO_FILTERS, ratesOf, toCardView, type ApiProduct, type DisplayCurrency, type Filters, type ListPage } from './model';
+import { displayCurrency, exportUrl, loadProductPage, NO_FILTERS, ratesOf, toCardView, type ApiProduct, type DisplayCurrency, type Filters, type ListPage } from './model';
 import { ProductTools, Totals } from './ProductTools';
 
 export type ListState =
@@ -141,6 +141,11 @@ export function ProductListView({ state, filters, currency, dictionary: d, onRet
           {d.products.loadMore}
         </button>
       )}
+      <div className="product-actions products-files">
+        <a className="button" href={exportUrl(currency)} download>
+          {p.exportCsv}
+        </a>
+      </div>
       <p className="products-note">{p.onlyHere}</p>
     </>
   );

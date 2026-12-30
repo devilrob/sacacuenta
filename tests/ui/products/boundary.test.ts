@@ -119,7 +119,7 @@ describe('Identity boundary (project data-path ruling; ARC-ID-7; tests/identity/
   it('user data is requested only from the existing product API paths, with GET', () => {
     const model = code(readFileSync(join(root, 'src/app/products/model.ts'), 'utf8'));
     const urls = [...model.matchAll(/[`'](\/api\/[^`'$?]*)/g)].map((m) => m[1]);
-    expect([...new Set(urls)].sort()).toEqual(['/api/products/', '/api/products/overview']);
+    expect([...new Set(urls)].sort()).toEqual(['/api/products/', '/api/products/export', '/api/products/overview']);
     expect(model).toMatch(/method: 'GET'/);
     for (const file of sources.filter((f) => !f.endsWith('model.ts') && rel(f) !== MUTATIONS)) expect(code(readFileSync(file, 'utf8')), rel(file)).not.toMatch(/\/api\//);
     expect(model).not.toMatch(/method: '(POST|PATCH|PUT|DELETE)'/);

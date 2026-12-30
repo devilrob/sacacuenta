@@ -41,6 +41,10 @@
   background-color: var(--color-sunken);
 }
 
+.products-files {
+  margin-top: var(--space-4);
+}
+
 .products-note {
   margin: 14px 0 0;
   color: var(--color-text-muted);

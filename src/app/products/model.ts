@@ -151,6 +151,9 @@ export function listUrl({ search, show, currency }: Filters, cursor: string | nu
   return query.size === 0 ? '/api/products/overview' : `/api/products/overview?${query}`;
 }
 
+/** The report of every product, whatever the filters, with the prices also in the chosen currency. */
+export const exportUrl = (currency: string): string => `/api/products/export?currency=${encodeURIComponent(currency)}`;
+
 export function detailUrl(id: string): string {
   return `/api/products/${encodeURIComponent(id)}`;
 }

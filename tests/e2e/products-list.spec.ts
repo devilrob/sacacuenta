@@ -1,5 +1,6 @@
 /** Author: Roberto Martin — www.getconnection.us */
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import AxeBuilder from '@axe-core/playwright';
@@ -181,6 +182,32 @@ test('more than a page: the totals are of all of them, and the search and the ne
   await expect(rows(page)).toHaveText([/Raro 0/]);
   await page.waitForTimeout(1000);
   await expect(rows(page)).toHaveText([/Raro 0/]);
+});
+
+test('the CSV has every product, not only the page or the search, and only the ones of this visitor', async ({ browser }) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  for (const product of MIXED) await add(page, product);
+  await add(page, { name: '=HYPERLINK("http://127.0.0.1/")', quantity: 1 });
+  await list(page);
+  await viewIn(page).selectOption('USD');
+  await search(page).fill('jab');
+  await expect(rows(page)).toHaveCount(1);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: p.exportCsv }).click()]);
+  expect(download.suggestedFilename()).toMatch(/^sacacuenta-productos-\d{4}-\d\d-\d\d\.csv$/);
+  const csv = readFileSync(await download.path(), 'utf8');
+  const lines = csv.split('\r\n');
+  expect(lines).toHaveLength(9); // headers, five products, an empty line, the source and the end
+  expect(lines[1]).toMatch(/^"'=HYPERLINK\(""http:\/\/127\.0\.0\.1\/""\)",,1,/);
+  expect(csv).toContain(`"${d.productCsv.missing.replace('{0}', 'MXN')}"`);
+  expect(lines.find((line) => line.startsWith('"Café"'))).toMatch(/,1000,1300,300,30,.*,10000,13000,3000,USD,2\.6,26,500\.00,"elTOQUE",/);
+  expect(lines.at(-2)).toBe('"Fuente: elTOQUE · Tasas referenciales"');
+  await expect(page).toHaveURL(`${server.baseURL}/products`);
+  const other = await browser.newContext();
+  const theirs = await other.request.get(`${server.baseURL}/api/products/export`);
+  expect(await theirs.text()).not.toContain('Café');
+  await other.close();
+  await context.close();
 });
 
 for (const [name, width, colorScheme] of [['narrow phone', 320, 'light'], ['phone, dark', 390, 'dark'], ['desktop', 1280, 'light']] as const) {
