@@ -204,7 +204,7 @@ describe('a transfer is the copy that was announced, or nothing', () => {
     const r = rig();
     const me = r.visitor();
     const parts = [1, 2, 3].map((n) => ({ backup: copyOf([product(n)]), rest: null }));
-    const transfer = await manifestOf(parts);
+    const transfer = manifestOf(parts);
     const start = async (over: Record<string, unknown> = {}): Promise<string> => (await me.post(PARTS, { ...parts[0], upload: null, position: 0, transfer: { ...transfer, ...over } })).body.data.upload;
     const next = (upload: string, position: number, part = parts[position] as (typeof parts)[number]) => me.post(PARTS, { ...part, upload, position });
     /** Asks for the preview, and imports without one: neither can be done. */
@@ -319,7 +319,7 @@ describe('a transfer is the copy that was announced, or nothing', () => {
   it('the end of a product without its beginning is refused', async () => {
     const me = rig().visitor();
     const part = { backup: copyOf([product(1)]), rest: { purchases: [purchase()], additionalCosts: [] } };
-    const { body } = await me.post(PARTS, { ...part, upload: null, position: 0, transfer: await manifestOf([part]) });
+    const { body } = await me.post(PARTS, { ...part, upload: null, position: 0, transfer: manifestOf([part]) });
     expect((await me.post('/api/products/import/preview', { upload: body.data.upload })).body.error.details.fields).toMatchObject([{ path: 'rest', code: 'INVALID_FORMAT' }]);
   });
 });

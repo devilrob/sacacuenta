@@ -52,10 +52,15 @@ describe('a large copy', () => {
     sent.length = 0;
     expect(await openBackup(fake(2), JSON.stringify(file))).toEqual({ kind: 'invalid' });
     expect(sent).toHaveLength(2);
-    // The connection breaks while the parts go, and a browser that gives no digests.
+    // The connection breaks while the parts go.
     expect(await openBackup(async () => Promise.reject(new Error('offline')), JSON.stringify(file))).toEqual({ kind: 'interrupted' });
+    // Over HTTP on a private network the browser has no `crypto.subtle`: the first request announces the same.
+    const announced = sent[0]?.[1]['transfer'];
+    sent.length = 0;
     vi.stubGlobal('crypto', {});
-    expect(await openBackup(fake(), JSON.stringify(file))).toEqual({ kind: 'error' });
+    await openBackup(fake(), JSON.stringify(file));
+    expect(sent[0]?.[1]['transfer']).toEqual(announced);
+    expect(announced).toMatchObject({ sha256: expect.stringMatching(/^[0-9a-f]{64}$/) });
   });
 
   it('counts what the choices do', () => {

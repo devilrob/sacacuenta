@@ -53,8 +53,7 @@ async function send(fetchImpl: Fetch, url: string, body: unknown): Promise<{ rea
 
 /** Sends the parts of a large copy, in order. The first one says what the complete copy is, and the server answers with its name. */
 async function keepParts(fetchImpl: Fetch, parts: readonly Part[]): Promise<{ readonly ok: true; readonly source: Source } | { readonly ok: false; readonly refusal: Refusal }> {
-  const transfer = await manifestOf(parts).catch(() => null); // a browser gives digests only to a secure page
-  if (transfer === null) return { ok: false, refusal: 'error' };
+  const transfer = manifestOf(parts);
   let upload: string | null = null;
   for (const [position, part] of parts.entries()) {
     const answer = await send(fetchImpl, PARTS_URL, { ...part, upload, position, ...(upload === null ? { transfer } : {}) });

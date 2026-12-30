@@ -35,11 +35,11 @@ export type RatesEnv = {
   readonly RATES_REFRESH_MIN_INTERVAL_SECONDS?: string;
 };
 
-async function freePort(): Promise<number> {
+async function freePort(host = '127.0.0.1'): Promise<number> {
   return new Promise((resolve, reject) => {
     const server = createServer();
     server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
+    server.listen(0, host, () => {
       const address = server.address();
       server.close(() => (typeof address === 'object' && address !== null ? resolve(address.port) : reject(new Error('no port'))));
     });
@@ -83,7 +83,12 @@ export class TestServer {
   #child: ChildProcess | null = null;
   #log: string[] = [];
 
-  private constructor() {
+  private constructor(
+    /** The one address the server listens on. */
+    readonly host: string,
+    /** Behind a proxy of the test that ends TLS. */
+    readonly trustProxy: boolean,
+  ) {
     if (!existsSync(join(STANDALONE, 'server.js'))) throw new Error('No standalone build: run `npm run build` first (`npm run test:e2e` does).');
     this.dir = mkdtempSync(join(tmpdir(), 'sacacuenta-e2e-'));
     this.appDir = join(this.dir, 'app');
@@ -97,14 +102,14 @@ export class TestServer {
     mkdirSync(this.dataDir);
   }
 
-  static async create(): Promise<TestServer> {
-    const server = new TestServer();
-    server.port = await freePort();
+  static async create({ host = '127.0.0.1', trustProxy = false } = {}): Promise<TestServer> {
+    const server = new TestServer(host, trustProxy);
+    server.port = await freePort(host);
     return server;
   }
 
   get baseURL(): string {
-    return `http://127.0.0.1:${this.port}`;
+    return `http://${this.host}:${this.port}`;
   }
 
   /** The environment of the isolated server: an explicit list, nothing inherited except PATH and HOME. */
@@ -113,11 +118,11 @@ export class TestServer {
       PATH: process.env['PATH'] ?? '',
       HOME: process.env['HOME'] ?? this.dir,
       PORT: `${this.port}`,
-      HOSTNAME: '127.0.0.1',
+      HOSTNAME: this.host,
       DATA_DIR: this.dataDir,
       RATE_PROVIDER: 'mock',
       COOKIE_SECRET: this.secret,
-      TRUST_PROXY: 'false',
+      TRUST_PROXY: `${this.trustProxy}`,
       LOG_LEVEL: 'info',
       ADS_ENABLED: 'false',
       NEXT_TELEMETRY_DISABLED: '1',
